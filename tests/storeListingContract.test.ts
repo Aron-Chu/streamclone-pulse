@@ -151,6 +151,8 @@ describe('Chrome Web Store candidate listing', () => {
     expect(scripting).toContain('content/chat-effects.js')
     expect(scripting).toContain('content/chat-frames.js')
     expect(scripting).toContain('content/chat-page.js')
+    expect(scripting).toContain('content/glass.js')
+    expect(scripting).toContain('12 by 20')
     expect(scripting).toContain('content/clip-press.js')
     expect(scripting).toContain('Clip on Twitch')
     expect(scripting).not.toMatch(/clip-pal|momentsnip|bar's Clip button/i)

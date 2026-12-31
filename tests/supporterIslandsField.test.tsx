@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IslandShadeSetting, SupporterIslandsField, TransparencyNote } from '../src/options/SupporterIslandsField.tsx'
+import { SupporterIslandsField } from '../src/options/SupporterIslandsField.tsx'
 import { SupporterMotionField } from '../src/options/SupporterPaintStyleFields.tsx'
 import { SOLID_CARDS_NOTE } from '../src/options/reducedTransparency.ts'
 import type { PulseWallpaperPreference } from '../src/shared/storage.ts'
@@ -102,103 +102,14 @@ describe('Cards in Fine-tune', () => {
     expect(onAdapt).toHaveBeenCalledOnce()
   })
 
-  it('greys out Card darkness while the computer keeps cards solid, and Hold to see glass shows glass on the sample only while held', async () => {
+  it('says why in place of Card darkness while the computer keeps cards solid', async () => {
     stubStorage({ panelGlass: true })
     stubMedia([LESS_TRANSPARENCY])
-    const onPeek = vi.fn()
-    const { host } = await render(<SupporterIslandsField wallpaper={sky()} worn disabled={false} onShade={vi.fn()} onAdapt={vi.fn()} onPeek={onPeek} />)
+    const { host } = await render(<SupporterIslandsField wallpaper={sky()} worn disabled={false} onShade={vi.fn()} onAdapt={vi.fn()} />)
     expect(hint(host)).toBe(SOLID_CARDS_NOTE)
-    expect(shade(host)!.disabled).toBe(true)
-    const peek = [...host.querySelectorAll('button')].find(button => button.textContent === 'Hold to see glass')!
-    // A press-and-hold, not a switch: no pressed state, and its holder is no note.
-    expect(peek.hasAttribute('aria-pressed')).toBe(false)
-    expect(peek.parentElement!.className).toBe('pulse-supporter-peek-hold')
-    expect(peek.closest('.pulse-supporter-row-note')).toBeNull()
-    for (const key of [' ', 'Enter']) {
-      await act(async () => peek.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
-      expect(onPeek).toHaveBeenLastCalledWith(true)
-      expect(peek.hasAttribute('data-held')).toBe(true)
-      // A key held down repeats; the hold stays one hold.
-      await act(async () => peek.dispatchEvent(new KeyboardEvent('keydown', { key, repeat: true, bubbles: true })))
-      expect(onPeek.mock.calls.filter(([held]) => held).length).toBe(key === ' ' ? 1 : 2)
-      await act(async () => peek.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true })))
-      expect(onPeek).toHaveBeenLastCalledWith(false)
-      expect(peek.hasAttribute('data-held')).toBe(false)
-    }
-  })
-})
-
-describe('the transparency note (call 4 ★B)', () => {
-  it('says nothing while transparency is on', async () => {
-    stubMedia([])
-    const { host } = await render(<TransparencyNote />)
-    expect(host.textContent).toBe('')
-  })
-
-  it('names Windows’ switch and where it is on Windows', async () => {
-    stubMedia([LESS_TRANSPARENCY])
-    vi.stubGlobal('navigator', { ...navigator, userAgentData: { platform: 'Windows' } })
-    const { host } = await render(<TransparencyNote />)
-    const note = host.querySelector<HTMLElement>('[data-supporter-transparency-note]')!
-    expect(note.dataset.supporterTransparencyNote).toBe('windows')
-    // An unboxed detail line like the other notes: the one sentence, then the path as plain text.
-    expect(note.tagName).toBe('P')
-    expect(note.className).toBe('pulse-supporter-detail')
-    expect(note.querySelector('b')).toBeNull()
-    expect(note.textContent).toBe(`${SOLID_CARDS_NOTE} Turn them on in Windows Settings › Accessibility › Visual effects › Transparency effects.`)
-  })
-
-  it('stays general on another system, naming no path it has not checked', async () => {
-    stubMedia([LESS_TRANSPARENCY])
-    vi.stubGlobal('navigator', { ...navigator, platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh)', userAgentData: { platform: 'macOS' } })
-    const { host } = await render(<TransparencyNote />)
-    const note = host.querySelector<HTMLElement>('[data-supporter-transparency-note]')!
-    expect(note.dataset.supporterTransparencyNote).toBe('other')
-    expect(note.textContent).toBe(SOLID_CARDS_NOTE)
-  })
-
-  it('under a row whose hint says it already, gives only the Windows path, and nothing elsewhere', async () => {
-    stubMedia([LESS_TRANSPARENCY])
-    vi.stubGlobal('navigator', { ...navigator, userAgentData: { platform: 'Windows' } })
-    const { host } = await render(<TransparencyNote pathOnly />)
-    expect(host.querySelector('[data-supporter-transparency-note]')!.textContent).toBe('Turn transparency on in Windows Settings › Accessibility › Visual effects › Transparency effects.')
-    vi.stubGlobal('navigator', { ...navigator, platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh)', userAgentData: { platform: 'macOS' } })
-    const other = await render(<TransparencyNote pathOnly />)
-    expect(other.host.querySelector('[data-supporter-transparency-note]')).toBeNull()
-  })
-})
-
-describe('Card darkness in Settings › Panel', () => {
-  it('saves the shade at once and keeps the rest of the wallpaper as it is', async () => {
-    const store = stubStorage({ pulseWallpaper: { key: 'rain', seed: 5, scrim: 55, still: true } })
-    stubMedia([])
-    const { host } = await render(<IslandShadeSetting />)
-    const field = host.querySelector<HTMLElement>('[data-island-shade]')!
-    expect(field.className).toBe('pulse-island-shade-field')
-    expect(field.querySelector('.pulse-sw-hint')?.textContent).toBe('How dark the cards get over your wallpaper, so text stays readable.')
-    await slide(shade(host)!, 80)
-    expect(store.set).toHaveBeenLastCalledWith({ pulseWallpaper: { key: 'rain', seed: 5, scrim: 80, still: true } })
-    expect(shade(host)!.getAttribute('aria-label')).toBe('Card darkness, at least 80%')
-  })
-
-  it('says so while the computer keeps cards solid', async () => {
-    stubStorage({ pulseWallpaper: { key: 'rain', seed: 5, scrim: 55 } })
-    stubMedia([LESS_TRANSPARENCY])
-    const { host } = await render(<IslandShadeSetting />)
-    expect(shade(host)!.disabled).toBe(true)
-    expect(host.querySelector('[data-supporter-transparency-note]')!.textContent).toContain(SOLID_CARDS_NOTE)
-  })
-
-  it('says a failed save', async () => {
-    const store = stubStorage({ pulseWallpaper: { key: 'snow', seed: 1, scrim: 40 } })
-    stubMedia([])
-    const { host } = await render(<IslandShadeSetting />)
-    store.control.failWrites = true
-    await slide(shade(host)!, 50)
-    const failure = host.querySelector<HTMLElement>('[role="alert"]')!
-    expect(failure.className).toBe('pulse-sw-hint pulse-save-failure')
-    expect(failure.textContent).toBe(SAVE_FAILED)
-    expect(shade(host)!.value).toBe('40')
+    // Nothing for the slider to change, so it isn't there.
+    expect(shade(host)).toBeNull()
+    expect(host.querySelector('button')).toBeNull()
   })
 })
 
@@ -263,7 +174,7 @@ describe('Motion as one row (call 5 ★B)', () => {
     expect(hint(host)).toBe('Nothing moves: the title holds still, and so does a wallpaper that moves.')
     // Over a wallpaper that moves, the hint names it.
     await rerender(field({ motion: 'still', moving: rain, wallpaperStill: true }))
-    expect(hint(host)).toBe('Nothing moves: the title holds still and Rain shows its still frame.')
+    expect(hint(host)).toBe('Nothing moves: the title holds still and Rain on the window shows its still frame.')
   })
 
   it('says a title and wallpaper set apart earlier, checks neither, and any pick sets both', async () => {
@@ -271,7 +182,7 @@ describe('Motion as one row (call 5 ★B)', () => {
     const onChoose = vi.fn()
     const { host } = await render(field({ motion: 'shimmer', moving: rain, wallpaperStill: true, onChoose }))
     expect(host.querySelector('input[name="supporter-motion"]:checked')).toBeNull()
-    expect(hint(host)).toBe('Set apart earlier: the title moves and Rain shows its still frame. Pick one to set both.')
+    expect(hint(host)).toBe('Set apart earlier: the title moves and Rain on the window shows its still frame. Pick one to set both.')
     await act(async () => host.querySelector<HTMLInputElement>('input[value="motion-shimmer"]')!.click())
     expect(onChoose).toHaveBeenCalledWith('shimmer')
   })

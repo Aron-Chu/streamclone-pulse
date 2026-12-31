@@ -2,8 +2,9 @@ import { test, expect } from '../helpers/testFixtures.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 
-// After the gap, My Moments: our own page framed in the window (board settings-roomy, A-lite).
-const SECTIONS = ['Supporter', 'Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'My Moments']
+const SIGN_IN = ['tester', 'public'].includes(process.env.PULSE_EXTENSION_TWITCH_SIGNIN ?? '')
+// After the gap, our own pages framed in the window: My Moments (board settings-roomy, A-lite) and, with Twitch sign-in built, Account.
+const SECTIONS = ['Supporter', 'Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'My Moments', ...(SIGN_IN ? ['Account'] : [])]
 
 test('the gear opens the Settings window beside the panel, on Panel with the panel lit, and Esc closes it to the gear', async ({ extension, prepare }, info) => {
   await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
@@ -46,9 +47,9 @@ test('the gear opens the Settings window beside the panel, on Panel with the pan
     const box = (await box0.boundingBox())!
     const shell = (await panel.boundingBox())!
     if (shell.x - 12 - 16 >= 600) {
-      // ★1B: beside the panel, 12 px from it, at most 820 wide.
+      // ★1B: beside the panel, 12 px from it, at most 912 wide.
       expect(Math.abs(box.x + box.width + 12 - shell.x), `beside the panel at ${width}`).toBeLessThanOrEqual(2)
-      expect(box.width).toBeLessThanOrEqual(820)
+      expect(box.width).toBeLessThanOrEqual(912)
     } else {
       // Centred in the visible width: Linux keeps a classic scrollbar beside the page.
       const visibleWidth = await page.evaluate(() => document.documentElement.clientWidth)
@@ -181,22 +182,17 @@ test('the window is modal: keys stay in it, Twitch’s page can’t be reached, 
   expect(await heard()).toContain('keydown:f')
 })
 
-test('page-only rows open the StreamPulse page in a new tab', async ({ extension, prepare }) => {
+test('Supporter, My Moments and Account are tabs with no link out, and a page-only row opens the StreamPulse page in a new tab', async ({ extension, prepare }) => {
   await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
   await openTwitchChannel(extension.page)
   await waitForPulseRoot(extension.page)
   const root = extension.page.locator('#streamclone-pulse-root')
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
   const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
-  // My Moments is a tab now; the account is the one page link left.
-  await expect(win.locator('[data-settings-host-cta]')).toHaveCount(1)
-  const opened = extension.context.waitForEvent('page')
-  // Its name follows the build's Twitch sign-in stage.
-  await win.getByRole('button', { name: /^Account( & sign-in)?$/ }).click()
-  const account = await opened
-  await account.waitForLoadState('domcontentloaded')
-  expect(account.url()).toContain('options/index.html#supporter')
-  await account.close()
+  await expect(win.locator('nav [data-settings-host-cta]')).toHaveCount(0)
+  await expect(win.getByText('On the StreamPulse page', { exact: true })).toHaveCount(0)
+  await win.getByRole('tab', { name: 'Updates & help', exact: true }).click()
+  await expect(win.getByRole('link', { name: /^All release notes/ })).toHaveAttribute('href', 'https://streampulse.stream/changelog')
 })
 
 test('Chat over Twitch: the page loads in the window, a frame plays in your line, and it fits a narrow window', async ({ extension, prepare }, info) => {

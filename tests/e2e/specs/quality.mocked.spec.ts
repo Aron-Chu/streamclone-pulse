@@ -59,7 +59,7 @@ test.describe('extension quality guards', () => {
     assertNoUncaughtErrors(evidence)
   })
 
-  // The New chip and its wallpaper tour were made for 0.3.3 only. A later version must not show them as its own news.
+  // The New button is for the version that is running, and the wallpaper tour was made for 0.3.3 only.
   test('the 0.3.3 wallpaper news does not carry over to a later version', async ({ extension, prepare, evidence }) => {
     await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
     const { page, serviceWorker, context } = extension
@@ -72,12 +72,12 @@ test.describe('extension quality guards', () => {
       await serviceWorker.evaluate(value => chrome.storage.local.set({ pulseNews: value }), news)
       await page.reload()
       await waitForPulseRoot(page)
-      await expect(chip).toHaveCount(0)
+      await expect(chip).toHaveCount(news === version ? 1 : 0)
       await expect(page.locator('.pulse-news')).toHaveCount(0)
     }
     const host = await context.newPage()
     await host.goto(`chrome-extension://${extension.extensionId}/options/index.html#updates`)
-    await expect(host.locator('.pulse-changelog-version').first()).toHaveText(`v${version}`)
+    await expect(host.locator('[data-sw-row="version"] strong')).toHaveText(`StreamPulse ${version}`)
     await expect(host.locator('.pulse-news')).toHaveCount(0)
     assertNoUncaughtErrors(evidence)
   })

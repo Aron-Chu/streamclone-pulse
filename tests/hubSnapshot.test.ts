@@ -31,7 +31,7 @@ describe('slimHubSnapshot', () => {
   it('keeps the busiest chats Pulse is reading, the top twelve emotes and the network totals', () => {
     const snapshot = slimHubSnapshot(RAW)!
     expect(snapshot).toMatchObject({ generatedAt: RAW.generatedAt, liveChannels: 998, viewers: 882_821, emotesPerMin: 6141.37 })
-    expect(snapshot.channels.map(c => c.login)).toEqual(['busiest', 'second', 'third'])
+    expect(snapshot.channels.map(c => c.login)).toEqual(['busiest', 'second', 'third', 'fourth'])
     expect(snapshot.channels[0]).toEqual({
       login: 'busiest', displayName: 'BUSIEST', category: 'Just Chatting',
       avatarUrl: 'https://static-cdn.jtvnw.net/jtv_user_pictures/busiest-profile_image-70x70.png',

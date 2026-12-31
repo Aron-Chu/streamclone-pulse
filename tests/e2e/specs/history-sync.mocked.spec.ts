@@ -51,8 +51,8 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   await expect.poll(async () => (await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_ACCOUNT', action: 'poll' }))).account.state,
     { timeout: 15000, intervals: [1000] }).toBe('linked')
 
-  // History sync sits with My Moments' other storage controls in Privacy & data.
-  await page.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
+  // History sync sits with the other history controls at the foot of My Moments.
+  await page.getByRole('tab', { name: 'My Moments', exact: true }).click()
   await expect(page.getByText('Sync with your account', { exact: true })).toBeVisible()
   const sync = page.getByRole('checkbox', { name: /Sync watched history to your account/ })
   await expect(sync).not.toBeChecked()
@@ -64,7 +64,7 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   await sync.click()
   await expect(page.getByText(/History sync is on\./)).toBeVisible()
   await expect(sync).toBeChecked()
-  // History's on/off switch lives on My Moments' History tab only (★H1); Privacy & data has no copy of it.
+  // History's on/off switch is the one on its list (★H1); the controls below have no copy of it.
   await expect(page.getByRole('checkbox', { name: /Remember watched moments/ })).toHaveCount(0)
   await expect(page.getByText('Synced just now.', { exact: false })).toBeVisible()
   expect(server.settings).toEqual({ syncEnabled: true, retentionDays: 30 })
@@ -95,7 +95,6 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   // ★M1: History rows show no title; each one's ··· names it.
   await expect(historyRows(page).getByRole('button', { name: 'More for Seen on my laptop', exact: true })).toBeVisible()
   await expect(historyRows(page).getByRole('button', { name: 'More for Clutch round', exact: true })).toBeVisible()
-  await page.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

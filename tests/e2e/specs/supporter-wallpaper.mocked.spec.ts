@@ -53,11 +53,12 @@ test('a Supporter wallpaper: drawn behind the panel, chosen in Settings, and sti
   const row = card.locator('.pulse-wallpaper-library')
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'aurora')
   await expect(row.locator('input[value="wallpaper-aurora"]')).toBeChecked()
-  // The grid opens on All: the 24 wallpapers, each a picture with its name.
+  // The grid opens on All: None, then the 24 wallpapers, each a picture with its name.
   await expect(row.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(row.getByRole('tab')).toHaveText(['All', 'Paintings', 'Night sky', 'Weather', 'Pixel & retro', 'Patterns', 'Your emotes'])
   const pictures = row.locator('.pulse-wallpaper-pic')
-  await expect(pictures).toHaveCount(24)
+  await expect(pictures).toHaveCount(25)
+  await expect(pictures.first()).toHaveText('None')
   await card.scrollIntoViewIfNeeded()
   // Three columns at 1280, the live preview beside them.
   expect(await columns(pictures, 6)).toBe(3)
@@ -66,11 +67,11 @@ test('a Supporter wallpaper: drawn behind the panel, chosen in Settings, and sti
   expect((await live.boundingBox())!.x).toBeGreaterThanOrEqual(gridBox.x + gridBox.width)
   await expect(live).toHaveAttribute('aria-label', 'Live preview')
   await expect(live.locator('canvas.pulse-wallpaper-preview-art')).toHaveAttribute('data-drawn', 'true')
-  // The pictures in view draw; a small mark shows the four that move with chat.
-  await expect(pictures.first().locator('canvas')).toHaveAttribute('data-drawn', 'true')
-  await expect(row.locator('.pulse-wallpaper-pic:has(.pulse-wallpaper-moves)')).toHaveCount(4)
+  // The pictures in view draw; a small mark shows the six that move with chat.
+  await expect(pictures.nth(1).locator('canvas')).toHaveAttribute('data-drawn', 'true')
+  await expect(row.locator('.pulse-wallpaper-pic:has(.pulse-wallpaper-moves)')).toHaveCount(6)
   await expectWholeNames(row)
-  // Fine-tune's first row names the picture and holds Shuffle, Undo wallpaper and Off.
+  // Fine-tune's first row names the picture and holds Shuffle and Undo wallpaper.
   const caption = row.locator('[data-wallpaper-caption]')
   await expect(caption).toHaveCount(0)
   await openFineTune(card)
@@ -84,7 +85,7 @@ test('a Supporter wallpaper: drawn behind the panel, chosen in Settings, and sti
   // The preview stays in view while the pictures scroll past it.
   await pictures.last().scrollIntoViewIfNeeded()
   await expect(live.locator('.pulse-wallpaper-preview')).toBeInViewport({ ratio: 1 })
-  // A tab only filters: Pixel & retro shows its five and tries nothing.
+  // A tab only filters: Pixel & retro shows None and its four, and tries nothing.
   await row.getByRole('tab', { name: 'Pixel & retro' }).click()
   await expect(pictures).toHaveCount(5)
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'aurora')
@@ -247,7 +248,7 @@ test('a floating panel that starts as the mini dock draws its wallpaper on expan
   await expect(panel).toHaveAttribute('data-wallpaper', 'shown')
 })
 
-test('the wallpaper library at phone width: the preview is above two columns, names stay whole, and Fine-tune holds Shuffle, Undo wallpaper and Off', async ({ extension, prepare }, info) => {
+test('the wallpaper library at phone width: the preview is above two columns, names stay whole, None is the first picture, and Fine-tune holds Shuffle and Undo wallpaper', async ({ extension, prepare }, info) => {
   await prepare()
   const settings = extension.page
   await settings.setViewportSize({ width: 390, height: 844 })
@@ -264,10 +265,17 @@ test('the wallpaper library at phone width: the preview is above two columns, na
   expect(await columns(pictures, 4)).toBe(2)
   const live = row.locator('.pulse-wallpaper-aside')
   const liveBox = (await live.boundingBox())!
-  expect(liveBox.y + liveBox.height).toBeLessThanOrEqual((await row.locator('.pulse-wallpaper-tabs').boundingBox())!.y + 1)
+  // Measured at rest: once stuck, the strip may lie over the tabs.
+  expect(await live.evaluate(strip => {
+    ;(strip as HTMLElement).style.position = 'static'
+    const room = strip.closest('.pulse-wallpaper-library')!.querySelector('.pulse-wallpaper-tabs')!.getBoundingClientRect().top - strip.getBoundingClientRect().bottom
+    ;(strip as HTMLElement).style.position = ''
+    return room
+  })).toBeGreaterThanOrEqual(0)
   await expect(live.locator('[data-supporter-use]')).toBeVisible()
-  // It scrolls away with the page instead of covering the pictures.
-  await expect(live).toHaveCSS('position', 'static')
+  // It stays in view as a slim strip while the pictures scroll under it.
+  await expect(live).toHaveCSS('position', 'sticky')
+  expect(liveBox.height).toBeLessThan(200)
   await expectWholeNames(row)
   await card.screenshot({ path: info.outputPath('settings-library-390-top.png') })
 
@@ -277,7 +285,7 @@ test('the wallpaper library at phone width: the preview is above two columns, na
   const emotes = row.getByRole('tab', { name: 'Your emotes' })
   await expect(emotes).toHaveAttribute('aria-selected', 'true')
   await expect(emotes).toBeFocused()
-  await expect(pictures).toHaveCount(5)
+  await expect(pictures).toHaveCount(6)
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'swirl')
   // No emote wallpaper worn and none saved: the line says how to get them.
   await expect(row.locator('.pulse-wallpaper-source')).toHaveText('Open a live stream with Pulse and its emotes show here.')
@@ -286,14 +294,14 @@ test('the wallpaper library at phone width: the preview is above two columns, na
   const caption = row.locator('[data-wallpaper-caption]')
   const undo = caption.getByRole('button', { name: 'Undo wallpaper', exact: true })
   const shuffle = caption.getByRole('button', { name: 'Shuffle' })
-  await expect(caption.locator('p')).toHaveText("Emote reel This stream's emotes on a strip of film, the top one's light falling down the panel")
+  await expect(caption.locator('p')).toHaveText("The late show The view from the projection booth: this stream's emotes on the screen, their colours running back over rows of red seats")
   await expect(undo).toHaveAttribute('title', 'Back to Swirling stars')
   // With none saved, the sample says how to get emotes, once.
   await expect(live.locator('.pulse-supporter-sample-stage .pulse-wallpaper-sample-empty')).toBeVisible()
   await expect(row.locator('.pulse-wallpaper-source')).toHaveCount(0)
   await row.locator('label', { has: settings.locator('input[value="wallpaper-eharbour"]') }).click()
   await expect(caption.locator('p')).toHaveText('Emote harbour Emotes as lights on a far shore, each reflected down the water in its own colour')
-  await expect(undo).toHaveAttribute('title', 'Back to Emote reel')
+  await expect(undo).toHaveAttribute('title', 'Back to The late show')
   await expectWholeNames(row)
   await card.screenshot({ path: info.outputPath('settings-library-390-eharbour.png') })
   // Undo to a wallpaper the open tab hides: its own family opens, and focus stays on Undo, which still has
@@ -306,9 +314,9 @@ test('the wallpaper library at phone width: the preview is above two columns, na
   await expect(emotes).toHaveAttribute('aria-selected', 'true')
   await expect(undo).toBeFocused()
   await expect(undo).toHaveAttribute('title', 'Back to Swirling stars')
-  // Arrow keys move through the pictures and round to the first; they never reach Off.
+  // Arrow keys move through the pictures; None is on the way round, past the last one.
   await row.locator('input[value="wallpaper-ereel"]').focus()
-  for (let i = 0; i < 2; i++) await settings.keyboard.press('ArrowRight')
+  for (let i = 0; i < 3; i++) await settings.keyboard.press('ArrowRight')
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'ecity')
   await row.locator('label', { has: settings.locator('input[value="wallpaper-eharbour"]') }).click()
   await expect(shuffle).toBeVisible()
@@ -318,17 +326,16 @@ test('the wallpaper library at phone width: the preview is above two columns, na
   expect(acts.y).toBeGreaterThanOrEqual(words.y + words.height - 1)
   expect(await settings.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   await card.screenshot({ path: info.outputPath('settings-library-390.png') })
-  // Off is its own small button at the end of that line: pressed, the wallpaper goes; pressed again, it comes back.
-  const off = caption.getByRole('button', { name: 'Wallpaper off' })
-  await expect(off).toHaveAttribute('aria-pressed', 'false')
-  await off.click()
-  await expect(off).toHaveAttribute('aria-pressed', 'true')
+  // None is a picture like the others: picked, the wallpaper goes and Shuffle with it; Undo brings the last one back.
+  await expect(caption.getByRole('button', { name: 'Wallpaper off' })).toHaveCount(0)
+  await row.locator('label', { has: settings.locator('input[value="wallpaper-none"]') }).click()
+  await expect(row.locator('input[value="wallpaper-none"]')).toBeChecked()
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'off')
-  await expect(caption.locator('p')).toHaveText('No wallpaper The panel sits on Twitch as it is. Off again brings back the last one.')
-  await expect(off).toBeFocused()
-  await settings.keyboard.press('Enter')
+  await expect(caption.locator('p')).toHaveText('No wallpaper The panel sits on Twitch as it is.')
+  await expect(shuffle).toHaveCount(0)
+  await undo.click()
   await expect(row).toHaveAttribute('data-supporter-wallpaper', 'eharbour')
-  await expect(off).toHaveAttribute('aria-pressed', 'false')
+  await expect(shuffle).toBeVisible()
   // Nothing tried was saved.
   expect((await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseWallpaper'))).pulseWallpaper).toBeUndefined()
 })

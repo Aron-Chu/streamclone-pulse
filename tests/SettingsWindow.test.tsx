@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { SETTINGS_WINDOW_CSS } from '../src/ui/settingsWindow/settingsWindowCss.ts'
+import { themedSelectCss } from '../src/ui/themedSelectCss.ts'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act } from 'react'
@@ -65,7 +66,7 @@ describe('the Settings window (board settings-window ★B)', () => {
     expect(html).toContain('>On the StreamPulse page</p>')
     const pages = [...html.matchAll(/data-settings-host-cta="([a-z-]+)"/g)].map(match => match[1])
     expect(pages).toEqual(['supporter', 'moments'])
-    expect(html).toContain('>Account<svg')
+    expect(html).toContain('>Supporter<svg')
     expect(html).toContain('>My Moments<svg')
   })
 
@@ -76,10 +77,10 @@ describe('the Settings window (board settings-window ★B)', () => {
 
   it('keeps the page notice above a select that scrolls under it', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/ui/library/library.css'), 'utf8')
-    const theme = readFileSync(resolve(process.cwd(), 'src/ui/theme.ts'), 'utf8')
     const notice = Number(css.match(/\.pl-feedback-row \{ position:sticky; top:0; z-index:(\d+)/)![1])
-    const select = Number(theme.match(/\.pulse-themed-select \{[^}]*z-index: (\d+)/)![1])
-    expect(notice).toBeGreaterThan(select)
+    // Only an open list is lifted; a closed select scrolls under the notice.
+    expect(themedSelectCss.match(/\.pulse-themed-select \{[^}]*\}/)![0]).not.toContain('z-index')
+    expect(notice).toBeGreaterThan(0)
   })
 
   it('never cuts short where History is kept', () => {
@@ -107,11 +108,15 @@ describe('the Settings window (board settings-window ★B)', () => {
     expect(page).toContain('>Panel</h3>')
     expect(page).toContain('Where Pulse sits and how it looks.')
     for (const kind of ['data-kind="placement"', 'data-kind="accent"']) expect(page, kind).toContain(kind)
-    for (const row of ['placement', 'dock', 'accent', 'title', 'reset']) expect(page, row).toContain(`data-sw-row="${row}"`)
-    // One black panel for everyone (27 Dec): no Solid · Glass row, and search has nothing to land on.
+    for (const row of ['placement', 'dock', 'accent', 'motion', 'title', 'reset']) expect(page, row).toContain(`data-sw-row="${row}"`)
+    // One black panel for everyone (27 Dec): no Solid · Glass row; Card darkness is beside the wallpapers, where search leads.
     expect(page).not.toContain('data-sw-row="cards"')
-    for (const word of ['glass', 'solid', 'darkness']) expect(searchRows(word), word).toEqual([])
-    expect(searchRows('darkness', true)).toEqual(['cards'])
+    for (const word of ['solid', 'darkness']) expect(searchRows(word), word).toEqual(['cards'])
+    // Floating glass and Stream light (29 Dec) are the panel's Look.
+    expect(page).toContain('data-sw-row="look"')
+    expect(searchRows('glass')).toEqual(['look', 'cards', 'theatreChat'])
+    expect(searchRows('stream light')).toContain('look')
+    expect(ROWS.cards.opens).toBe('supporter')
     expect(page).toContain(ROWS.dock.label)
     expect(page).toContain('>Reset look and layout</button>')
     // C1: Density is gone; everyone gets the Comfortable panel. (Islands, ★G1, borrows the same two-part picker.)
@@ -295,16 +300,15 @@ describe('the Settings window’s sections', () => {
     expect(html).toContain('data-sw-row="history" data-settings-host-cta="moments-storage"')
   })
 
-  it('Updates & help: the version, four web links in a new tab and two page rows', () => {
+  it('Updates & help: the version, five web links in a new tab and one page row', () => {
     const html = section('updates')
     expect(html).toContain('data-sw-row="version"')
     expect(html).toContain('data-sw-row="feedback"')
     expect(searchRows('status')).toContain('serviceStatus')
-    for (const [id, href] of [['help', HELP_LINKS.help], ['discord', COMMUNITY_LINKS.discord], ['serviceStatus', HELP_LINKS.status], ['github', 'https://github.com/Aron-Chu/streamclone-pulse']] as const) {
+    for (const [id, href] of [['help', HELP_LINKS.help], ['discord', COMMUNITY_LINKS.discord], ['serviceStatus', HELP_LINKS.status], ['github', 'https://github.com/Aron-Chu/streamclone-pulse'], ['releaseNotes', 'https://streampulse.stream/changelog']] as const) {
       expect(html, id).toContain(`<a class="pulse-sw-row" data-sw-row="${id}" href="${href}" target="_blank" rel="noopener noreferrer" aria-labelledby=`)
     }
     expect(html).toContain('data-sw-row="inTheWorks" data-settings-host-cta="updates"')
-    expect(html).toContain('data-sw-row="releaseNotes" data-settings-host-cta="updates"')
   })
 })
 
@@ -419,14 +423,19 @@ describe('the Settings window at work', () => {
     expect(document.activeElement).toBe(tab())
   })
 
-  it('a found row with no control of its own gives focus to the page, never to nothing', async () => {
+  it('a found row gives focus to its own control, or to the page when it has none, never to nothing', async () => {
     await type('changelog')
     const hit = node.querySelector<HTMLButtonElement>('.pulse-sw-hit')!
     expect(hit.textContent).toContain('What’s new')
     act(() => hit.focus())
     await act(async () => { hit.click() })
     expect(selected()).toBe('updates')
-    expect(document.activeElement).toBe(node.querySelector('[role="tabpanel"]'))
+    // All release notes, in the What’s new card.
+    expect(document.activeElement).toBe(node.querySelector('[data-sw-row="whatsNew"] a'))
+    await type('version')
+    await act(async () => { node.querySelector<HTMLButtonElement>('.pulse-sw-hit')!.click() })
+    expect(node.querySelector('[data-sw-row="version"]')!.hasAttribute('data-found')).toBe(true)
+    expect(document.activeElement).toBe(node.querySelector('[data-sw-row="version"] button') ?? node.querySelector('[role="tabpanel"]'))
   })
 
   it('a found setting still loading its saved value takes focus once it loads', async () => {
@@ -515,10 +524,9 @@ describe('My Moments as a tab of the window (board settings-roomy, A-lite)', () 
   const frame = () => node.querySelector<HTMLIFrameElement>('[role="tabpanel"] iframe.pulse-sw-frame')
   const click = (target: Element) => act(async () => { (target as HTMLElement).click() })
 
-  it('comes after the gap, and only Account & Supporter stays on the StreamPulse page', async () => {
+  it('comes last, and only Supporter stays on the StreamPulse page when it can’t be framed', async () => {
     await mount()
     expect([...node.querySelectorAll('[role="tab"]')].map(tab => tab.getAttribute('data-sw-section'))).toEqual(['panel', 'chart', 'watch', 'chat', 'privacy', 'updates', 'moments'])
-    expect(node.querySelector('[data-sw-section="moments"]')!.className).toContain('pulse-sw-nav-gap')
     expect([...node.querySelectorAll('[data-settings-host-cta]')].map(cta => cta.getAttribute('data-settings-host-cta'))).toEqual(['supporter'])
     expect(frame()).toBeNull()
   })
@@ -581,7 +589,7 @@ describe('My Moments as a tab of the window (board settings-roomy, A-lite)', () 
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('search finds it as a tab, and Privacy’s History row opens it', async () => {
+  it('search finds it as a tab, with its history in it and no second row in Privacy', async () => {
     await mount()
     const search = node.querySelector<HTMLInputElement>('input[aria-label="Search settings"]')!
     await act(async () => {
@@ -593,9 +601,13 @@ describe('My Moments as a tab of the window (board settings-roomy, A-lite)', () 
     await click(hit)
     expect(selected()).toBe('moments')
     await click(node.querySelector('[data-sw-section="privacy"]')!)
-    const history = node.querySelector<HTMLButtonElement>('[data-sw-row="history"]')!
-    expect(history.hasAttribute('data-settings-host-cta')).toBe(false)
-    expect(history.textContent).toContain('in My Moments')
+    expect(node.querySelector('[data-sw-row="history"]')).toBeNull()
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(node.querySelector('input[aria-label="Search settings"]'), 'how long')
+      node.querySelector('input[aria-label="Search settings"]')!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const history = [...node.querySelectorAll<HTMLButtonElement>('.pulse-sw-hit')].find(button => button.textContent?.startsWith('My Moments history'))!
+    expect(history.querySelector('small')?.textContent).toBe('My Moments')
     await click(history)
     expect(selected()).toBe('moments')
   })
@@ -630,7 +642,7 @@ describe('Supporter as the window’s first tab (board supporter-door 2A, 3A)', 
   const selected = () => node.querySelector('[role="tab"][aria-selected="true"]')!.getAttribute('data-sw-section')
   const frame = () => node.querySelector<HTMLIFrameElement>('[role="tabpanel"] iframe.pulse-sw-frame')
 
-  it('comes first, before a gap, with the crest; the gear still opens on Panel', async () => {
+  it('comes first, with the crest; the gear still opens on Panel', async () => {
     await mount()
     const tabs = [...node.querySelectorAll('[role="tab"]')]
     expect(tabs.map(tab => tab.getAttribute('data-sw-section'))).toEqual(['supporter', 'panel', 'chart', 'watch', 'chat', 'privacy', 'updates', 'moments'])
@@ -638,9 +650,6 @@ describe('Supporter as the window’s first tab (board supporter-door 2A, 3A)', 
     const mark = tabs[0]!.querySelector('svg.pulse-crest')!
     expect(mark.getAttribute('viewBox')).toBe('0 0 64 64')
     expect([...mark.querySelectorAll('path')].map(p => p.getAttribute('fill'))).toEqual(['#2dd4bf', '#d0ff54'])
-    expect(tabs[1]!.className).toContain('pulse-sw-nav-gap')
-    expect(tabs[7]!.className).toContain('pulse-sw-nav-gap')
-    expect(tabs[0]!.className).not.toContain('pulse-sw-nav-gap')
     expect(selected()).toBe('panel')
     expect(frame()).toBeNull()
   })
@@ -714,23 +723,6 @@ describe('beside the panel (board settings-roomy ★1B, ★2A)', () => {
     await act(async () => { node.querySelector<HTMLButtonElement>('[data-sw-section="watch"]')!.click() })
     expect(lit()).toBe(false)
     expect(pill()).toBeNull()
-  })
-
-  it('rings the lit panel for a change the viewer makes, however slow, and not for a card that loads picked', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(10_000)
-    const animate = vi.fn()
-    const spot = node.querySelector<HTMLElement>('.pulse-sw-spot')!
-    Object.defineProperty(spot, 'animate', { configurable: true, value: animate })
-    const body = node.querySelector<HTMLElement>('.pulse-sw-page')!
-    // A card that turns picked with no press or key just before: quiet.
-    const card = document.createElement('button')
-    body.append(card)
-    await act(async () => { card.setAttribute('aria-checked', 'true') })
-    expect(animate).not.toHaveBeenCalled()
-    // A native change, long after the press (a colour picker): one ring.
-    await act(async () => { body.dispatchEvent(new Event('change', { bubbles: true })) })
-    expect(animate).toHaveBeenCalledTimes(1)
-    vi.restoreAllMocks()
   })
 
   it('moves with the panel when the page scrolls it', async () => {

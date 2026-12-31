@@ -44,12 +44,13 @@ for (const mode of ['live', 'vod'] as const) {
       await expect.poll(() => bar.evaluate(el => el.clientWidth)).toBeLessThanOrEqual(width)
       await expect(github).toBeVisible()
       expect(await github.evaluate(el => getComputedStyle(el, '::before').maskImage)).toContain('svg')
-      expect(await bar.evaluate(el => {
+      // The buttons pop in when the panel opens, so they are measured once they are still.
+      await expect.poll(() => bar.evaluate(el => {
         const box = el.getBoundingClientRect()
         const controls = Array.from(el.querySelectorAll(':scope > a, :scope > button')).map(b => b.getBoundingClientRect())
         return controls.every((r, i) => r.width >= 24 && r.height >= 24 && r.left >= box.left && r.right <= box.right
           && r.top >= box.top && r.bottom <= box.bottom && (!i || r.left >= controls[i - 1].right))
-      }), `Footer actions stay visible and separate at ${width}px`).toBe(true)
+      }), { message: `Footer actions stay visible and separate at ${width}px` }).toBe(true)
       await bar.screenshot({ path: info.outputPath(`github-${mode}-${width}.png`), animations: 'disabled' })
     }
     await bar.getByRole('button', { name: 'Open settings', exact: true }).focus()

@@ -5,7 +5,7 @@ import { emptyPersonalData, prunePersonalData, recordWatched, type PersonalData 
 import { rememberMomentArrival, takeMomentArrival } from '../src/shared/momentArrival.ts'
 import { rememberVodAnalyticsBridge } from '../src/shared/vodAnalyticsBridge.ts'
 import { changeYourStreamers, getYourStreamers } from '../src/shared/yourStreamers.ts'
-import { SECTIONS } from '../src/ui/settingsWindow/settingsIndex.ts'
+import { ROWS } from '../src/ui/settingsWindow/settingsIndex.ts'
 
 /**
  * The limits and lookups the Privacy page and the proposed store copy state, run through the code that sets
@@ -88,16 +88,16 @@ describe('turning history sync off', () => {
     expect(help).toContain('A batch of up to 50 watches already on its way can still arrive. Your other browsers stop the next time they check.')
   })
 
-  it('is a switch on the settings page, under Privacy & data, and every text says so', () => {
-    // My Moments leaves its storage tab, and so the sync switch, to the page's Privacy & data section.
-    expect(readFileSync('src/options/settingsPage.tsx', 'utf8')).toContain('history: <MyMomentsPage part="storage" />')
-    expect(SECTIONS.find(section => section.id === 'privacy')?.name).toBe('Privacy & data')
+  it('is a switch on the settings page, under My Moments history, and every text says so', () => {
+    // The sync switch is in My Moments history, under the list on the page's My Moments tab.
+    expect(readFileSync('src/options/settingsPage.tsx', 'utf8')).toContain('<div data-sw-row="history"><MyMomentsPage part="storage" /></div>')
+    expect(ROWS.history.label).toBe('My Moments history')
     const page = (path: string) => words(path).replace(/&amp;/g, '&')
-    expect(page('streampulse-web/src/routes/public/Privacy.tsx')).toContain("Turn it off on the extension's settings page, under Privacy & data.")
-    expect(page('streampulse-web/src/routes/public/Help.tsx')).toContain("turn off history sync on the extension's settings page, under Privacy & data.")
-    expect(page('streampulse-web/src/routes/account/AccountMoments.tsx')).toContain("open the extension's settings, then Privacy & data, and turn on")
-    expect(listing).toContain("Turn it off on the extension's settings page, under Privacy & data, to stop.")
-    expect(words('src/options/FirstSignInMove.tsx')).not.toMatch(/turn (this off|it on) in My Moments/)
+    expect(page('streampulse-web/src/routes/public/Privacy.tsx')).toContain("Turn it off on the extension's settings page, under My Moments history (Privacy & data in version 0.3.3 and earlier)")
+    expect(page('streampulse-web/src/routes/public/Help.tsx')).toContain("turn off history sync on the extension's settings page, under My Moments history.")
+    expect(page('streampulse-web/src/routes/account/AccountMoments.tsx')).toContain("search the extension's settings for My Moments history, and turn on")
+    expect(listing).toContain("Turn it off on the extension's settings page, under My Moments history, to stop.")
+    expect(words('src/options/FirstSignInMove.tsx')).toMatch(/turn this off in My Moments/)
   })
 })
 

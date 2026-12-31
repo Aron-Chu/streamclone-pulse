@@ -266,7 +266,7 @@ describe('Your data in the extension (build switch on)', () => {
         await view.click(ACCOUNT_COPY.deleteConfirm)
         expect(view.dataCalls()).toEqual([{ type: 'TWITCH_SIGN_IN', action: 'delete_account', confirm: 'delete my account' }])
         expect(view.notice()).toBe(ACCOUNT_COPY.deleted)
-        expect(view.host.querySelector('[data-row="account"]')).toBeNull()
+        expect(view.host.querySelector('[data-row="account"], [data-row="signed-in"]')).toBeNull()
         expect(view.row()).toBeNull()
         expect(view.panel('delete')).toBeNull()
         expect(view.buttons()).not.toContain('Sign out')
@@ -324,7 +324,7 @@ describe('Your data in the extension (build switch on)', () => {
         await view.click(ACCOUNT_COPY.deleteConfirm)
         expect(view.notice()).toBe(deleteOutcomeCopy(answer))
         expect(view.notice()).not.toContain('Account deleted')
-        expect(view.host.querySelector('[data-row="account"] dd')?.textContent).toContain('PulseViewer')
+        expect(view.host.querySelector('[data-row="signed-in"] strong')?.textContent).toBe('PulseViewer')
         expect(view.panel('delete')).toBeNull()
         expect(view.buttons()).toContain(ACCOUNT_COPY.deleteOpen)
       } finally { view.cleanup() }
@@ -357,7 +357,7 @@ describe('Your data in the extension (build switch on)', () => {
         ])
         expect(view.notice()).toBe(ACCOUNT_COPY.deleted)
         expect(view.panel('unknown')).toBeNull()
-        expect(view.host.querySelector('[data-row="account"]')).toBeNull()
+        expect(view.host.querySelector('[data-row="account"], [data-row="signed-in"]')).toBeNull()
       } finally { view.cleanup() }
     })
 
@@ -368,7 +368,7 @@ describe('Your data in the extension (build switch on)', () => {
         await view.type('delete my account')
         await view.click(ACCOUNT_COPY.deleteConfirm)
         expect(view.notice()).toBe('The delete couldn’t be confirmed. Reload this page, then check whether you’re still signed in.')
-        expect(view.host.querySelector('[data-row="account"] dd')?.textContent).toContain('PulseViewer')
+        expect(view.host.querySelector('[data-row="signed-in"] strong')?.textContent).toBe('PulseViewer')
       } finally { view.cleanup() }
     })
   })

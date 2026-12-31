@@ -55,7 +55,7 @@ describe('Stream recap script', () => {
   it('injects the fixed script into the sender’s tab and frame, in the isolated world', async () => {
     const executeScript = vi.fn().mockResolvedValue([])
     expect(await injectRecap({ executeScript }, { id: 'ext', frameId: 3, tab })).toBe(true)
-    expect(executeScript).toHaveBeenCalledWith({ target: { tabId: 42, frameIds: [3] }, world: 'ISOLATED', files: ['content/recap.js'] })
+    expect(executeScript).toHaveBeenCalledWith({ target: { tabId: 42, frameIds: [3] }, world: 'ISOLATED', files: ['content/recap-best.js', 'content/recap.js'] })
     expect(RECAP_SCRIPT_FILE).toBe('content/recap.js')
   })
 

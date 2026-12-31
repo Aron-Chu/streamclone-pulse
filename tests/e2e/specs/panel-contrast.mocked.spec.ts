@@ -26,8 +26,8 @@ async function greys(page: Page, png: Buffer): Promise<{ grey: number; commonest
     for (let i = 0; i < data.length; i += 4) {
       const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!]
       const [low, high] = [Math.min(r, g, b), Math.max(r, g, b)]
-      // Twitch's own #18181b and up, without a hue: a tinted chip or a picture isn't a grey card.
-      if (low >= 0x17 && high <= 0x50 && high - low <= 12) grey += 1
+      // Lighter than the wells and the solid bar (up to #1c1c1e), without a hue: a tinted chip or a picture isn't a grey card.
+      if (low >= 0x1d && high <= 0x50 && high - low <= 12) grey += 1
       const key = `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`
       counts.set(key, (counts.get(key) ?? 0) + 1)
     }
@@ -57,8 +57,9 @@ for (const saved of ['solid', 'glass'] as const) {
       const seen = await greys(page, png)
       info.annotations.push({ type: 'grey', description: JSON.stringify(seen) })
       console.log(saved, transparency, JSON.stringify(seen))
-      expect(Math.max(...[1, 3, 5].map(i => parseInt(seen.commonest.slice(i, i + 2), 16)))).toBeLessThanOrEqual(0x14)
-      expect(seen.grey).toBeLessThan(0.12)
+      expect(Math.max(...[1, 3, 5].map(i => parseInt(seen.commonest.slice(i, i + 2), 16)))).toBeLessThanOrEqual(0x15)
+      // The pills and the glass bar are about a seventh of it; grey cards would be more than half.
+      expect(seen.grey).toBeLessThan(0.2)
     })
   }
 }

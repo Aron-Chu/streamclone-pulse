@@ -270,7 +270,7 @@ describe('extension content bundle budget', () => {
 
   it('caps the panel stylesheet and the lazily injected chunks', () => {
     expect(LAZY_FILE_CAPS['shadow.css']).toBe(30_000)
-    expect(Object.keys(LAZY_FILE_CAPS)).toEqual(['shadow.css', 'moment-frames.js', 'afterglow.js', 'catch-me-up.js', 'my-moments.js', 'streamers.js', 'top-more.js', 'islands.js', 'wallpaper-city.js', 'clip-press.js', 'away-card.js', 'one-line.js', 'chat-frames.js', 'chat-page.js'])
+    expect(Object.keys(LAZY_FILE_CAPS)).toEqual(['shadow.css', 'moment-frames.js', 'afterglow.js', 'catch-me-up.js', 'my-moments.js', 'streamers.js', 'top-more.js', 'islands.js', 'wallpaper-city.js', 'wallpaper-scenes.js', 'clip-press.js', 'away-card.js', 'one-line.js', 'chat-frames.js', 'chat-page.js', 'glass.js', 'live-cards.js', 'motion.js', 'theatre-chat.js', 'recap-best.js'])
     const dir = mkdtempSync(join(tmpdir(), 'pulse-lazy-fixture-'))
     try {
       expect(checkCappedFile('a.js', 100, dir).ok).toBe(false)

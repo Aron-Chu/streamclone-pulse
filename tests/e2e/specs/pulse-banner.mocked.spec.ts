@@ -68,9 +68,9 @@ test('a Supporter banner: preferences persist, the backdrop pauses, and narrow l
   expect(art.height).toBeGreaterThan(0)
   expect(art.y).toBeGreaterThanOrEqual(header.y - 1)
   expect(art.y + art.height).toBeLessThanOrEqual(header.y + header.height + 1)
-  // The glass islands pick made the title card an island with its own hairline border (theme.ts), not a borderless band.
-  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-style', 'solid')
-  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-left-radius', '16px')
+  // The title card is an island like the others: a soft fill and no outline (29 Dec).
+  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-width', '0px')
+  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-left-radius', '24px')
   // With reduced motion the line holds still; it does not disappear.
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(backdrop.locator('canvas.pulse-afterglow')).toHaveCount(1)

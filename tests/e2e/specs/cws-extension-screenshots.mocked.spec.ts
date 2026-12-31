@@ -476,15 +476,13 @@ test.describe('CWS extension-on-Twitch screenshots', () => {
     const page = extension.page
     const root = await openStoreVod(page, prepare)
     await expect(root.getByText(/^Stream recap$/i).first()).toBeVisible()
-    // The top of the panel: the replay's header, the recap's summary and the
-    // games played. The chart below does not fit, and since the top slot came
-    // in above the recap, neither do Twitch's Chat and Pulse tabs.
-    const header = root.locator('header.pulse-personal-banner')
-    const games = root.locator('[data-games-played]').first()
-    // A short pad below, or the chart's buttons under the games peek in.
-    await writeStoreFrame(page, FILES[3], { from: header, to: games, padBottom: 4 }, {
+    // The best minutes and the recap's numbers under them. The header above
+    // and the chart below do not fit in one frame.
+    const best = root.locator('[data-recap-cover]')
+    const numbers = root.locator('.pulse-section-card').filter({ has: page.getByText('Stream recap', { exact: true }) }).first()
+    await writeStoreFrame(page, FILES[3], { from: best, to: numbers, padTop: 5, padBottom: 5 }, {
       title: 'A recap of every stream',
-      body: 'Length, messages, games played and the chat peak of a past stream.',
+      body: 'The best minutes to watch again, then peak viewers, peak chat and messages.',
     })
   })
 

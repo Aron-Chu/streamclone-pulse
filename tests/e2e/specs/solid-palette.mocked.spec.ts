@@ -11,13 +11,13 @@ test('the panel is plain black, and a Glass choice saved earlier changes nothing
   // Measure the packaged cascade, including panel inline styles and the loaded component sheet.
   const checkBlack = async () => {
     await expect(panel).not.toHaveAttribute('data-glass')
-    await expect(panel).toHaveCSS('background-color', 'rgb(5, 5, 5)')
+    await expect(panel).toHaveCSS('background-color', 'rgb(0, 0, 0)')
     await expect(panel).toHaveCSS('background-image', 'none')
     for (const selector of ['.pulse-personal-banner', '.pulse-chart-island']) {
       const card = panel.locator(selector)
       await expect(card).toBeVisible()
-      await expect(card).toHaveCSS('background-color', 'rgb(13, 13, 14)')
-      await expect(card).toHaveCSS('border-top-color', 'rgb(48, 48, 50)')
+      await expect(card).toHaveCSS('background-color', 'rgb(20, 20, 21)')
+      await expect(card).toHaveCSS('border-top-width', '0px')
       await expect(card).toHaveCSS('background-image', 'none')
       await expect(card).toHaveCSS('box-shadow', 'none')
     }

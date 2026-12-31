@@ -48,7 +48,7 @@ async function clickNode(page: Page, cdp: CDPSession, node: DomNode): Promise<vo
   await page.mouse.click((x1 + x2 + x3 + x4) / 4, (y1 + y2 + y3 + y4) / 4)
 }
 
-test('packaged shadow surface switches every range and opens hub and Supporter', async ({ extension, prepare }, info) => {
+test('packaged shadow surface switches every range and opens hub and the StreamPulse page', async ({ extension, prepare }, info) => {
   await prepare({ storage: { defaultChartWindow: '60m', defaultChartWindowMigratedToFullV3: true } })
   await extension.context.route('https://streampulse.stream/**', route => route.fulfill({
     contentType: 'text/html', body: '<title>Mock analytics destination</title>',
@@ -87,18 +87,20 @@ test('packaged shadow surface switches every range and opens hub and Supporter',
   await page.bringToFront()
 
   await clickNode(page, cdp, await findNode(cdp, node => attr(node, 'aria-label') === 'Open settings'))
-  // The Settings window opens on Panel, not on Supporter; My Moments is a tab in
-  // it, and its Account row opens the extension's own page.
-  const account = (node: DomNode) => node.nodeName === 'BUTTON' && attr(node, 'data-settings-host-cta') === 'supporter'
-  await findNode(cdp, account)
+  // The Settings window opens on Panel, not on Supporter. Supporter and My Moments are
+  // tabs in it; a page-only row (Also in the works) opens the extension's own page.
+  const tab = (id: string) => (node: DomNode) => node.nodeName === 'BUTTON' && attr(node, 'data-sw-section') === id
+  const pageRow = (node: DomNode) => node.nodeName === 'BUTTON' && attr(node, 'data-settings-host-cta') === 'updates' && attr(node, 'data-sw-row') === 'inTheWorks'
+  await findNode(cdp, tab('supporter'))
   expect((await cdp.send('DOM.getDocument', { depth: -1, pierce: true }).then(({ root }) => flatten(root as DomNode))).some(node => attr(node, 'class')?.includes('pulse-supporter-stage'))).toBe(false)
   await page.screenshot({ path: info.outputPath(`settings-window-${target}.png`), animations: 'disabled' })
   const openedSettings = extension.context.waitForEvent('page')
   // Found again just before the click, once the window has finished opening.
   await page.waitForTimeout(300)
-  await clickNode(page, cdp, await findNode(cdp, account))
+  await clickNode(page, cdp, await findNode(cdp, tab('updates')))
+  await clickNode(page, cdp, await findNode(cdp, pageRow))
   const settings = await openedSettings
-  await expect(settings).toHaveURL(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+  await expect(settings).toHaveURL(`chrome-extension://${extension.extensionId}/options/index.html#updates`)
   await cdp.detach()
 })
 
@@ -124,7 +126,7 @@ test('a failed panel reports from the extension frame without adding private con
   const locateForm = () => page.frames().find(f => f.url().startsWith(`chrome-extension://${extension.extensionId}/window-frame/index.html`))
   await expect.poll(() => Boolean(locateForm())).toBe(true)
   const form = locateForm()!
-  await expect(form.getByRole('combobox')).toHaveValue('panel')
+  await expect(form.locator('input[name="area"]')).toHaveValue('panel')
   const message = form.locator('textarea')
   await expect(message).toHaveValue('')
   await message.fill('Synthetic panel report')

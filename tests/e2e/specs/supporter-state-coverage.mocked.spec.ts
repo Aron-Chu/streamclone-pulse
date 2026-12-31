@@ -308,7 +308,7 @@ for (const state of CASES) {
         // Tabs filter the library without applying a look. Membership gates the choices in every tab.
         const library = studio.locator('.pulse-wallpaper-library')
         const pictures = library.getByRole('group', { name: 'All wallpapers', exact: true })
-        await expect(pictures.getByRole('radio')).toHaveCount(24)
+        await expect(pictures.getByRole('radio')).toHaveCount(25)
         await studio.getByRole('button', { name: /^Fine-tune/ }).click()
         const sets = [
           ...['Motion', 'Title colour'].map(name => studio.locator('fieldset', { has: page.locator('legend', { hasText: name }) })),
@@ -320,7 +320,7 @@ for (const state of CASES) {
         }
         await library.getByRole('tab', { name: /^Your emotes/ }).click()
         const filtered = library.getByRole('group', { name: 'Your emotes', exact: true })
-        await expect(filtered.getByRole('radio')).toHaveCount(5)
+        await expect(filtered.getByRole('radio')).toHaveCount(6)
         await expect(filtered).toHaveJSProperty('disabled', true)
         for (const control of await filtered.locator('input, button').all()) await expect(control).toBeDisabled()
         await library.getByRole('tab', { name: 'All', exact: true }).click()

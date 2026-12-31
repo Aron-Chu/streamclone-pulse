@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
 import { SUPPORTER_BADGE_TENURES, SupporterBadge, supporterBadgeTenureForMonths } from '../src/ui/SupporterBadge.tsx'
-import { PeakMark } from '../src/ui/PeakMark.tsx'
+import { readdirSync, readFileSync } from 'node:fs'
 import {
   StreamPulseTitleBlock,
   streamPulseHeaderChrome,
@@ -174,27 +174,17 @@ describe('supporter recognition', () => {
     const fresh = render(<StreamPulseTitleBlock finish="halo" statusLabel="Live chart" />)
     expect(fresh.querySelector('.pulse-crest')!.getAttribute('data-tenure')).toBe('new')
 
-    // Early access lends the paint, never the crest: the Peak logo stays.
+    // Early access lends the paint, never the crest: the logo stays.
     const early = render(<StreamPulseTitleBlock finish="halo" early statusLabel="Live chart" />)
     expect(early.querySelector('.pulse-crest')).toBeNull()
     expect(early.querySelector('.pulse-mark')).not.toBeNull()
     expect(early.querySelector('h2')!.dataset.finish).toBe('halo')
   })
 
-  it('draws the header mark on the same grid as the badge', () => {
-    const host = render(<PeakMark size={14} stroke={supporterFinish.glass} />)
-    const svg = host.querySelector('svg')!
-    expect(svg.getAttribute('viewBox')).toBe('0 0 18 18')
-    expect(svg.getAttribute('width')).toBe('14')
-    expect(svg.getAttribute('aria-hidden')).toBe('true')
-    const path = svg.querySelector('path')!
-    expect(path.getAttribute('stroke')).toBe(supporterFinish.glass)
-    const margin = Number(path.getAttribute('stroke-width')) / 2
-    for (const [x, y] of coordinates(path.getAttribute('d')!)) {
-      expect(x - margin).toBeGreaterThanOrEqual(0)
-      expect(x + margin).toBeLessThanOrEqual(18)
-      expect(y - margin).toBeGreaterThanOrEqual(0)
-      expect(y + margin).toBeLessThanOrEqual(18)
-    }
+  it('draws the current logo everywhere: no source file still holds the old spike', () => {
+    const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter(file => /\.tsx?$/.test(file))
+    expect(files.length).toBeGreaterThan(100)
+    // The old mark's apex, in its two drawings.
+    expect(files.filter(file => /L32 5 ?L35\.5 20|L9 3 L11 11\.5/.test(readFileSync(`src/${file}`, 'utf8')))).toEqual([])
   })
 })

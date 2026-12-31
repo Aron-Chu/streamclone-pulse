@@ -9,7 +9,7 @@ import type { SupporterAccountState } from '../src/shared/supporterAccount.ts'
 /**
  * Settings with and without the invited-tester device link (D20). Firefox
  * builds compile it out; Chrome, Edge and development builds keep it, in
- * Developer tools. Account & Supporter, the page buyers see, never starts one.
+ * Developer tools. Supporter, the page buyers see, never starts one.
  * The pages are driven through every button they offer, so the check does not
  * depend on which button or wording leads to the link.
  */
@@ -103,7 +103,7 @@ describe('settings without the device link (Firefox)', () => {
 })
 
 describe('the offer never starts a device link: buyers never see it', () => {
-  it.each(['cws', 'edge', 'development'])('%s: Account & Supporter starts none, whatever is clicked', async target => {
+  it.each(['cws', 'edge', 'development'])('%s: Supporter starts none, whatever is clicked', async target => {
     const view = await settings(target, { state: 'signed_out' })
     expect(view.host.textContent).not.toContain('Connect tester account')
     await view.clickEveryButton()

@@ -741,11 +741,18 @@ describe('Overlay load, error and dock states', () => {
 
     it('opens it once for a fresh ask from the toolbar popup, never for a stale one', async () => {
       stubFramed()
-      await render({ supporterAsk: Date.now() - 10_000 })
+      await render({ settingsAsk: { section: 'supporter', at: Date.now() - 10_000 } })
       expect(opened()).toBeNull()
-      await render({ supporterAsk: Date.now() })
+      await render({ settingsAsk: { section: 'supporter', at: Date.now() } })
       expect(opened()).not.toBeNull()
       expect(selectedTab()).toBe('supporter')
+    })
+
+    it.each([['pulse', 'panel'], ['moments', 'moments']] as const)('opens it at the popup’s %s', async (section, tab) => {
+      stubFramed()
+      await render({ settingsAsk: { section, at: Date.now() } })
+      expect(opened()).not.toBeNull()
+      expect(selectedTab()).toBe(tab)
     })
   })
 })

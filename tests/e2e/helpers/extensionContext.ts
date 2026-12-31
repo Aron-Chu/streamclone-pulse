@@ -159,7 +159,7 @@ export async function seedExtensionStorage(
     sidebarTab: seed.sidebarTab ?? 'pulse',
     autoUpdateEnabled: seed.autoUpdateEnabled ?? true,
     pollIntervalMs: seed.pollIntervalMs ?? 60_000,
-    themePreference: seed.themePreference ?? 'aurora',
+    themePreference: seed.themePreference ?? 'white',
     densityPreference: seed.densityPreference ?? 'comfortable',
     chatClosedPulseDockEnabled: seed.chatClosedPulseDockEnabled ?? false,
     defaultChartWindow: seed.defaultChartWindow ?? 'full',

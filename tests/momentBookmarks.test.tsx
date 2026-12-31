@@ -386,7 +386,7 @@ it('explains the free account requirement and offers to connect', async () => {
   vi.mocked(sendBackgroundMessage).mockResolvedValueOnce({ type: 'OPEN_SETTINGS_HOST', ok: true })
   await press(host.querySelector('[data-moment-action="connect-account"]'))
   expect(host.querySelector('[data-moment-action="connect-account"]')?.textContent).toBe('Connect')
-  expect(sendBackgroundMessage).toHaveBeenLastCalledWith({ type: 'OPEN_SETTINGS_HOST', section: 'supporter' })
+  expect(sendBackgroundMessage).toHaveBeenLastCalledWith({ type: 'OPEN_SETTINGS_HOST', section: 'account' })
 })
 
 it('preserves a valid VOD reference when no live stream id is available', async () => {
@@ -595,7 +595,7 @@ describe('with Sign in with Twitch compiled off (every store build today)', () =
     const settings = host.querySelector('[data-moment-action="connect-account"]')
     expect(settings?.textContent).toBe('Settings')
     await press(settings as HTMLElement)
-    expect(sendBackgroundMessage).toHaveBeenLastCalledWith({ type: 'OPEN_SETTINGS_HOST', section: 'supporter' })
+    expect(sendBackgroundMessage).toHaveBeenLastCalledWith({ type: 'OPEN_SETTINGS_HOST', section: 'account' })
   })
 })
 

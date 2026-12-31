@@ -3,7 +3,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { EmoteTicker, StillEmote } from '../src/popup/EmoteTicker.tsx'
+import { EmoteRow, StillEmote } from '../src/popup/EmoteRow.tsx'
 import { emoteImage } from '../src/popup/popupModel.ts'
 import type { HubSnapshot } from '../src/shared/hubSnapshot.ts'
 
@@ -42,10 +42,10 @@ describe('popup emote row (MO8)', () => {
     expect(emoteImage('https://evil.example/emote.gif')).toBeNull()
   })
 
-  it('renders only still pictures; an emote with none shows its name alone', async () => {
-    await act(async () => { root!.render(<EmoteTicker emotes={EMOTES} />) })
-    const ticks = Array.from(container!.querySelectorAll('.pp-tick'))
-    expect(ticks.map(tick => tick.firstChild?.nodeName === 'IMG' ? tick.querySelector('img')!.getAttribute('src') : null)).toEqual([
+  it('renders only still pictures; an emote with none shows its name in place of the picture', async () => {
+    await act(async () => { root!.render(<EmoteRow emotes={EMOTES} />) })
+    const ticks = Array.from(container!.querySelectorAll('.pp-emotes li'))
+    expect(ticks.map(tick => tick.querySelector('img')?.getAttribute('src') ?? null)).toEqual([
       'https://cdn.7tv.app/emote/01FZ975PV8000B4AWRZNMVNEXN/2x_static.webp',
       null,
       null,
@@ -56,7 +56,7 @@ describe('popup emote row (MO8)', () => {
     // No animated source anywhere in the row.
     const srcs = Array.from(container!.querySelectorAll('img'), img => img.getAttribute('src') ?? '')
     expect(srcs.some(src => /betterttv|\/animated\/|evil\.example|\/default\//.test(src) || src.endsWith('/2x.webp'))).toBe(false)
-    expect(ticks.map(tick => tick.textContent)).toEqual(['KEKW×900', 'catJAM×800', 'ffzDance×700', 'ffzPlain×600', 'Mystery×500', 'Kappa×400'])
+    expect(ticks.map(tick => tick.textContent)).toEqual(['900', 'catJAM800', 'ffzDance700', '600', 'Mystery500', '400'])
   })
 
   it('the top emote picture uses the same still rule (StillEmote)', async () => {
@@ -72,14 +72,20 @@ describe('popup emote row (MO8)', () => {
     await srcOf(EMOTES[0].imageUrl)
     const img = container!.querySelector('img')!
     await act(async () => { img.dispatchEvent(new Event('error')) })
-    expect(img.style.display).toBe('none')
+    expect(container!.querySelector('img')).toBeNull()
   })
 
-  it('hides a picture that fails to load and keeps the name', async () => {
-    await act(async () => { root!.render(<EmoteTicker emotes={EMOTES.slice(0, 1)} />) })
+  it('a picture that fails to load gives its place to the name', async () => {
+    await act(async () => { root!.render(<EmoteRow emotes={EMOTES.slice(0, 1)} />) })
     const img = container!.querySelector('img')!
     await act(async () => { img.dispatchEvent(new Event('error')) })
-    expect(img.style.display).toBe('none')
-    expect(container!.querySelector('.pp-tick')?.textContent).toBe('KEKW×900')
+    expect(container!.querySelector('img')).toBeNull()
+    expect(container!.querySelector('.pp-emotes li')?.textContent).toBe('KEKW900')
+  })
+
+  it('shows six at most, and reads out what it shows', async () => {
+    await act(async () => { root!.render(<EmoteRow emotes={[...EMOTES, { ...EMOTES[0], name: 'Seventh' }]} />) })
+    expect(container!.querySelectorAll('.pp-emotes li')).toHaveLength(6)
+    expect(container!.querySelector('.pp-sr')?.textContent).toBe('Top emotes in the last 30 minutes: KEKW, 900 uses; catJAM, 800 uses; ffzDance, 700 uses; ffzPlain, 600 uses; Mystery, 500 uses; Kappa, 400 uses.')
   })
 })

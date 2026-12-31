@@ -5,7 +5,7 @@ let adShowing: (root?: ParentNode) => boolean
 
 beforeAll(async () => {
   vi.stubGlobal('chrome', { storage: {} })
-  ;({ adShowing } = await import('../src/content/momentFrames.ts'))
+  ;({ adShowing } = await import('../src/content/adShowing.ts'))
 })
 
 function player(html: string): HTMLElement {

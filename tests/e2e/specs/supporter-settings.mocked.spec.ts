@@ -18,12 +18,11 @@ test('packaged supporter settings stay local, accessible and responsive', async 
   await extension.context.route('https://cdn.7tv.app/emote/**', route => route.fulfill({ contentType: 'image/svg+xml', body: WIDE_EMOTE_SVG }))
   const before = await extension.serviceWorker.evaluate(() => chrome.storage.sync.get(null))
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  await expect(page.getByRole('heading', { name: 'Account & Supporter' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Make Pulse yours' })).toBeVisible()
   const signIn = ['tester', 'public'].includes(process.env.PULSE_EXTENSION_TWITCH_SIGNIN ?? '')
-  await expect(page.getByRole('tab', { name: signIn ? 'Account & sign-in' : 'Account & Supporter' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Supporter', exact: true })).toHaveAttribute('aria-selected', 'true')
 
   // One offer, one preview and one button (Supporter board, 27 Dec).
-  await expect(page.locator('.pulse-settings-workspace-heading p')).toHaveText('Supporter looks and your StreamPulse account.')
   const offer = page.locator('.pulse-supporter-card')
   await expect(offer).toHaveCount(1)
   await expect(offer).toHaveAttribute('data-supporter-card', 'offer')
@@ -42,19 +41,15 @@ test('packaged supporter settings stay local, accessible and responsive', async 
   await expect(studio.locator('[role="tab"]:not(.pulse-wallpaper-tab)')).toHaveCount(0)
   // What Supporter adds: three things, the first the number of wallpapers in the grid.
   await expect(page.getByRole('list', { name: 'What Supporter adds' }).locator('li > b')).toHaveText(['24 wallpapers', 'Matching title', 'Crest and name in chat'])
-  await expect(studio.locator('.pulse-wallpaper-pic')).toHaveCount(24)
-  const footline = page.locator('[data-supporter-footline]')
-  await expect(page.locator('.pulse-supporter-help')).toHaveCount(signIn ? 1 : 0)
-  if (signIn) {
-    await expect(footline).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Continue with Twitch' })).toBeVisible()
-  } else {
-    await expect(footline).toHaveText('Privacy')
-    await expect(footline.getByRole('link')).toHaveText(['Privacy'])
-  }
-  const headings = ['Account & Supporter', 'Make Pulse yours']
-  if (signIn) headings.push('Account')
-  await expect(page.locator('.pulse-supporter-settings').getByRole('heading')).toHaveText(headings)
+  await expect(studio.locator('.pulse-wallpaper-pic')).toHaveCount(25)
+  // The sign-in and Account help are on Account, which this build has only with Twitch sign-in.
+  await expect(page.locator('.pulse-supporter-help')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Continue with Twitch' })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Account', exact: true })).toHaveCount(signIn ? 1 : 0)
+  // Privacy is linked once, in the page's footer.
+  await expect(page.locator('.pulse-supporter-settings .pulse-supporter-policies')).toHaveCount(0)
+  // The offer's own heading is the page's. The account has a page of its own.
+  await expect(page.locator('.pulse-supporter-settings').getByRole('heading')).toHaveText(['Make Pulse yours'])
   // The preview: the panel's title and three made-up numbers, in the start look.
   const preview = aside.locator('[data-supporter-preview]')
   // During early access the start look is a draft of your own until it is used, so the preview reads trying.
@@ -135,7 +130,7 @@ test('packaged supporter settings stay local, accessible and responsive', async 
   await page.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
   await expect(page).toHaveURL(/#privacy$/)
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Account & Supporter' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Make Pulse yours' })).toBeVisible()
 })
 
 test('the pictures and Fine-tune work from the keyboard and show where focus is', async ({ extension, prepare }) => {
@@ -268,10 +263,14 @@ test('account settings connect through the packaged worker and disconnect', asyn
   await expect(page.getByText('ABCDE-12345', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Reopen streampulse.stream' })).toHaveAttribute('href', 'https://streampulse.stream/account/link-device#code=ABCDE12345')
   expect(await page.locator('body').innerText()).not.toContain('c'.repeat(64))
+  // The connection is on Account; a build without that page shows it under Supporter.
+  await page.evaluate(() => { location.hash = '#account' })
   await expect(page.locator('[data-row="account"]')).toContainText('Connected to this extension', { timeout: 12000 })
   await expect(page.getByText('An invited tester’s StreamPulse account.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await page.getByRole('button', { name: 'Confirm sign out', exact: true }).click()
+  await expect(page.locator('[data-row="account"]')).toHaveCount(0)
+  await backToSupporter(page)
   await expect(page.locator('[data-journey-state="signed-out"]')).toBeAttached()
   // Signed out again, it is the same not-on-sale page as a fresh install: its one button, and no buy button.
   await expect(page.locator('.pulse-journey')).toHaveAttribute('data-offer-state', 'not-on-sale')
@@ -343,9 +342,8 @@ test('the Stripe billing door keeps keyboard focus while it opens and reports a 
   })
   const page = extension.page
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  const account = page.locator('section').filter({ has: page.getByRole('heading', { level: 3, name: 'Account', exact: true }) })
-  // Stripe is the membership card's one door; the Account card has no billing row.
-  await expect(account.locator('[data-row="billing"]')).toHaveCount(0)
+  // Stripe is the membership card's one door; no account row repeats it.
+  await expect(page.locator('[data-row="billing"]')).toHaveCount(0)
   // The ↗ is hidden from the accessible name.
   const manage = page.locator('.pulse-journey').getByRole('button', { name: 'Billing and receipts on Stripe', exact: true })
   const status = page.locator('.pulse-journey-status')
@@ -365,5 +363,5 @@ test('the Stripe billing door keeps keyboard focus while it opens and reports a 
   await expect(manage).toBeFocused()
   expect(portals).toBe(1)
   // Reported beside the button, not in the Account card further down.
-  await expect(account.locator('[data-account-notice]')).not.toContainText('Could not open subscription management')
+  await expect(page.locator('[data-account-notice]').filter({ hasText: 'Could not open subscription management' })).toHaveCount(0)
 })

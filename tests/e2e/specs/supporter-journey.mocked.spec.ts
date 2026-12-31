@@ -118,7 +118,7 @@ test('tester journey: no purchase without Twitch, a granted membership needs no 
   await startTesterLink(settings)
   const portal = await opened
   expect(await openedTabs()).toEqual(['https://streampulse.stream/account/link-device#code=ABCDE12345'])
-  // Account & Supporter shows the pending link too.
+  // Supporter shows the pending link too.
   await backToSupporter(settings)
   await expect(settings.locator('[data-journey-state="link-pending"]')).toBeVisible()
   await settings.screenshot({ path: info.outputPath('journey-1-link-pending.png'), fullPage: true, animations: 'disabled' })
@@ -130,8 +130,11 @@ test('tester journey: no purchase without Twitch, a granted membership needs no 
   approved = true
   await portal.bringToFront()
   await expect(settings.locator('[data-journey-state="checkout-closed"]')).toBeAttached({ timeout: 20_000 })
-  await expect(settings.getByText('Connected to this extension · ··1a1b2c')).toBeVisible()
   await settings.bringToFront()
+  // The connection is on Account; a build without that page shows it under Supporter.
+  await settings.evaluate(() => { location.hash = '#account' })
+  await expect(settings.getByText('Connected to this extension · ··1a1b2c')).toBeVisible()
+  await backToSupporter(settings)
   await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
   await expect(journey.locator('.pulse-journey-primary')).toHaveCount(0)
   await expect(journey).not.toContainText('US$4.99')
@@ -165,7 +168,11 @@ test('tester journey: no purchase without Twitch, a granted membership needs no 
   await settings.bringToFront()
   await settings.waitForTimeout(5_200)
   await settings.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect(settings.getByText('was disconnected from your StreamPulse account', { exact: false })).toBeVisible({ timeout: 15_000 })
+  // With Twitch sign-in in the build, the account speaks on its own page.
+  const accountTab = settings.getByRole('tab', { name: 'Account', exact: true })
+  const accountPage = await accountTab.count() > 0
+  if (accountPage) await accountTab.click()
+  await expect(settings.getByText(accountPage ? 'You were signed out on this browser' : 'was disconnected from your StreamPulse account', { exact: false })).toBeVisible({ timeout: 15_000 })
   await twitch.bringToFront()
   await expect.poll(() => bannerFinish(cdp), { timeout: 20_000 }).toBe(null)
 

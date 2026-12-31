@@ -71,6 +71,12 @@ async function drawTiles(ids: PanelIsland[], extra: Partial<PulsePayload> = {}):
   return Object.fromEntries(boxes)
 }
 
+/** The waits between asks, run by hand (the rest of the file fakes only the date). */
+function fakeWaits(): void {
+  vi.useRealTimers()
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW })
+}
+
 const card = (title: string) => [...host.querySelectorAll('.pulse-x-island')].find(el => el.textContent?.includes(title)) as HTMLElement
 
 beforeEach(() => {
@@ -295,9 +301,30 @@ describe('the Add sheet extras on the panel (★I2-I6)', () => {
   })
 
   it('says when past streams did not load', async () => {
-    send.mockRejectedValue(new Error('offline'))
-    await draw(['usual'])
-    expect(card('Versus usual').textContent).toContain('Past streams didn\'t load.')
+    fakeWaits()
+    try {
+      // A refused read, then a failed one with its empty list: neither is "no past streams", and both are asked again.
+      send.mockRejectedValueOnce(new Error('offline'))
+      send.mockResolvedValue({ type: 'PAST_VODS', items: [], error: 'busy' } as never)
+      await draw(['usual'])
+      expect(card('Versus usual').textContent).toContain('Loading past streams…')
+      await act(() => vi.advanceTimersByTimeAsync(40_000))
+      expect(send).toHaveBeenCalledTimes(4)
+      expect(card('Versus usual').textContent).toContain('Past streams didn\'t load.')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('fills in when a later ask works', async () => {
+    const answer = send.getMockImplementation()!
+    fakeWaits()
+    try {
+      send.mockResolvedValueOnce({ ok: false, error: 'unauthorized_sender' } as never).mockImplementation(answer)
+      await draw(['usual'])
+      expect(card('Versus usual').textContent).toContain('Loading past streams…')
+      await act(() => vi.advanceTimersByTimeAsync(2_000))
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(card('Versus usual').textContent).not.toMatch(/Loading|didn't load/)
+    } finally { vi.useRealTimers() }
   })
 })
 
@@ -306,47 +333,54 @@ describe("the Add sheet's live tiles (27 Dec)", () => {
     const box = await drawTiles(['usual', 'range', 'rising', 'calendar'])
     expect(host.querySelector('.pulse-x-island')).toBeNull()
     // 250 viewers against a usual of 200, on a bar whose middle is the usual.
-    const bars = [...box.usual.querySelectorAll('rect[style]')].map(bar => Number(bar.getAttribute('width')))
-    expect(bars[0]).toBeCloseTo(68.75)
-    expect(bars[1]).toBeGreaterThan(0)
+    // Each is the card as the panel would draw it (Aron's pick A, 30 Dec), under its own name.
+    expect(Object.values(box).map(el => el.querySelector('h3')!.textContent)).toEqual(['Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar'])
+    expect(parseFloat(box.usual.querySelector<HTMLElement>('.xtr i')!.style.width)).toBeCloseTo(62.5)
     // One bar per amount of chat; the last full minute's is the bright one.
-    expect(box.range.querySelectorAll('rect')).toHaveLength(25)
-    expect(box.range.querySelectorAll('.on')).toHaveLength(1)
-    // The emote (its name where the picture can't load, as here) and its gain.
-    expect(box.rising.textContent).toBe('KEK+5')
-    // Three weeks, today's stream among the lit days.
-    expect(box.calendar.querySelectorAll('rect')).toHaveLength(21)
-    expect(box.calendar.querySelectorAll('rect[style]').length).toBeGreaterThan(1)
+    expect(box.range.querySelectorAll('.xhi .on')).toHaveLength(1)
+    expect(box.rising.querySelector('.xtk')!.textContent).toContain('+5')
+    expect(box.calendar.querySelectorAll('.d.on').length).toBeGreaterThan(1)
   })
 
   it('says in a few words why a tile has no figures yet, and never draws made-up ones', async () => {
     send.mockResolvedValue({ type: 'PAST_VODS', items: rows.slice(0, 2) } as never)
     const early = await drawTiles(['usual', 'range', 'rising'], { rollups: minutes().slice(0, 5) })
-    expect([early.usual.textContent, early.range.textContent, early.rising.textContent]).toEqual(['Needs 3 past streams', 'Needs 15 minutes of chat', 'Needs 10 minutes of chat'])
+    for (const el of Object.values(early)) {
+      expect(el.querySelector('.xbody')!.textContent!.length).toBeGreaterThan(10)
+      expect(el.querySelector('.xtr, .xhi, .xtk')).toBeNull()
+    }
     act(() => root.unmount())
     root = createRoot(host)
     send.mockRejectedValue(new Error('offline'))
+    fakeWaits()
     const failed = await drawTiles(['usual', 'calendar'])
-    expect([failed.usual.textContent, failed.calendar.textContent]).toEqual(["Past streams didn't load", "Past streams didn't load"])
+    await act(() => vi.advanceTimersByTimeAsync(40_000))
+    vi.useRealTimers()
+    expect([failed.usual.textContent, failed.calendar.textContent]).toEqual([expect.stringMatching(/load/i), expect.stringMatching(/load/i)])
+    expect([failed.usual, failed.calendar].map(el => el.querySelector('.xtr, .d'))).toEqual([null, null])
   })
 
   it('says past streams are loading, never an empty bar that reads as zero', async () => {
     send.mockReturnValue(new Promise(() => {}) as never)
     const box = await drawTiles(['usual', 'calendar'])
-    expect([box.usual.textContent, box.calendar.textContent]).toEqual(['Loading past streams…', 'Loading past streams…'])
-    expect(box.usual.querySelector('rect')).toBeNull()
+    expect([box.usual.textContent, box.calendar.textContent]).toEqual([expect.stringContaining('Loading'), expect.stringContaining('Loading')])
+    expect(box.usual.querySelector('.xtr')).toBeNull()
   })
 
   it('leaves out the bar of a figure with no usual yet', async () => {
     send.mockResolvedValue({ type: 'PAST_VODS', items: rows.map(({ chatMessages: _, ...row }) => row) } as never)
-    expect((await drawTiles(['usual'])).usual.querySelectorAll('rect[style]')).toHaveLength(1)
+    const { usual } = await drawTiles(['usual'])
+    expect([...usual.querySelectorAll<HTMLElement>('.xtr i')].map(bar => parseFloat(bar.style.width) > 0)).toEqual([true, false])
+    expect(usual.textContent).toContain('no usual yet')
   })
 
   it('says what Following is for', async () => {
-    expect((await drawTiles(['follows'])).follows.textContent).toBe('See who you follow is live')
+    expect((await drawTiles(['follows'])).follows.textContent).toBe('FollowingSee who you follow is live')
+    // A tile looks nobody up.
+    expect(send.mock.calls.map(([message]) => message.type)).not.toContain('YOUR_STREAMERS')
   })
 
   it('shows the battery level for Will it last?', async () => {
-    expect((await drawTiles(['last'])).last.textContent).toBe('42%')
+    expect((await drawTiles(['last'])).last.textContent).toContain('42%')
   })
 })

@@ -8,7 +8,7 @@ import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 /**
  * The Chat tab's While you were away card (away card board ★E1 + ★R1, 11 Dec),
  * at 340 px: after 7 minutes away, the card comes from content/away-card.js
- * over the oldest chat lines. It opens into the moments missed, biggest first,
+ * over the oldest chat lines. It opens into the moments missed, oldest first with the biggest marked,
  * each the emote's picture, and its strip grows with the list. Every answer is
  * mocked; nothing asks StreamPulse's live site.
  */
@@ -121,26 +121,28 @@ test('While you were away, on the Chat tab: opens into its moments as pictures, 
   await expect(card.locator('.pulse-awaycard-face img')).toHaveAttribute('alt', 'OMEGALUL')
   await expect.poll(() => card.locator('.pulse-awaycard-face img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
   expect(await head.textContent()).not.toMatch(/OMEGALUL|catJAM/)
-  // The panel's one black card look, whatever an earlier version saved for Cards.
-  await expect(card).toHaveCSS('background-color', 'rgb(13, 13, 14)')
-  await expect(card).toHaveCSS('border-top-color', 'rgb(48, 48, 50)')
+  // Floating glass, a step lighter than Twitch's chat, with no outline; solid where the system turns transparency off.
+  await expect(card).toHaveCSS('background-color', /^rgba?\(40, 40, 43/)
+  await expect(card).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)')
   await expect(card.locator('xpath=..')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  const inset = await card.evaluate(el =>
-    el.getBoundingClientRect().top - (el.getRootNode() as ShadowRoot).host.getBoundingClientRect().top)
-  expect(inset).toBeCloseTo(10, 0)
+  const inset = () => card.evaluate(el =>
+    Math.round(el.getBoundingClientRect().top - (el.getRootNode() as ShadowRoot).host.getBoundingClientRect().top))
+  // It slides in first.
+  await expect.poll(inset).toBe(10)
   // Closed, the strip is the dock's 72 px.
   const strip = () => host.evaluate(el => Math.round(el.getBoundingClientRect().height))
   expect(await strip()).toBe(72)
   await page.screenshot({ path: info.outputPath('away-card-closed.png'), clip: (await host.boundingBox())! })
 
-  // Opens into the two, biggest first, each a picture, when, and chat/min.
+  // Opens into the two, oldest first, each a picture, when, and chat/min, the biggest marked; the head stops repeating a row's time.
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await head.click()
   await expect(head).toHaveAttribute('aria-expanded', 'true')
   await expect(rows).toHaveCount(2)
   await expect(rows.locator('img')).toHaveCount(2)
-  expect(await rows.locator('img').evaluateAll(imgs => imgs.map(img => img.getAttribute('alt')))).toEqual(['OMEGALUL', 'catJAM'])
-  await expect(rows).toHaveText([/^(about )?\d+m ago · 312 chat\/min$/, /^(about )?\d+m ago · 120 chat\/min$/])
+  expect(await rows.locator('img').evaluateAll(imgs => imgs.map(img => img.getAttribute('alt')))).toEqual(['catJAM', 'OMEGALUL'])
+  await expect(head.locator('.pulse-mini-moment-detail')).toHaveText('2 moments')
+  await expect(rows).toHaveText([/^\d+m ago · 120 chat\/min$/, /^\d+m ago · 312 chat\/min · biggest$/])
   await expect(card.locator('.pulse-awaycard-more')).toHaveText('See them in Pulse ›')
   // The strip grows to the card: its last line is inside it, never cut.
   await expect.poll(strip).toBeGreaterThan(150)

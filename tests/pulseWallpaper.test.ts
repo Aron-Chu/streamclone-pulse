@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PULSE_WALLPAPER, PULSE_WALLPAPER_TRIAL_MS, normalizePulseLastStreamEmotes, normalizePulseWallpaper, normalizePulseWallpaperTrial } from '../src/shared/storage.ts'
+import { DEFAULT_PULSE_WALLPAPER, normalizePulseLastStreamEmotes, normalizePulseWallpaper } from '../src/shared/storage.ts'
+import { panelTryOnFrom } from '../src/shared/panelTryOn.ts'
 import { wallpaperApi } from '../src/supporter/wallpaper/index.ts'
 import { WP } from '../src/supporter/wallpaper/engine.ts'
 import { chatLevel } from '../src/supporter/wallpaper/motion.ts'
@@ -35,19 +36,17 @@ describe('panel wallpaper setting', () => {
     expect(normalizePulseLastStreamEmotes(undefined)).toBeNull()
   })
 
-  it('keeps a wallpaper tried from Settings only while its hour lasts, in a paint the extension has', () => {
-    const now = 1_000_000
-    const until = now + 10_000
-    expect(normalizePulseWallpaperTrial({ key: 'aurora', seed: 3, scrim: 80, paint: 'halo', until }, now)).toEqual({ key: 'aurora', seed: 3, scrim: 80, paint: 'halo', until })
-    expect(normalizePulseWallpaperTrial({ key: 'aurora', paint: 'gold', until }, now)?.paint).toBe('none')
-    // Ended, never ending, or with no wallpaper: nothing is tried.
-    expect(normalizePulseWallpaperTrial({ key: 'aurora', until: now }, now)).toBeNull()
-    expect(normalizePulseWallpaperTrial({ key: 'aurora', until: now + PULSE_WALLPAPER_TRIAL_MS + 5_001 }, now)).toBeNull()
-    // A clock set back a few seconds since the write keeps a fresh trial.
-    expect(normalizePulseWallpaperTrial({ key: 'aurora', until: now + PULSE_WALLPAPER_TRIAL_MS + 2_000 }, now)?.key).toBe('aurora')
-    expect(normalizePulseWallpaperTrial({ key: 'aurora' }, now)).toBeNull()
-    expect(normalizePulseWallpaperTrial({ key: null, until }, now)).toBeNull()
-    expect(normalizePulseWallpaperTrial(undefined, now)).toBeNull()
+  it("reads a look being tried only from the window that asked for it, in a finish the extension has", () => {
+    const change = (newValue: unknown) => ({ pulseWallpaperTrial: { newValue } }) as never
+    expect(panelTryOnFrom(change({ owner: 'abc123', key: 'aurora', seed: 3, scrim: 80, finish: 'halo' }), 'local', 'abc123')).toEqual({ key: 'aurora', seed: 3, scrim: 80, finish: 'halo' })
+    expect(panelTryOnFrom(change({ owner: 'abc123', key: 'aurora', finish: 'gold' }), 'local', 'abc123')?.finish).toBeNull()
+    // No wallpaper is a look too: the panel shows its plain ground.
+    expect(panelTryOnFrom(change({ owner: 'abc123', key: null, finish: null }), 'local', 'abc123')?.key).toBeNull()
+    // Another tab's window, another store, a cleared try-on or another setting: nothing.
+    expect(panelTryOnFrom(change({ owner: 'other1', key: 'aurora' }), 'local', 'abc123')).toBeUndefined()
+    expect(panelTryOnFrom(change({ owner: 'abc123', key: 'aurora' }), 'sync', 'abc123')).toBeUndefined()
+    expect(panelTryOnFrom(change(undefined), 'local', 'abc123')).toBeUndefined()
+    expect(panelTryOnFrom({} as never, 'local', 'abc123')).toBeUndefined()
   })
 })
 
@@ -66,9 +65,9 @@ describe('wallpaper engine', () => {
     }
     expect(recipes.filter(recipe => recipe.emotes).map(recipe => recipe.key)).toEqual(['emoterain', 'enight', 'eharbour', 'ereel', 'ecity'])
     const keys = (shelf: string) => recipes.filter(recipe => recipe.shelf === shelf).map(recipe => recipe.key)
-    expect(keys('moving')).toEqual(['emoterain', 'rain', 'snow'])
-    // Emote City (Pixel & retro) moves with chat too, and alone has chat and Winter.
-    expect(recipes.filter(recipe => recipe.moving).map(recipe => recipe.key)).toEqual([...keys('moving'), 'ecity'])
+    expect(keys('moving')).toEqual(['emoterain', 'rain', 'snow', 'synth'])
+    // The late show and Emote City move with chat too; Emote City alone has chat and Winter.
+    expect(recipes.filter(recipe => recipe.moving).map(recipe => recipe.key)).toEqual([...keys('moving'), 'ereel', 'ecity'])
     expect(recipes.filter(recipe => recipe.chat || recipe.winter).map(recipe => [recipe.key, recipe.chat, recipe.winter])).toEqual([['ecity', true, true]])
     expect(keys('night')).toEqual(['aurora', 'moon', 'planet', 'milky', 'meteors'])
     expect(keys('chat')).toEqual(['enight', 'eharbour', 'ereel'])

@@ -90,20 +90,14 @@ describe('glass only over a wallpaper', () => {
     expect(panel().hasAttribute('data-glass')).toBe(false)
   })
 
-  it('the Settings window has no Solid · Glass choice, and shows Cards only when the page passes one', async () => {
-    let cards: React.ReactNode
+  it('the Settings window has no Solid · Glass choice and no Cards row: Card darkness sits with the wallpaper', async () => {
     function Panel() {
       const preferences = usePulsePreferences()
-      return <SectionBody section="panel" preferences={preferences} openOnPage={() => {}} opening={false} parts={{ islandShade: cards }} />
+      return <SectionBody section="panel" preferences={preferences} openOnPage={() => {}} opening={false} />
     }
     await act(async () => { root.render(<Panel />) })
     expect(node.querySelector('[data-sw-row="cards"]')).toBeNull()
     expect([...node.querySelectorAll('[role="radio"]')].map(option => option.textContent)).not.toContain('Glass')
-    cards = <i>shade</i>
-    await act(async () => { root.render(<Panel key="again" />) })
-    // It sits in the look card, between Accent and the panel title.
-    const rows = [...node.querySelectorAll('[data-sw-row]')].map(row => row.getAttribute('data-sw-row'))
-    expect(rows.indexOf('cards')).toBe(rows.indexOf('title') - 1)
   })
 
   it('keeps chart bucket hit targets stationary during panel entry', () => {
@@ -116,16 +110,17 @@ describe('glass only over a wallpaper', () => {
     const css = shadowStyles.replace(/\s+/g, ' ')
     // The logo and name are the way to the Hub (24 Dec), lit while pointed at or focused.
     expect(css).not.toContain('.pulse-chart-hub')
-    expect(css).toContain('.pulse-brand-link:is(:hover, :focus-visible) { background: rgb(139 92 246 / .24); }')
+    expect(css).toContain('.pulse-brand-link:is(:hover, :focus-visible) { background: rgb(255 255 255 / .1); }')
   })
 
-  it('blurs the cards only over a wallpaper (passover ★G1), keeps the dark theme only, and goes solid with reduced transparency', () => {
+  it('blurs the cards only over a wallpaper (passover ★G1), keeps the dark theme only, and keeps its frost with reduced transparency (frosted cards ★, 30 Dec)', () => {
     const css = shadowStyles.replace(/\s+/g, ' ')
     expect(css).toContain(':host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: blur(18px)')
     // The plain panel has no glass of its own, and no second look (tests/panelContrast.test.ts holds its colours).
     expect(css).not.toMatch(/dusk|data-away-glass/)
-    const reduced = css.slice(css.indexOf('@media (prefers-reduced-transparency: reduce)'))
-    expect(reduced).toContain('.pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: none; backdrop-filter: none;')
+    // The wallpaper was picked by hand; only the default look's bar gives way to the system's setting.
+    expect(css).toContain('@media (prefers-reduced-transparency: reduce) { :host(:not([data-look])) .pulse-action-bar::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: #1c1c1e; } }')
+    expect(css).not.toMatch(/prefers-reduced-transparency[^{]*\{ (?::host\([^{]*)?\.pulse-personal-panel\[data-glass="wallpaper"\]/)
     // The wallpaper's small grey is worked out for its frost, and it lifts the greys the panel really uses.
     expect(css).toContain(`.pulse-personal-panel[data-glass="wallpaper"] { ${inkName(theme.textMuted)}: #b9b9c8; }`)
     expect(css).toContain(`.pulse-personal-panel[data-glass="wallpaper"] .pulse-banner-copy > p { ${inkName(theme.textSecondary)}: #b9b9c8; }`)

@@ -9,6 +9,7 @@ const AFTERGLOW_SCRIPT_FILE = HOSTED_CHUNK_FILES.AFTERGLOW_SCRIPT
 const injectWallpaper = (scripting: ChunkScripting, sender: chrome.runtime.MessageSender) => injectHostedChunk(scripting, sender, 'WALLPAPER_SCRIPT')
 const WALLPAPER_SCRIPT_FILE = HOSTED_CHUNK_FILES.WALLPAPER_SCRIPT
 const injectWallpaperCity = (scripting: ChunkScripting, sender: chrome.runtime.MessageSender) => injectHostedChunk(scripting, sender, 'WALLPAPER_CITY_SCRIPT')
+const injectGlass = (scripting: ChunkScripting, sender: chrome.runtime.MessageSender) => injectHostedChunk(scripting, sender, 'GLASS_SCRIPT')
 
 /**
  * The lazy paths for the Afterglow header look, the panel wallpaper and the Moment Card drawer: the
@@ -22,6 +23,15 @@ describe.each([
   ['WALLPAPER_SCRIPT', injectWallpaper, WALLPAPER_SCRIPT_FILE, 'content/wallpaper.js'],
   // Emote City's drawing, which the wallpaper engine asks for in its own frame the first time it draws Emote City.
   ['WALLPAPER_CITY_SCRIPT', injectWallpaperCity, HOSTED_CHUNK_FILES.WALLPAPER_CITY_SCRIPT, 'content/wallpaper-city.js'],
+  // The six redrawn wallpapers, asked for the same way.
+  ['WALLPAPER_SCENES_SCRIPT', (scripting, sender) => injectHostedChunk(scripting, sender, 'WALLPAPER_SCENES_SCRIPT'), HOSTED_CHUNK_FILES.WALLPAPER_SCENES_SCRIPT, 'content/wallpaper-scenes.js'],
+  // The bar's glass edge, and Stream light's colours.
+  ['GLASS_SCRIPT', injectGlass, HOSTED_CHUNK_FILES.GLASS_SCRIPT, 'content/glass.js'],
+  // Catch up and the card that reacts; see-through chat in theatre mode.
+  ['LIVE_CARDS_SCRIPT', (scripting, sender) => injectHostedChunk(scripting, sender, 'LIVE_CARDS_SCRIPT'), HOSTED_CHUNK_FILES.LIVE_CARDS_SCRIPT, 'content/live-cards.js'],
+  ['THEATRE_CHAT_SCRIPT', (scripting, sender) => injectHostedChunk(scripting, sender, 'THEATRE_CHAT_SCRIPT'), HOSTED_CHUNK_FILES.THEATRE_CHAT_SCRIPT, 'content/theatre-chat.js'],
+  // How the panel moves.
+  ['MOTION_SCRIPT', (scripting, sender) => injectHostedChunk(scripting, sender, 'MOTION_SCRIPT'), HOSTED_CHUNK_FILES.MOTION_SCRIPT, 'content/motion.js'],
 ] as const)('%s injection', (type, inject, file, expected) => {
   it('injects the fixed script into the sender’s own tab and frame, in the isolated world', async () => {
     const executeScript = vi.fn().mockResolvedValue([{ result: undefined }])

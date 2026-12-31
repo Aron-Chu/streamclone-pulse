@@ -40,11 +40,11 @@ for (const who of ['non-Supporter', 'Supporter'] as const) {
     await prepare({ storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
     if (who === 'Supporter') await asSupporter(extension)
     const root = await openQuickSettingsAt305(extension.page)
-    // Supporter is the first tab and the page button is there; neither is a price or a buy button.
+    // Supporter is the first tab, with no second link to it; it is not a price or a buy button.
     const quick = root.getByRole('dialog', { name: 'StreamPulse settings' })
     // The tab reads Your look for a member.
     await expect(quick.getByRole('tab').first()).toHaveText(who === 'Supporter' ? 'Your look' : 'Supporter')
-    await expect(quick.locator('[data-settings-host-cta="supporter"]')).toBeVisible()
+    await expect(quick.locator('[data-settings-host-cta="supporter"]')).toHaveCount(0)
     expect(await quick.innerText()).not.toMatch(/4\.99|Become a Supporter|Subscribe/)
     await expect(root.locator(LAB)).toHaveCount(0)
     // The ad's emote pile is gone from Quick settings. Since Q1 the menu opens over the panel, which stays

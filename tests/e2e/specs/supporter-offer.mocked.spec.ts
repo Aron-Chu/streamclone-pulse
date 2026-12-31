@@ -219,10 +219,12 @@ test.describe('packaged supporter offer', () => {
       if (status === 'grace') await expect(journey).toHaveAttribute('data-offer-state', 'grace')
       await expect(page.locator('[data-offer-price]')).toHaveCount(0)
       await expect(page.getByRole('button', { name: /^(Become a Supporter|Rejoin|Continue to checkout)$/ })).toHaveCount(0)
-      await expect(page.getByText('··', { exact: false }).first()).toBeVisible()
       // Anyone who has paid gets the withdrawal link on the card; a new visitor never does.
       await expect(page.getByRole('link', { name: 'Withdraw from contract here', exact: true })).toHaveCount(status === 'none' ? 0 : 1)
       await expect(page.locator('[data-billing-help]')).toHaveCount(0)
+      // With Twitch sign-in in the build, the account is a page of its own.
+      if (twitchEnabled) await page.getByRole('tab', { name: 'Account', exact: true }).click()
+      await expect(page.getByText('··', { exact: false }).first()).toBeVisible()
       const accountHelp = page.getByText('Account help', { exact: true })
       const accountHelpBox = page.locator('.pulse-supporter-help')
       await expect(accountHelpBox).toHaveJSProperty('open', false)
@@ -232,6 +234,8 @@ test.describe('packaged supporter offer', () => {
       }
       await accountHelp.click()
       await expect(accountHelpBox).toHaveJSProperty('open', false)
+      if (twitchEnabled) await page.getByRole('tab', { name: 'Supporter', exact: true }).click()
+      await expect(card).toBeVisible()
 
       // The purchase page offers only what ships: no unbuilt chat crest concept.
       await expect(page.getByText('Concept · not built', { exact: true })).toHaveCount(0)
@@ -326,7 +330,12 @@ test.describe('packaged supporter offer', () => {
     for (const gone of ['Become a Supporter', 'Restore with Stripe email', 'Connect this extension', 'Restore my Supporter', 'Use a StreamPulse website account']) {
       await expect(page.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
     }
-    await expect(page.getByRole('button', { name: 'Continue with Twitch', exact: true })).toHaveCount(twitchEnabled ? 1 : 0)
+    // The sign-in is on the Account page, not beside the offer.
+    await expect(page.getByRole('button', { name: 'Continue with Twitch', exact: true })).toHaveCount(0)
+    if (twitchEnabled) {
+      await page.getByRole('tab', { name: 'Account', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Continue with Twitch', exact: true })).toHaveCount(1)
+    }
     // Invited testers start the device link under Developer; the offer never shows it.
     await expect(page.locator('details[data-tester-bridge]')).toHaveCount(0)
     await expect(page.getByText('Invited tester?', { exact: false })).toHaveCount(0)
@@ -356,6 +365,7 @@ test.describe('packaged supporter offer', () => {
     await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
     await expect(page.locator('[data-journey-state="active"]')).toBeVisible()
     await expect(page.locator('[data-supporter-card="member"]')).toBeVisible()
+    if (twitchEnabled) await page.getByRole('tab', { name: 'Account', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
 
     revoked = true
@@ -365,6 +375,8 @@ test.describe('packaged supporter offer', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(page.getByText(twitchEnabled ? 'You were signed out on this browser' : 'was disconnected from your StreamPulse account', { exact: false })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0)
+    if (twitchEnabled) await page.getByRole('tab', { name: 'Supporter', exact: true }).click()
+    await expect(page.locator('.pulse-journey')).toBeAttached()
     await expect(page.locator('[data-journey-state="active"]')).toHaveCount(0)
     await expect(page.locator('[data-supporter-card="member"]')).toHaveCount(0)
     expect(entitlementRequests).toBeGreaterThan(requestsBeforeRevocation)
@@ -388,6 +400,9 @@ test.describe('packaged supporter offer', () => {
     expect(status).toEqual({ type: 'SUPPORTER_ACCOUNT', account: { state: 'relink_required' } })
 
     if (twitchEnabled) {
+      // Supporter points to Account, where the sign-in is.
+      await expect(page.getByText('Sign in again under Account.', { exact: false })).toBeVisible()
+      await page.getByRole('tab', { name: 'Account', exact: true }).click()
       await expect(page.getByRole('button', { name: 'Continue with Twitch', exact: true })).toBeEnabled()
       await expect(page.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
       return

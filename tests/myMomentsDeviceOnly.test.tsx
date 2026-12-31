@@ -56,7 +56,7 @@ describe('My Moments with sign-in compiled off', () => {
       expect(view.text()).not.toMatch(/free Pulse account|Connect account|follow you to any device/)
       expect(view.buttons()).not.toContain('Connect account')
       expect(view.buttons()).not.toContain('Retry')
-      expect(view.host.querySelector('a[href="#supporter"]')).toBeNull()
+      expect(view.host.querySelector('a[href="#account"]')).toBeNull()
     } finally { view.cleanup() }
   })
 
@@ -102,7 +102,7 @@ describe('History sync card (history sync builds)', () => {
   it('keeps Connect account for a signed-out browser when sign-in is on', () => {
     const html = renderToStaticMarkup(createElement(HistorySyncCard, { sync: { state: 'signed_out' }, busy: false, onChange: () => {}, accountsOpen: true }))
     expect(html).toContain('Connect a free Pulse account to see this history in your other browsers')
-    expect(html).toContain('href="#supporter"')
+    expect(html).toContain('href="#account"')
   })
 
   it('off says the account’s copy may still be there only until the account confirms', () => {

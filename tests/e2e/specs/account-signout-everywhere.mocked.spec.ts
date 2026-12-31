@@ -2,7 +2,7 @@ import { test, expect } from '../helpers/testFixtures.ts'
 import type { Worker } from '@playwright/test'
 
 /**
- * Packaged proof of Sign out everywhere in Account & Supporter
+ * Packaged proof of Sign out everywhere on the Account page
  * (POST /v1/account/sessions/revoke-all, backend #162).
  *
  * The build stage comes from PULSE_EXTENSION_TWITCH_SIGNIN at build time, so
@@ -90,7 +90,7 @@ test.describe('packaged Sign out everywhere', () => {
     await extension.context.route(REVOKE_ALL, route => { revokes.push(route.request().method()); return route.fulfill({ status: 204, body: '' }) })
     await extension.context.route(`${API}/v1/billing/supporter`, route => route.fulfill({ json: supporterBody('email') }))
     const page = extension.page
-    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#account`)
     await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign out everywhere', exact: true })).toHaveCount(0)
     await expect(page.getByText('Sign out everywhere')).toHaveCount(0)
@@ -117,7 +117,7 @@ test.describe('packaged Sign out everywhere', () => {
       ? route.fulfill({ json: supporterBody('twitch') })
       : route.fulfill({ status: 401, json: { error: 'sign_in_required' } }))
     const page = extension.page
-    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#account`)
     const everywhere = page.getByRole('button', { name: 'Sign out everywhere', exact: true })
     await expect(everywhere).toBeVisible()
     await everywhere.click()

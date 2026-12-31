@@ -48,8 +48,8 @@ describe('the bar’s My Moments bookmark', () => {
     expect(html.indexOf('pulse-bar-moments')).toBeLessThan(html.indexOf('pulse-analytics-hub-cta'))
     expect(html).toContain('class="pulse-icon-btn pulse-bar-moments" aria-label="My Moments" title="My Moments" aria-pressed="true"')
     expect(bar({ onMoments: () => undefined })).toContain('aria-pressed="false"')
-    // Discord keeps the gap before it without Arrange; the bookmark takes it with either.
-    expect(shadowStyles).toContain(':is(.pulse-hub-discord, .pulse-bar-arrange):has(+ .pulse-bar-moments) { margin-right: 0; }')
+    // Every mark in the floating bar gets the same room, whichever are there.
+    expect(shadowStyles).toMatch(/\.pulse-action-bar \{[^}]*justify-content: space-between;/)
   })
 
   it('is not there without a channel to list', () => {

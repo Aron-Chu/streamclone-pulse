@@ -202,14 +202,10 @@ describe('light Pulse panel', () => {
   })
 
   it('keeps white on picture chips and dark scrims on pictures', () => {
-    // The bar's Discord icon is quiet like the gear: both are the set's Icon kind (light ground and edge),
-    // and Discord's only own colour is its mark, a deeper Blurple.
+    // The bar's icons are the set's Icon kind (light ground, no edge); Discord's mark has no colour of its own.
     const icon = twin('.pulse-icon-btn')
     expect(icon.background).toBeDefined()
-    expect(icon['border-color']).toBeDefined()
-    const discord = twin('.pulse-hub-discord')
-    expect(Object.keys(discord)).toEqual(['color'])
-    expect(lightContrast(rgbOf(discord.color!), LIGHT_INK_GROUND)).toBeGreaterThanOrEqual(3)
+    expect(rules.some(rule => selectorParts(rule.selector).includes(`${PANEL_HOST} .pulse-hub-discord`))).toBe(false)
     const badge = twin('.pulse-clip-duration')
     expect(badge.color).toBe('#fafafc')
     expect(parseColour(badge.background)).toEqual({ rgb: [0, 0, 0], a: 0.8 })

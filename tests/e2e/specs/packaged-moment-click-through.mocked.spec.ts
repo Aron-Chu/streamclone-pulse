@@ -331,7 +331,8 @@ test('replay keeps the target, legend, reaction counts, hover and actions usable
     expect(rows.map(n => attr(n, 'data-emote-name'))).toEqual(topEmotes.slice(0, 3).map(e => e.name))
     for (const row of rows) await inside(card, row)
     for (const name of ['pulse-sel-clip', 'pulse-sel-primary', 'pulse-card-bookmark']) await inside(card, (await find(name))!)
-    const close = await find('pulse-sel-close'), caption = await find('pmf-chip')
+    // The card's own caption: the recap's pictures above it carry the same class.
+    const close = await find('pulse-sel-close'), caption = flatten(card).find(n => hasClass(n, 'pmf-chip'))
     if (close && caption) expect((await rect(caption)).right).toBeLessThanOrEqual((await rect(close)).left)
   }
   const wrap = flatten((await find('pulse-sel-item'))!).find(n => hasClass(n, 'pulse-emote-hover-wrap'))!

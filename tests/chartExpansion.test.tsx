@@ -347,7 +347,7 @@ describe('chart shells and controls', () => {
 
   it('provides a visible two-pixel focus treatment for Expand and Reset', () => {
     expect(shadowStyles).toContain(':is(:host, .pulse-host, .pl-library)')
-    expect(shadowStyles).toContain('outline: 2px solid rgba(var(--pulse-accent-light-rgb, 196, 181, 253), 0.95);')
+    expect(shadowStyles).toContain('outline: 2px solid rgba(var(--pulse-accent-light-rgb, 255, 255, 255), 0.95);')
     expect(shadowStyles).toContain('outline-offset: 2px;')
   })
 })
@@ -411,8 +411,8 @@ describe('interactive chart controls', () => {
   it('keeps live and recap Expand/Reset active styling, focus, and ARIA in sync', () => {
     // Both charts style their Spikes and Expand buttons from the same shadow CSS.
     const css = panelComponentCss()
-    expect(css).toContain('  .pulse-chart-toggle-btn, .pulse-chart-expand-btn { background: rgba(255, 255, 255, 0.05);')
-    expect(css).toContain('  .pulse-chart-toggle-btn-active, .pulse-chart-expand-btn-active { background: rgba(139, 92, 246, 0.12);')
+    expect(css).toContain('  .pulse-chart-toggle-btn, .pulse-chart-expand-btn { background: rgb(255 255 255 / .12);')
+    expect(css).toContain('  .pulse-chart-toggle-btn[aria-pressed="true"] { background: #fff; color: #000; }')
     const charts = [
       <LiveStatsBand payload={makePayload()} backendUrl="https://api.example.test" />,
       <RecapTimelineChart

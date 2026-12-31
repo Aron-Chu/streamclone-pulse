@@ -221,7 +221,7 @@ test.describe('hold to move', () => {
     assertNoUncaughtErrors(evidence)
   })
 
-  test('the bar\'s Add to panel opens the sheet at its cards; Add puts one back below Stream activity (★1B, ★2B)', async ({ extension, evidence }, info) => {
+  test('the bar\'s Add to panel opens the sheet at its cards; Add puts one back below Stream activity and leaves it open', async ({ extension, evidence }, info) => {
     const page = extension.page
     const root = await openPanel(page)
     await root.getByRole('button', { name: 'Arrange the panel' }).click()
@@ -232,12 +232,11 @@ test.describe('hold to move', () => {
     await expect(sheet).toBeVisible()
     const add = sheet.getByRole('button', { name: 'Add Top moments' })
     await expect(add).toBeFocused()
-    // One sheet for both places: the top's widgets first, then the cards.
+    // One sheet for both places: the cards first, then the top's widgets.
     await expect(sheet.getByRole('group', { name: 'Top strip' })).toBeVisible()
-    await expect(sheet.locator('.pulse-ar-shelf')).toHaveText(['Top strip 2 small or 1 wide', 'Cards'])
-    // Only what can be added has a tile, each with a picture: a removed island shows a copy of itself
-    // without its edit controls, an extra this stream's own figures. The rest is one line of names.
-    await expect(sheet.locator('.pulse-ar-have')).toContainText('Right now, Stream activity')
+    await expect(sheet.locator('.pulse-ar-shelf')).toHaveText(['Top strip 2 small or 1 wide'])
+    // Only what can be added is listed, each as the card itself: a removed island shows a copy of itself
+    // without its edit controls, an extra this stream's own figures.
     await expect(sheet.locator('.pulse-ar-prev:empty')).toHaveCount(0)
     await expect(sheet.locator('.pulse-ar-copy')).toHaveCount(1)
     await expect(sheet.locator('.pulse-ar-copy :is(.pulse-ar-rm, .pulse-ar-mv):visible')).toHaveCount(0)
@@ -252,11 +251,9 @@ test.describe('hold to move', () => {
       await expect(sheet.getByRole('button', { name: `Add ${name}` })).toBeVisible()
     }
     await expect(sheet.getByRole('button', { name: 'Add Will it last?' })).toHaveCount(onBattery ? 1 : 0)
-    await expect(sheet.locator('.pulse-ar-size')).toHaveCount(0)
     await page.waitForTimeout(400)
     await shot(page, root, '2c-sheet.png', info)
     if (SHOTS) {
-      // The line of what is on the panel already sits at the bottom.
       await sheet.locator('.pulse-ar-sheet-g').evaluate(grid => { grid.scrollTop = grid.scrollHeight })
       await shot(page, root, '2c-sheet-bottom.png', info)
       await sheet.locator('.pulse-ar-sheet-g').evaluate(grid => { grid.scrollTop = 0 })
@@ -290,9 +287,12 @@ test.describe('hold to move', () => {
     expect(await root.evaluate(host => host.shadowRoot!.querySelectorAll('.pulse-shell > [inert]').length)).toBe(0)
     await root.getByRole('button', { name: 'Add to panel', exact: true }).click()
     await sheet.getByRole('button', { name: 'Add Top moments' }).click()
+    await expect(live(root)).toHaveText('Top moments added below Stream activity')
+    // It stays open for the next one, and the press can be taken back there.
+    await expect(sheet.getByRole('button', { name: 'Added Top moments' })).toBeFocused()
+    await sheet.getByRole('button', { name: 'Close' }).click()
     await expect(sheet).toHaveCount(0)
     await expect(root.locator(ISLANDS.moments)).toBeVisible()
-    await expect(live(root)).toHaveText('Top moments added below Stream activity')
     await expect.poll(async () => (await order(root)).slice(0, 3)).toEqual(['now', 'chart', 'moments'])
     // Reset puts the default order back, and the Undo pill puts the layout back (G3).
     await root.getByRole('button', { name: 'Move Top moments up' }).click()
@@ -325,8 +325,9 @@ test.describe('hold to move', () => {
     await root.getByRole('button', { name: 'Add to panel', exact: true }).click()
     const sheet = root.getByRole('dialog', { name: 'Add to panel' })
     await sheet.getByRole('button', { name: 'Add Stream calendar' }).click()
-    await expect(sheet).toHaveCount(0)
     await expect(live(root)).toHaveText('Stream calendar added below Stream activity')
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    await expect(sheet).toHaveCount(0)
     await expect(calendar).toBeVisible()
     const below = async () => root.evaluate(host => {
       const doc = host.shadowRoot!
@@ -399,8 +400,8 @@ test.describe('hold to move', () => {
     await root.getByRole('button', { name: 'Arrange the panel' }).click()
     await expect(root.getByRole('button', { name: 'Done' })).toBeVisible()
     expect(await spill()).toEqual([])
-    // Up to a 315 px sidebar the edit bar keeps the short form; from 316 px, "Add to panel" in full, all in the bar.
-    for (const [width, more] of [[300, false], [316, true], [340, true]] as const) {
+    // Up to a 330 px sidebar the edit bar keeps the short form; from 331 px, "Add to panel" in full, all in the bar.
+    for (const [width, more] of [[300, false], [316, false], [332, true], [340, true]] as const) {
       await page.evaluate(width => {
         const col = document.querySelector<HTMLElement>('.channel-root__right-column')!
         col.style.width = `${width}px`; col.style.minWidth = `${width}px`

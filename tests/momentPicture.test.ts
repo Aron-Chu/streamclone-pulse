@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LiveHeatPoint } from '@streampulse/pulse-core'
-import { gameAtOffset, hasCardStandIn, minutePictureView, momentPictureView } from '../src/ui/momentPicture.ts'
+import { gameAtOffset, gameCardArt, hasCardStandIn, minutePictureView, momentPictureView } from '../src/ui/momentPicture.ts'
 
 function point(fields: Partial<LiveHeatPoint>): LiveHeatPoint {
   return {
@@ -60,10 +60,18 @@ describe('moment pictures', () => {
     const nameOnly = { name: 'OMEGALUL', count: 9, provider: 'unknown' }
     const at = (offsetSeconds: number, topEmotes: unknown[]) => point({ offsetSeconds, topEmotes: topEmotes as LiveHeatPoint['topEmotes'] })
     expect(hasCardStandIn(at(600, [drawn]), games, api)).toBe(true)
-    // The card opens on its first emote, so a picture further down the list fills nothing.
-    expect(hasCardStandIn(at(600, [nameOnly, drawn]), games, api)).toBe(false)
-    expect(hasCardStandIn(at(600, [nameOnly]), games, api)).toBe(false)
-    expect(hasCardStandIn(at(600, []), games, api)).toBe(false)
+    expect(hasCardStandIn(at(600, []), games, api)).toBe(true)
     expect(hasCardStandIn(at(1_900, []), games, api)).toBe(true)
+    // The card opens on its first emote, so a picture further down the list fills nothing.
+    expect(hasCardStandIn(at(600, [nameOnly, drawn]), undefined, api)).toBe(false)
+    expect(hasCardStandIn(at(600, []), undefined, api)).toBe(false)
+  })
+
+  it('opens a Just Chatting card on chat’s top emote, and on the box art when there is none', () => {
+    const chatting = gameAtOffset(games, 600)
+    expect(gameCardArt(chatting, 'https://cdn.7tv.app/emote/01FIXTUREKEKW/1x.webp')).toBeUndefined()
+    expect(gameCardArt(chatting, undefined)).toContain('509658')
+    expect(gameCardArt(gameAtOffset(games, 1_900), 'https://cdn.7tv.app/emote/01FIXTUREKEKW/1x.webp')).toContain('27471')
+    expect(gameCardArt(undefined, undefined)).toBeUndefined()
   })
 })

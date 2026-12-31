@@ -52,7 +52,7 @@ test('section navigation remains consistent at every width, with no Supporter ad
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#pulse`)
   // The Supporter row shows only while sales are open to a Twitch account; this build has no Twitch sign-in.
   const banner = page.locator('[data-settings-host-banner="supporter"], .pulse-settings-supporter-row')
-  // The page is the Settings window: its sections are tabs, the page's own (Account & Supporter, My Moments) among them.
+  // The page is the Settings window: its sections are tabs, the page's own (Supporter, My Moments) among them.
   const tabs = page.getByRole('tablist', { name: 'Settings sections' })
   // No Help & Feedback section (removed 2026-10-11); the history checks below end on Privacy, then Updates.
   const sections = [
@@ -61,7 +61,7 @@ test('section navigation remains consistent at every width, with no Supporter ad
     ['Chart', 'chart'],
     ['While you watch', 'watch'],
     ['Chat', 'chat'],
-    ['Account & Supporter', 'supporter'],
+    ['Supporter', 'supporter'],
     ['Privacy & data', 'privacy'],
     ['Updates & help', 'updates'],
   ]
@@ -70,11 +70,11 @@ test('section navigation remains consistent at every width, with no Supporter ad
     await page.setViewportSize({ width, height: 900 })
     await expect(page.locator('#settings-content')).toBeVisible()
     await expect(banner).toHaveCount(0)
-    const supporterTab = tabs.getByRole('tab', { name: 'Account & Supporter', exact: true })
+    const supporterTab = tabs.getByRole('tab', { name: 'Supporter', exact: true })
     await supporterTab.focus()
     await supporterTab.press('Enter')
     await expect(page).toHaveURL(/#supporter$/)
-    await expect(page.getByRole('heading', { name: 'Account & Supporter', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Make Pulse yours', exact: true })).toBeVisible()
     await expect(banner).toHaveCount(0)
     for (const [name, section] of sections) {
       const tab = tabs.getByRole('tab', { name, exact: true })
@@ -154,8 +154,8 @@ test('Chat: every colour, motion and frame is drawn with the real effect, and a 
   await expect(panel.locator('.pulse-cp-tile')).toHaveCount(20)
   await expect(panel.locator('.pulse-cp-tile [data-sp-fx-a]')).toHaveCount(20)
   await shot('chat-frame-1440')
-  // The lines end where the cards under them do.
-  const ends = await page.evaluate(() => ['.pulse-cp-chat', '.pulse-cp-make'].map(s => Math.round(document.querySelector(s)!.getBoundingClientRect().right)))
+  // The card with the lines ends where the cards under it do.
+  const ends = await page.evaluate(() => ['.pulse-cp-stick', '.pulse-cp-make'].map(s => Math.round(document.querySelector(s)!.getBoundingClientRect().right)))
   expect(ends[0]).toBe(ends[1])
 
   await page.getByRole('tab', { name: /^Colour/ }).click()

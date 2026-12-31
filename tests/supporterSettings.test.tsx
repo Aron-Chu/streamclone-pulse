@@ -29,7 +29,7 @@ const useButton = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('
 const openFineTune = (host: HTMLElement) => act(async () => host.querySelector<HTMLButtonElement>('.pulse-supporter-fine-toggle')!.click())
 const pick = (host: HTMLElement, value: string) => act(async () => host.querySelector<HTMLInputElement>(`input[value="${value}"]`)!.click())
 
-// These Supporters wear Aurora and saved three looks: Aurora is their Glass look, Terrazzo is still in Halo, Impression, sunrise is Etched.
+// These Supporters wear Aurora and saved three looks: Aurora is their Glass look, Mosaic dome is still in Halo, Impression, sunrise is Etched.
 const SKY = { key: 'aurora', seed: 1, scrim: 40 } as const
 const SAVED: SupporterLook[] = [
   { finish: 'glass', motion: 'shimmer', backdrop: true, intensity: 35, style: 'afterglow', wallpaper: SKY },
@@ -88,7 +88,7 @@ describe('reverting a look without losing keyboard focus', () => {
     const root = createRoot(host)
     try {
       await act(async () => root.render(<SupporterCosmeticControls tenure="new" entitlement={{ state: 'ready', status: 'active', supportPeriods: 2, features: ['supporter.banner.v1', 'supporter.finish.v1'], cosmetics: { enabled: true, finish: 'glass' } }} />))
-      await act(async () => lookTile(host, 'Terrazzo').click())
+      await act(async () => lookTile(host, 'Mosaic dome').click())
       const revert = named(host, 'Revert')
       revert.focus()
       await act(async () => revert.click())
@@ -116,9 +116,8 @@ describe('supporter settings', () => {
     const root = createRoot(host)
     try {
       await act(async () => root.render(<SupporterAccountSection />))
-      expect(host.querySelector('h2')?.textContent).toBe('Account & Supporter')
-      // B (30 Nov): the subtitle promises no look on Twitch to someone who isn't a Supporter.
-      expect(host.querySelector('.pulse-settings-workspace-heading p')?.textContent).toBe('Supporter looks and your StreamPulse account.')
+      // The offer's own title is the page's: no heading over it (28 Dec).
+      expect(host.querySelector('.pulse-sw-h')).toBeNull()
       // One offer (Supporter board, 27 Dec): the title, what Supporter changes, and once that it isn't on sale. No price button.
       const offer = host.querySelector<HTMLElement>('.pulse-supporter-card')!
       expect(offer.dataset.supporterCard).toBe('offer')
@@ -129,11 +128,11 @@ describe('supporter settings', () => {
       expect(offer.querySelectorAll('button, canvas, img')).toHaveLength(0)
       const outline = [...host.querySelectorAll<HTMLElement>('h2, h3')].filter(heading => !heading.closest('[aria-hidden="true"]')).map(heading => `${heading.tagName} ${heading.textContent}`)
       // No Account box while it would be empty (no Twitch sign-in, nothing connected).
-      expect(outline.slice(0, 2)).toEqual(['H2 Account & Supporter', 'H3 Make Pulse yours'])
-      // One column: the offer, then the pictures with the one preview beside them; one line says who handles payments.
+      expect(outline[0]).toBe('H3 Make Pulse yours')
+      // One column: the offer, then the pictures with the one preview beside them, and nothing under it.
       const column = host.querySelector<HTMLElement>('.pulse-supporter-column')!
       expect([...column.children].map(child => child.getAttribute('data-supporter-card') ?? child.className)).toEqual(['offer', expect.stringContaining('pulse-supporter-studio')])
-      expect(host.querySelector('[data-supporter-footline]')?.textContent).toBe('Privacy')
+      expect(host.querySelector('.pulse-account-card, .pulse-supporter-policies')).toBeNull()
       expect(host.textContent).not.toContain('Not connected')
       // One filled button on the page, under the preview, with what pressing it means.
       const primary = [...host.querySelectorAll<HTMLButtonElement>('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')]
@@ -161,7 +160,7 @@ describe('supporter settings', () => {
       expect(journey.textContent).toBe('')
       expect(host.querySelector('[data-offer-price], [data-offer-terms]')).toBeNull()
       expect(host.textContent).not.toMatch(/no account|saves a key|stripe email/i)
-      // Account help lived in the Account box, which is not drawn here: the footline carries payments and the policies.
+      // Account help lived in the Account box, which is not drawn here; the page's footer links the policies.
       expect(host.querySelector('.pulse-supporter-help')).toBeNull()
       expect(host.textContent).not.toMatch(/Restore my Supporter|website account|Connect this extension/)
       expect(host.querySelector('[data-afterglow-replay], [data-concept]')).toBeNull()
@@ -784,16 +783,16 @@ describe('cosmetics while membership is unknown', () => {
       expect(host.textContent).not.toContain('when Supporter starts')
       expect(onTwitch(host)).toEqual([])
       await render(active)
-      act(() => lookTile(host, 'Terrazzo').click())
+      act(() => lookTile(host, 'Mosaic dome').click())
       expect(onTwitch(host)).toEqual(['Aurora'])
       // A background read that cannot confirm the status, then the same status again.
       await render(null)
-      expect(lookTile(host, 'Terrazzo').checked).toBe(true)
+      expect(lookTile(host, 'Mosaic dome').checked).toBe(true)
       expect(onTwitch(host)).toEqual([])
       expect(useButton(host).disabled).toBe(true)
       expect(named(host, 'Revert')).toBeUndefined()
       await render({ ...active })
-      expect(lookTile(host, 'Terrazzo').checked).toBe(true)
+      expect(lookTile(host, 'Mosaic dome').checked).toBe(true)
       expect(onTwitch(host)).toEqual(['Aurora'])
       // Active members never had the pre-purchase choice read for them.
       expect(sendMessage).not.toHaveBeenCalled()
@@ -973,8 +972,8 @@ describe('cosmetic save races', () => {
       expect(sets.length).toBeGreaterThan(3)
       expect(sets.filter(fieldset => !fieldset.disabled).map(fieldset => fieldset.outerHTML.slice(0, 160))).toEqual([])
       expect(useButton(host).disabled).toBe(true)
-      act(() => lookTile(host, 'Terrazzo').click())
-      expect(lookTile(host, 'Terrazzo').checked).toBe(false)
+      act(() => lookTile(host, 'Mosaic dome').click())
+      expect(lookTile(host, 'Mosaic dome').checked).toBe(false)
       await act(async () => root.render(<SupporterCosmeticControls entitlement={active({ enabled: true, finish: 'glass' })} />))
       expect(lookTile(host, 'Aurora').checked).toBe(true)
       expect(onTwitch(host)).toEqual(['Aurora'])

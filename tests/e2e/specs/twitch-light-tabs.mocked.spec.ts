@@ -103,7 +103,7 @@ async function captureStops(page: Page, stops: [string, Locator | null][], outpu
   for (const theme of ['light', 'dark'] as const) {
     await setTwitchTheme(page, theme)
     // The dark canvas on both Twitch themes (L1, 1 Dec).
-    await expect(page.locator(PANEL).locator('.pulse-shell').first()).toHaveCSS('background-color', 'rgb(5, 5, 5)')
+    await expect(page.locator(PANEL).locator('.pulse-shell').first()).toHaveCSS('background-color', 'rgb(0, 0, 0)')
     for (const [name, target] of stops) {
       if (target) await scrollPanelTo(target)
       else await page.locator(PANEL).locator('.pulse-shell').first().evaluate(node => { node.scrollTop = 0 })
@@ -148,7 +148,7 @@ test('the CHAT/PULSE row follows Twitch light and dark themes', async ({ extensi
 
   await page.evaluate(() => document.documentElement.classList.replace('tw-root--theme-light', 'tw-root--theme-dark'))
   await expect(host).toHaveAttribute('data-twitch-theme', 'dark')
-  await expect(host.locator('section.pulse-sidebar-header-tabs')).toHaveCSS('background-color', 'rgb(11, 11, 12)')
+  await expect(host.locator('section.pulse-sidebar-header-tabs')).toHaveCSS('background-color', 'rgb(0, 0, 0)')
 })
 
 test('the Pulse panel stays dark on light Twitch on a VOD recap', async ({ extension, prepare }, info) => {

@@ -54,7 +54,7 @@ test('an open Supporter preview survives the first chart response', async ({ ext
   }
 })
 
-test('the overlay shows Supporter without a price or purchase link, and its page button opens the extension’s own page', async ({ extension, prepare }) => {
+test('the overlay shows Supporter without a price or purchase link, and the extension’s own page has the same offer', async ({ extension, prepare }) => {
   mkdirSync(CAPTURE_DIR, { recursive: true })
   await prepare({ storage: { overlayPlacement: 'sidebar', overlayMode: 'expanded', sidebarTab: 'pulse' } })
   await openTwitchChannel(extension.page)
@@ -64,11 +64,10 @@ test('the overlay shows Supporter without a price or purchase link, and its page
   await page.getByRole('button', { name: 'Open settings', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'StreamPulse settings' })).toBeVisible()
 
-  // Supporter is up front (owner's pick): the first tab, and a button to the StreamPulse page.
+  // Supporter is up front (owner's pick): the first tab, with no second link to it.
   const win = page.getByRole('dialog', { name: 'StreamPulse settings' })
   await expect(win.getByRole('tab').first()).toHaveText('Supporter')
-  const link = win.locator('[data-settings-host-cta="supporter"]')
-  await expect(link).toBeVisible()
+  await expect(win.locator('[data-settings-host-cta="supporter"]')).toHaveCount(0)
   // Still no price, no purchase link, no buy button in the window.
   const windowText = await win.innerText()
   for (const forbidden of ['4.99', 'Become a Supporter', 'Subscribe']) expect(windowText).not.toContain(forbidden)
@@ -78,18 +77,9 @@ test('the overlay shows Supporter without a price or purchase link, and its page
     path: join(CAPTURE_DIR, 'overlay-supporter-cta.png'),
   })
 
-  // Clicking opens the packaged options page at the Supporter section. A new
-  // extension page is the honest destination: it is the only surface that can
-  // read entitlement.
-  const opened = page.context().waitForEvent('page')
-  await link.click()
-  const settings = await opened
-  await settings.waitForLoadState('domcontentloaded')
-  expect(new URL(settings.url()).protocol).toBe('chrome-extension:')
-  expect(settings.url()).toContain('#supporter')
-  // The Supporter section, where entitlement is known.
-  await settings.goto(settings.url().replace(/#.*$/, '#supporter'))
-  expect(settings.url()).toContain('#supporter')
+  // The packaged options page's Supporter section, where entitlement is known.
+  const settings = await page.context().newPage()
+  await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
   await expect(settings.locator('[data-settings-section="supporter"], .pulse-supporter-settings').first()).toBeVisible()
   // A fresh install in a build without Twitch sign-in reads not on sale: no price, no button.
   const journey = settings.locator('.pulse-journey')

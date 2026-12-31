@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { placeWindow } from '../src/ui/settingsWindow/placement.ts'
 
-// Board settings-roomy ★1B: 820 wide beside the panel, as tall as it less 12 px above and below.
+// ★ Wide (30 Dec): up to 1080 beside the panel, as tall as it less 12 px above and below; 820 when centred.
 describe('where the Settings window sits over Twitch', () => {
   const view = { width: 1280, height: 900 }
 
   // The chat column runs to the bottom of the window, so the 16 px edge lifts it 4 px off centre.
-  it('sits 820 wide to the left of a panel in the chat column, as tall as the panel less the gaps', () => {
+  it('fills the room left of a panel in the chat column up to 1080, as tall as the panel less the gaps', () => {
     expect(placeWindow({ left: 940, top: 50, width: 340, height: 850 }, view))
-      .toEqual({ side: 'left', box: { left: 108, top: 58, width: 820, height: 826 } })
+      .toEqual({ side: 'left', box: { left: 16, top: 58, width: 912, height: 826 } })
+    expect(placeWindow({ left: 1580, top: 50, width: 340, height: 850 }, { width: 1920, height: 900 }).box).toMatchObject({ left: 488, width: 1080 })
   })
 
   it('takes the right side when the panel stands on the left', () => {
-    expect(placeWindow({ left: 0, top: 50, width: 340, height: 850 }, view).box).toMatchObject({ left: 352, width: 820 })
+    expect(placeWindow({ left: 0, top: 50, width: 340, height: 850 }, view).box).toMatchObject({ left: 352, width: 912 })
   })
 
   it('narrows to the room beside the panel, down to 600', () => {

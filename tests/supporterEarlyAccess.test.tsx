@@ -136,7 +136,7 @@ describe('equipping during early access', () => {
     const first = await mountControls(guest(false))
     // A plain title and no picture.
     await first.pick('.pulse-supporter-fine-toggle')
-    await first.pick('button[value="wallpaper-off"]')
+    await first.pick('input[value="wallpaper-none"]')
     await first.pick('input[name="supporter-title-colour"][value="none"]')
     await first.press('Use on Twitch')
     expect(first.sync[SUPPORTER_EARLY_FINISH_KEY]).toBe('none')
@@ -183,7 +183,7 @@ describe('equipping during early access', () => {
     const look: SupporterLook = { finish: 'halo', motion: 'still', backdrop: true, intensity: 30, style: 'afterglow', wallpaper: { key: 'terrazzo', seed: 1, scrim: 40 } }
     const view = await mountControls(member, { supporterLooks: [look] })
     // The saved look is Rose; the member wears Gold.
-    await view.pick('input[value="look-Terrazzo"]')
+    await view.pick('input[value="look-Mosaic dome"]')
     await view.press('Use on Twitch')
     expect(view.send.mock.calls.filter(([message]) => message.type === 'SUPPORTER_COSMETICS')).toHaveLength(1)
     expect(SUPPORTER_EARLY_FINISH_KEY in view.sync).toBe(false)

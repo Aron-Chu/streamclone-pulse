@@ -60,7 +60,7 @@ test.describe('Supporter on sale', () => {
     await expect(page.locator('.pulse-host')).not.toContainText(/US\$|4\.99/)
   })
 
-  test('signed out reads not on sale with Twitch sign-in above the banner; signed in with Twitch it is on sale', async ({ extension, prepare }, info) => {
+  test('signed out reads not on sale with Twitch sign-in on the Account page; signed in with Twitch it is on sale', async ({ extension, prepare }, info) => {
     test.skip(STAGE === 'off', 'needs a PULSE_EXTENSION_TWITCH_SIGNIN=tester or public build')
     await prepare({ scenario: 'live-ready' })
     // Silent sign-in may try once while signed out; it gets nowhere here.
@@ -80,17 +80,20 @@ test.describe('Supporter on sale', () => {
     await expect(page.locator('[data-looks-trial="available"] .pulse-journey-primary')).toHaveText(USE_BUTTON)
     await expect(page.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
     const signIn = page.locator('[data-row="sign-in"]')
+    await expect(signIn).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Account', exact: true }).click()
     await expect(signIn).toBeVisible()
     await expect(signIn).toBeInViewport({ ratio: 1 })
-    await expect(page.locator('.pulse-supporter-column > :first-child [data-twitch-signin]')).toHaveCount(1)
     await expect(signIn.getByRole('button', { name: 'Continue with Twitch', exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('on-sale-tester-signed-out.png'), fullPage: true, animations: 'disabled' })
 
     // Signed in with Twitch, and the server says sales are open: on sale.
     await linkDevice(extension.serviceWorker)
     await page.reload()
+    await expect(page.locator('[data-row="signed-in"]')).toBeInViewport()
+    await expect(page.locator('[data-row="sign-in"]')).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Supporter', exact: true }).click()
     await expect(journey).toHaveAttribute('data-journey-state', 'offer')
-    await expect(page.locator('.pulse-supporter-column [data-row="signed-in"]')).toBeInViewport()
     await expect(journey).toHaveAttribute('data-offer-state', 'on-sale-signed-in')
     await expect(page.locator('[data-offer-price]')).toHaveText('US$4.99 a month')
     await expect(journey.locator('.pulse-journey-primary')).toHaveText(['Become a Supporter'])

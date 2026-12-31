@@ -36,6 +36,7 @@ describe('parseBackgroundRequest', () => {
       type: 'OPEN_SETTINGS_HOST',
       section: 'help',
     })
+    expect(parseBackgroundRequest({ type: 'OPEN_SETTINGS_HOST', section: 'account' })).toEqual({ type: 'OPEN_SETTINGS_HOST', section: 'account' })
     // A place inside a section: Pulse with Background & motion open.
     expect(parseBackgroundRequest({ type: 'OPEN_SETTINGS_HOST', section: 'pulse-background' })).toEqual({ type: 'OPEN_SETTINGS_HOST', section: 'pulse-background' })
     // My Moments on History: the panel toast's View after a moment joined it.

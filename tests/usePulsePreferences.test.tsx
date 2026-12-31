@@ -78,8 +78,8 @@ describe('shared Pulse preferences', () => {
 
   it('synchronizes storage changes across mounted settings surfaces', async () => {
     await renderProbes()
-    expect(container?.querySelector('[data-probe="overlay"]')?.getAttribute('data-accent')).toBe('aurora')
-    expect(container?.querySelector('[data-probe="options"]')?.getAttribute('data-accent')).toBe('aurora')
+    expect(container?.querySelector('[data-probe="overlay"]')?.getAttribute('data-accent')).toBe('white')
+    expect(container?.querySelector('[data-probe="options"]')?.getAttribute('data-accent')).toBe('white')
 
     syncStore.themePreference = 'volt'
     await act(async () => {
@@ -92,8 +92,8 @@ describe('shared Pulse preferences', () => {
 
     expect(container?.querySelector('[data-probe="overlay"]')?.getAttribute('data-accent')).toBe('volt')
     expect(container?.querySelector('[data-probe="options"]')?.getAttribute('data-accent')).toBe('volt')
-    // The panel stays violet; the reader's accent paints only the active tab and the Hub button.
-    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#8b5cf6')
+    // The panel stays neutral; the reader's accent paints only the active tab and the Hub button.
+    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#ffffff')
     expect(document.documentElement.style.getPropertyValue('--pulse-user-accent')).toBe('#ea580c')
   })
 
@@ -108,7 +108,7 @@ describe('shared Pulse preferences', () => {
     })
 
     const probe = container?.querySelector('[data-probe="overlay"]')
-    expect(probe?.getAttribute('data-accent')).toBe('aurora')
+    expect(probe?.getAttribute('data-accent')).toBe('white')
     expect(probe?.getAttribute('data-status')).toBe('Could not save')
   })
 

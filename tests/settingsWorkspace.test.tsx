@@ -229,20 +229,22 @@ describe('the StreamPulse page rows', () => {
     const page = await show('panel', 'chat')
     const panel = page.querySelector('[data-page-rows="panel"]')!
     const cards = panel.querySelectorAll(':scope > .pulse-sw-card')
-    expect(cards).toHaveLength(3)
+    expect(cards).toHaveLength(6)
     expect(cards[0]!.getAttribute('data-sw-row')).toBe('language')
-    const language = cards[0]!.querySelector('select')!
-    expect(language.labels?.[0]?.firstElementChild?.textContent).toBe(ROWS.language.label)
-    expect(Array.from(language.options, option => option.value)).toEqual(['auto', 'en', 'es', 'pt-BR', 'ja', 'zh-TW'])
-    // Where Pulse sits: the three placements, then the chat-closed switch indented as their dependent.
+    const language = cards[0]!.querySelector<HTMLButtonElement>('[role="combobox"]')!
+    expect(language.getAttribute('aria-label')).toContain(ROWS.language.label)
+    expect(language.textContent).toContain('Browser default')
+    // Where Pulse sits: the three placements, then the chat-closed switch in the same card.
     expect(cards[1]!.querySelector('.pulse-sw-ct')?.textContent).toBe(ROWS.placement.label)
     expect(cards[1]!.querySelectorAll('[role="radiogroup"][aria-label="Placement"] .pulse-placement-mini')).toHaveLength(3)
-    expect(switchNamed(cards[1]!, DOCK_LABEL).closest('.pulse-sw-row')?.classList.contains('pulse-sw-indent')).toBe(true)
-    // The look: accent swatches with the chosen name, then the panel title field. No Density (C1).
-    expect(cards[2]!.querySelector('[role="radiogroup"][aria-label="Accent"]')).not.toBeNull()
-    expect(cards[2]!.querySelector('.pulse-settings-choice-name')?.textContent).toBe('Volt')
-    expect(cards[2]!.querySelector('[role="radiogroup"][aria-label="Density"]')).toBeNull()
-    expect(cards[2]!.querySelector('[data-panel-title-row] label')?.textContent).toBe('Panel title')
+    expect(switchNamed(cards[1]!, DOCK_LABEL)).not.toBeNull()
+    // The look, drawn; then the accents, each with its name; then the panel title field. No Density (C1).
+    expect([...cards[2]!.querySelectorAll('[role="radio"] strong')].map(name => name.textContent)).toEqual(['Floating glass', 'Stream light'])
+    expect(cards[2]!.querySelectorAll('.pulse-look-mini')).toHaveLength(2)
+    expect([...cards[3]!.querySelectorAll('[role="radio"]')].map(choice => choice.textContent)).toEqual(['Calm', 'Lively', 'Still'])
+    expect(cards[4]!.querySelector('[role="radiogroup"][aria-label="Accent"] [aria-checked="true"] strong')?.textContent).toBe('Volt')
+    expect(panel.querySelector('[role="radiogroup"][aria-label="Density"]')).toBeNull()
+    expect(cards[5]!.querySelector('[data-panel-title-row] label')?.textContent).toBe('Panel title')
     // Reset closes the section.
     expect(panel.lastElementChild?.querySelector('button')?.textContent?.trim()).toBe(ROWS.reset.label)
     // No sample panel and no "?" help links (board: one window, no sample).

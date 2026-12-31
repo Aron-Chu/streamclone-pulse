@@ -340,7 +340,7 @@ describe('the away card', () => {
   const rows = () => [...node.querySelectorAll<HTMLButtonElement>('.pulse-awaycard-row')]
   const list = () => node.querySelector('.pulse-awaycard-list')
 
-  it('opens into its moments, biggest first: each row the emote picture, when, and chat/min', async () => {
+  it('opens into its moments, oldest first with the biggest marked: each row the emote picture, when, and chat/min', async () => {
     const onOpen = vi.fn()
     await card([moment(4380, 'OMEGALUL'), moment(3960, 'KEKW', 120)], { onOpen })
     // Closed: the list is out of reach.
@@ -351,12 +351,14 @@ describe('the away card', () => {
     expect(node.querySelector('.pulse-awaycard')?.classList.contains('pulse-awaycard-open')).toBe(true)
     expect(list()?.hasAttribute('inert')).toBe(false)
     expect(rows()).toHaveLength(2)
-    expect(rows().map(row => row.querySelector('img')?.getAttribute('alt'))).toEqual(['OMEGALUL', 'KEKW'])
+    expect(rows().map(row => row.querySelector('img')?.getAttribute('alt'))).toEqual(['KEKW', 'OMEGALUL'])
+    // The head gives the count alone once the rows give the times.
+    expect(head().querySelector('.pulse-mini-moment-detail')?.textContent).toBe('2 moments')
     expect(rows().map(row => row.textContent)).toEqual([
-      expect.stringMatching(/^(about )?\d+m ago · 312 chat\/min$/),
-      expect.stringMatching(/^(about )?\d+m ago · 120 chat\/min$/),
+      expect.stringMatching(/^\d+m ago · 120 chat\/min$/),
+      expect.stringMatching(/^\d+m ago · 312 chat\/min · biggest$/),
     ])
-    expect(rows()[0].getAttribute('aria-label')).toMatch(/^Jump in player to the moment at .+, led by OMEGALUL, 312 chat\/min$/)
+    expect(rows()[1].getAttribute('aria-label')).toMatch(/^Jump in player to the moment at .+, led by OMEGALUL, 312 chat\/min$/)
     expect(node.querySelector('.pulse-awaycard-more')?.textContent).toBe('See them in Pulse ›')
     await act(async () => { (node.querySelector('.pulse-awaycard-more') as HTMLButtonElement).click() })
     expect(onOpen).toHaveBeenCalledTimes(1)
@@ -379,12 +381,12 @@ describe('the away card', () => {
     await act(async () => { head().click() })
     expect(rows()[1].getAttribute('aria-label')).toMatch(/^Jump in VOD to the moment at /)
     await act(async () => { rows()[1].click() })
-    expect(onJump).toHaveBeenCalledWith(moments[1])
+    expect(onJump).toHaveBeenCalledWith(moments[0])
     const second = node.querySelectorAll('.pulse-awaycard-rows > li')[1]
     expect(second.querySelector('.pulse-mini-note.pulse-note-warn')?.textContent).toBe('Couldn’t jump · Try again')
     expect([...node.querySelectorAll('[role="status"]')].map(el => el.textContent)).toContain('Couldn’t jump · Try again')
     await act(async () => { (second.querySelector('.pulse-mini-note-link') as HTMLButtonElement).click() })
-    expect(onAnalytics).toHaveBeenCalledWith(moments[1])
+    expect(onAnalytics).toHaveBeenCalledWith(moments[0])
   })
 
   it('moves focus from Open in the Hub to its row as the note goes; tooltips leave the emote name out', async () => {
@@ -393,8 +395,8 @@ describe('the away card', () => {
       const onJump = vi.fn(async () => ({ ok: false, text: 'Couldn’t jump · Try again' }))
       await card([moment(4380, 'OMEGALUL'), moment(3960, 'KEKW')], { onJump, onAnalytics: () => undefined })
       await act(async () => { head().click() })
-      expect(rows()[0].getAttribute('aria-label')).toContain('led by OMEGALUL')
-      expect(rows()[0].title).not.toContain('OMEGALUL')
+      expect(rows()[1].getAttribute('aria-label')).toContain('led by OMEGALUL')
+      expect(rows()[1].title).not.toContain('OMEGALUL')
       expect(head().title).not.toContain('OMEGALUL')
       await act(async () => { rows()[1].click() })
       node.querySelector<HTMLButtonElement>('.pulse-mini-note-link')!.focus()

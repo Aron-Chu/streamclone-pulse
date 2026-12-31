@@ -88,7 +88,7 @@ test.describe('packaged Download and Delete', () => {
     await extension.context.route(`${API}/v1/account/{export,delete}`, route => { requests.push(route.request().url()); return route.fulfill({ status: 500, json: {} }) })
     await extension.context.route(`${API}/v1/billing/supporter`, route => route.fulfill({ json: supporterBody }))
     const page = extension.page
-    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#account`)
     await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Download', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Delete account…', exact: true })).toHaveCount(0)
@@ -130,7 +130,7 @@ test.describe('packaged Download and Delete', () => {
       : route.fulfill({ status: 401, json: { error: 'sign_in_required' } }))
 
     const page = extension.page
-    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#account`)
     const row = page.locator('[data-row="your-data"]')
     await expect(row.getByRole('button', { name: 'Download', exact: true })).toBeVisible()
     await expect(row.locator('a')).toHaveCount(0)
@@ -213,7 +213,7 @@ test.describe('packaged Download and Delete', () => {
       : route.fulfill({ status: 401, json: { error: 'sign_in_required' } }))
 
     const page = extension.page
-    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#account`)
     const row = page.locator('[data-row="your-data"]')
     await row.getByRole('button', { name: 'Delete account…', exact: true }).click()
     const panel = page.locator('[data-your-data="delete"]')
@@ -254,7 +254,7 @@ test.describe('packaged Download and Delete', () => {
     await extension.context.route(`${API}/v1/billing/supporter`, route => route.fulfill({ json: supporterBody }))
 
     const page = extension.page
-    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+    await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#account`)
     const row = page.locator('[data-row="your-data"]')
     const download = page.waitForEvent('download', { timeout: 120_000 })
     await row.getByRole('button', { name: 'Download', exact: true }).click()

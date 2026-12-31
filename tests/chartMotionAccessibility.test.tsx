@@ -12,7 +12,7 @@ describe('chart motion and accessibility chrome', () => {
 
   it('uses one shared scoped keyboard outline without global focus suppression', () => {
     expect(shadowStyles).toContain(':is(:host, .pulse-host, .pl-library)')
-    expect(shadowStyles).toContain('outline: 2px solid rgba(var(--pulse-accent-light-rgb, 196, 181, 253), 0.95);')
+    expect(shadowStyles).toContain('outline: 2px solid rgba(var(--pulse-accent-light-rgb, 255, 255, 255), 0.95);')
     expect(shadowStyles).not.toContain('outline: 2px solid rgba(103, 232, 249')
     expect(shadowStyles).not.toContain('button:focus, button:focus-visible')
   })

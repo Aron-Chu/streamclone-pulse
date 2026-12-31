@@ -54,7 +54,7 @@ describe('PulseOverviewChart signal disclosure', () => {
     expect(html).toContain('data-chart-signal-group="chat" opacity="1"')
     expect(html).toContain('data-chart-signal-group="emotes" opacity="1"')
     expect(html).toContain('data-chart-selection-band="locked"')
-    expect(html).not.toContain('stroke="rgba(var(--pulse-accent-soft-rgb, 196, 181, 253), 0.88)"')
+    expect(html).not.toContain('stroke="rgba(var(--pulse-accent-soft-rgb, 255, 255, 255), 0.88)"')
     // The chart owns only the plot/bucket highlight; the compact readout lives in the
     // parent chart inspection band.
     expect(html).not.toContain(' · 140<')
@@ -108,7 +108,7 @@ describe('PulseOverviewChart signal disclosure', () => {
     expect(html).toContain('data-chart-selection-band="locked"')
     expect(html).toContain('data-chart-selection-band="preview"')
     expect(html).not.toContain('data-chart-hover-band="muted"')
-    expect(html).not.toContain('stroke="rgba(var(--pulse-accent-soft-rgb, 196, 181, 253), 0.88)"')
+    expect(html).not.toContain('stroke="rgba(var(--pulse-accent-soft-rgb, 255, 255, 255), 0.88)"')
     expect(html).toContain('>0:00:00<')
   })
 

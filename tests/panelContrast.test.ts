@@ -42,13 +42,15 @@ const text = (value: string) => {
 const ground = rgb(hexes(declared(panelRule.body, 'background')!)[0]!)
 const surface = rgb(hexes(declared(card.body, 'background')!)[0]!)
 
-/** Twitch's own chat column. A card this light, or lighter, disappears into the page. */
+/** Twitch's own chat column: the panel stays darker than the page around it. */
 const TWITCH = rgb('#18181b')
 
 describe('panel contrast', () => {
-  it('has one look: no glass, no light-only or transparency-only copy of it', () => {
+  it('has one plain look, black for everyone; only Stream light, a choice in Settings, changes it', () => {
     expect(css).not.toMatch(/\[data-glass="(?!wallpaper")/)
-    expect(rules.filter(rule => rule.selector.includes(PANEL))).toHaveLength(1)
+    const copies = rules.filter(rule => rule.selector.includes(PANEL) && rule !== panelRule)
+    for (const { selector } of copies) expect(selector).toMatch(/^:host\(\[data-look="light"\]\)/)
+    expect(ground).toEqual([0, 0, 0])
     // A see-through card takes its shade from what is behind it, so nothing here could hold it.
     expect(declared(panelRule.body, 'background')).toMatch(/^#[0-9a-f]{6} !important$/)
     expect(declared(card.body, 'background')).toMatch(/^#[0-9a-f]{6} !important$/)
@@ -57,16 +59,18 @@ describe('panel contrast', () => {
 
   it('the ground is darker than the cards, and both sit well under the page around them', () => {
     expect(luminance(ground)).toBeLessThan(luminance(surface))
-    expect(Math.max(...surface)).toBeLessThanOrEqual(0x10)
-    expect(luminance(surface)).toBeLessThan(luminance(TWITCH) * 0.5)
+    expect(Math.max(...surface)).toBeLessThanOrEqual(0x15)
+    expect(luminance(surface)).toBeLessThan(luminance(TWITCH))
   })
 
-  it('every card, the nameplate and the away card share one fill and one edge that shows', () => {
-    for (const body of [banner.body, away]) expect(hexes(declared(body, 'background')!)[0]).toBe(hexes(declared(card.body, 'background')!)[0])
-    const edge = hexes(declared(card.body, 'border')!)[0]!
-    expect(hexes(declared(banner.body, 'border')!)[0]).toBe(edge)
-    expect(hexes(declared(away, 'border-color')!)[0]).toBe(edge)
-    expect(contrast(rgb(edge), ground)).toBeGreaterThan(1.5)
+  it('every card and the nameplate share one fill, with no outline', () => {
+    expect(hexes(declared(banner.body, 'background')!)[0]).toBe(hexes(declared(card.body, 'background')!)[0])
+    expect(declared(card.body, 'border')).toBe('0 !important')
+    expect(declared(banner.body, 'border')).toBeUndefined()
+    // The away card lies on Twitch's own chat, not on the panel's black: lighter glass and a shadow set it apart, never an outline.
+    expect(declared(away, 'border-color')).toBeUndefined()
+    expect(declared(away, 'box-shadow')).toContain('rgb(0 0 0 / .45)')
+    expect(contrast(rgb('#28282b'), TWITCH)).toBeGreaterThan(1.15)
   })
 
   it('small text reads well over 7:1 on the cards', () => {
@@ -76,10 +80,10 @@ describe('panel contrast', () => {
 
   it('the greys are neutral: no blue or violet cast on the ground, cards, edge, text or tones', () => {
     const greys = [
-      ...hexes(panelRule.body), ...hexes(card.body), ...hexes(banner.body), ...hexes(away),
+      ...hexes(panelRule.body), ...hexes(card.body), ...hexes(banner.body),
       ...[theme.bgCanvas, theme.panelElevated, theme.textMuted, theme.textSecondary].flatMap(hexes),
     ]
-    expect(greys.length).toBeGreaterThan(10)
+    expect(greys.length).toBeGreaterThan(8)
     for (const grey of greys) {
       const [r, g, b] = rgb(grey)
       expect(b - Math.min(r, g), grey).toBeLessThanOrEqual(2)

@@ -40,7 +40,7 @@ type Worker = {
   moments?: (message: { action?: string; command?: { kind: string }; answer?: string }) => unknown
 }
 
-async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlement | null) => void, twitchStage: TwitchSignInStage = 'off', slots: { children?: React.ComponentProps<typeof SupporterJourney>['children']; publicCard?: (link: SeenInChatLink) => React.ReactNode; onSaleChange?: (onSale: boolean) => void; framed?: FramedSupporter } = {}) {
+async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlement | null) => void, twitchStage: TwitchSignInStage = 'off', slots: { children?: React.ComponentProps<typeof SupporterJourney>['children']; publicCard?: (link: SeenInChatLink) => React.ReactNode; onSaleChange?: (onSale: boolean) => void; framed?: FramedSupporter; view?: 'looks' | 'account' } = {}) {
   const write = vi.fn()
   const listeners = new Set<(changes: Record<string, chrome.storage.StorageChange>) => void>()
   const sendMessage = vi.fn(async (message: { type: string; action?: string; email?: string; deviceId?: string; mode?: string; forceVerify?: boolean; confirm?: boolean; command?: { kind: string }; answer?: string }) => {
@@ -79,7 +79,7 @@ async function mount(worker: Worker, onEntitlement?: (value: SupporterEntitlemen
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  await act(async () => root.render(<SupporterJourney onEntitlement={onEntitlement} onSaleChange={slots.onSaleChange} twitchStage={twitchStage} publicCard={slots.publicCard} framed={slots.framed}>{slots.children}</SupporterJourney>))
+  await act(async () => root.render(<SupporterJourney onEntitlement={onEntitlement} onSaleChange={slots.onSaleChange} twitchStage={twitchStage} publicCard={slots.publicCard} framed={slots.framed} view={slots.view}>{slots.children}</SupporterJourney>))
   const button = (name: string) => [...host.querySelectorAll('button')].find(element => element.textContent === name)
   return {
     host, sendMessage, create, write, listeners,
@@ -534,14 +534,9 @@ describe('Twitch sign-in off (stage A): signed out', () => {
       expect(view.host.querySelector('[data-row="account"]')).toBeNull()
       expect(view.host.querySelector('[data-row="sign-in"]')).toBeNull()
       expect(view.text()).not.toContain('Not connected')
-      // With nothing to put in it, the Account box is not drawn (round 2): one
-      // line under the card links Privacy; Stripe and refunds wait until sales open.
+      // With nothing to put in it, the Account box is not drawn (round 2); the page's footer links Privacy.
       expect([...view.host.querySelectorAll('h3')].map(heading => heading.textContent)).not.toContain('Account')
-      const footline = view.host.querySelector<HTMLElement>('[data-supporter-footline]')!
-      expect(footline.textContent).toBe('Privacy')
-      expect([...footline.querySelectorAll('a')].map(anchor => [anchor.textContent, anchor.target, anchor.rel])).toEqual([
-        ['Privacy', '_blank', 'noopener noreferrer'],
-      ])
+      expect(view.host.querySelector('.pulse-account-card, .pulse-supporter-policies')).toBeNull()
       // Account outcomes come from actions in the box, which stays to announce them.
       expect(view.host.querySelector('[data-account-notice]')).toBeNull()
       // "Isn't on sale yet" is the Looks library's to say, not the journey's.
@@ -873,7 +868,7 @@ describe('connection states', () => {
  */
 describe('notices beside the action that caused them', () => {
   const sections = (host: HTMLElement) => {
-    const account = [...host.querySelectorAll('section')].find(section => section.querySelector('h3')?.textContent === 'Account')!
+    const account = host.querySelector<HTMLElement>('.pulse-account-card')!
     return {
       account,
       accountStatus: () => account.querySelector<HTMLElement>('[role="status"][data-account-notice]'),
@@ -1113,7 +1108,9 @@ function card(host: HTMLElement) {
     title: () => root.querySelector<HTMLElement>('.pulse-supporter-card-title strong')!,
   }
 }
-const accountRow = (host: HTMLElement) => host.querySelector('[data-row="account"] dd')?.textContent ?? ''
+const accountRow = (host: HTMLElement) => host.querySelector('[data-row="account"] dd, [data-row="signed-in"] dd')?.textContent ?? ''
+/** Signed in with Twitch: the name the row shows. */
+const signedInAs = (host: HTMLElement) => host.querySelector('[data-row="signed-in"] strong')?.textContent ?? null
 
 describe('Your card while the account is unknown', () => {
   it('claims neither an account nor sign-out before the account reply, then names the account', async () => {
@@ -1450,7 +1447,7 @@ describe('Continue with Twitch (tester and public stages)', () => {
   const twitchStatus = (overrides: Partial<TwitchSignInResponse['status']> = {}) => ({ enabled: true, available: true, silentEligible: false, profile: null, ...overrides })
   const twitchAccount = (status: string, extra: Partial<Extract<SupporterEntitlement, { state: 'ready' }>> = {}) => ready(status, { accountKind: 'twitch', ...extra })
 
-  it.each([true, false])('puts sign-in, failures and the linked identity before the offer (compact %s)', async compact => {
+  it.each([true, false])('puts sign-in, failures and the linked identity in the Account card (framed %s)', async compact => {
     let attempts = 0
     const view = await mount({
       account: () => attempts >= 2 ? linked : { state: 'signed_out' },
@@ -1463,12 +1460,14 @@ describe('Continue with Twitch (tester and public stages)', () => {
       },
     }, undefined, 'public', compact ? { framed: { openPage: vi.fn() } } : {})
     try {
-      const first = () => view.host.querySelector('.pulse-supporter-column > :first-child')!
+      const first = () => view.host.querySelector('.pulse-account-card')!
+      expect(view.host.querySelector('.pulse-supporter-column [data-row]')).toBeNull()
       expect(first().querySelector('[data-twitch-signin]')).toBeTruthy()
       await view.click('Continue with Twitch')
       expect(first().textContent).toContain('Sign-in was cancelled')
       await view.click('Continue with Twitch')
-      expect(first().textContent).toMatch(/PulseViewerSigned in with Twitch\.Sign out/)
+      expect(signedInAs(view.host)).toBe('PulseViewer')
+      expect(first().querySelector('[data-row="signed-in"]')?.textContent).toContain('Signed in with Twitch.')
       expect(view.host.querySelectorAll('[data-twitch-signin]')).toHaveLength(0)
       expect(view.calls('SUPPORTER_BILLING', 'checkout')).toBe(0)
     } finally { view.cleanup() }
@@ -1534,7 +1533,7 @@ describe('Continue with Twitch (tester and public stages)', () => {
       await view.click('Continue with Twitch')
       expect(view.sendMessage).toHaveBeenCalledWith({ type: 'TWITCH_SIGN_IN', action: 'sign_in', mode: 'interactive' })
       // The Account card names the account; the card's member row is for members.
-      expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
+      expect(signedInAs(view.host)).toBe('PulseViewer')
       expect(card(view.host).who()).toBeNull()
       // Closed sign-ups: truthful, and no purchase.
       expect(view.state()).toBe('checkout-closed')
@@ -1550,14 +1549,12 @@ describe('Continue with Twitch (tester and public stages)', () => {
   it('shows the signed-in Twitch name and Not you when the account has no membership', async () => {
     const view = await mount({ account: () => linked, entitlement: () => twitchAccount('none', { checkoutEnabled: false }), twitch: () => ({ status: twitchStatus({ profile: PROFILE }), account: linked }) }, undefined, 'public')
     try {
-      expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
-      const row = view.host.querySelector('[data-row="account"]')!
-      expect([...row.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Not you?'])
-      // Sign out is at the top, in the row that names the account, and nowhere else.
-      const top = view.host.querySelector('.pulse-supporter-column [data-row="signed-in"]')!
-      expect(top.querySelector('strong')?.textContent).toBe('PulseViewer')
-      expect(top.querySelector('small')?.textContent).toBe('Signed in with Twitch.')
-      expect([...top.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Sign out'])
+      expect(signedInAs(view.host)).toBe('PulseViewer')
+      // Who, the switch and Sign out share the one row, in the Account card and nowhere else.
+      const row = view.host.querySelector('.pulse-account-card [data-row="signed-in"]')!
+      expect(row.querySelector('small')?.textContent).toBe('Signed in with Twitch.')
+      expect([...row.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Not you?', 'Sign out'])
+      expect(view.host.querySelector('[data-row="account"]')).toBeNull()
       expect(view.buttons().filter(name => name === 'Sign out')).toHaveLength(1)
       expect(view.buttons()).not.toContain('Use a different Twitch account')
     } finally { view.cleanup() }
@@ -1631,15 +1628,14 @@ describe('Continue with Twitch (tester and public stages)', () => {
     } finally { view.cleanup() }
   })
 
-  it('account card lists what follows the account', async () => {
+  it('names the account once, and leaves saves, history and notes to My Moments', async () => {
     const worker = moments(0, { saves: 12, historySync: 'on' })
     const view = await mount({ account: () => linked, entitlement: () => twitchAccount('none', { checkoutEnabled: false }), moments: worker.handler, twitch: () => ({ status: twitchStatus({ profile: PROFILE }), account: linked }) }, undefined, 'public')
     try {
-      const rows = [...view.host.querySelectorAll('section .pulse-supporter-account-rows > dl > [data-row]')].map(row => row.getAttribute('data-row'))
-      expect(rows.slice(0, 4)).toEqual(['account', 'saves', 'watched-history', 'notes'])
-      expect(view.host.querySelector('[data-row="saves"]')?.textContent).toContain('12 · on every browser you sign in to')
-      expect(view.host.querySelector('[data-row="watched-history"]')?.textContent).toContain('Syncing · up to 1,000 moments')
-      expect(view.text()).toContain('Signed out, everything still works on this browser. It just doesn’t follow you.')
+      const rows = [...view.host.querySelectorAll('.pulse-account-card .pulse-supporter-account-rows > dl > [data-row]')].map(row => row.getAttribute('data-row'))
+      expect(rows[0]).toBe('signed-in')
+      for (const gone of ['account', 'saves', 'watched-history', 'notes']) expect(rows).not.toContain(gone)
+      expect(view.text().split('PulseViewer')).toHaveLength(2)
       // No device saves: nothing to ask.
       expect(view.host.querySelector('[data-first-sign-in-move]')).toBeNull()
     } finally { view.cleanup() }
@@ -1682,7 +1678,7 @@ describe('Continue with Twitch (tester and public stages)', () => {
       expect(accountRow(view.host)).toContain('Checking the connection…')
       expect(view.text()).not.toContain('invited tester')
       await act(async () => answer({ status: twitchStatus({ profile: PROFILE }), account: linked }))
-      expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
+      expect(signedInAs(view.host)).toBe('PulseViewer')
     } finally { view.cleanup() }
   })
 
@@ -1926,40 +1922,72 @@ describe('Continue with Twitch (tester and public stages)', () => {
     } finally { view.cleanup() }
   })
 
-  it('asks beside the top Sign out, moves focus there and back, and tells a failure there', async () => {
+  it('asks in the Account card, moves focus there and back, and tells a failure there', async () => {
     const view = await mount({ account: action => action === 'disconnect' ? { state: 'error' } : linked, entitlement: () => twitchAccount('active'), twitch: () => ({ status: twitchStatus({ profile: PROFILE }), account: linked }) }, undefined, 'public')
     try {
-      const top = () => view.host.querySelector<HTMLElement>('.pulse-supporter-column > .pulse-supporter-account-rows')!
+      const box = () => view.host.querySelector<HTMLElement>('.pulse-account-card')!
       await view.click('Sign out')
       const ask = view.host.querySelector('[aria-label="Confirm sign out"]')!
-      expect(top().contains(ask)).toBe(true)
+      expect(box().contains(ask)).toBe(true)
       expect(ask.contains(document.activeElement)).toBe(true)
       expect(view.calls('SUPPORTER_ACCOUNT', 'disconnect')).toBe(0)
       await view.click('Stay signed in')
       expect(document.activeElement?.textContent).toBe('Sign out')
       expect(view.host.querySelector('[aria-label="Confirm sign out"]')).toBeNull()
       await view.click('Sign out')
-      const status = top().querySelector('[data-sign-out-notice]')!
+      const status = box().querySelector('[data-account-notice]')!
       await view.click('Confirm sign out')
       // The same live region, so the outcome is announced where it was asked.
-      expect(top().contains(status)).toBe(true)
+      expect(box().contains(status)).toBe(true)
       expect(status.textContent).toContain('the server could not confirm it')
       expect(view.host.querySelector('.pulse-journey-status')?.textContent ?? '').not.toContain('the server could not confirm it')
     } finally { view.cleanup() }
   })
 
-  it('sends Sign out to the StreamPulse page from the frame over Twitch, and never signs out there', async () => {
+  it('opens the StreamPulse page from the frame over Twitch to sign out or switch, and never signs out there', async () => {
     const openPage = vi.fn()
     const view = await mount({ account: () => linked, entitlement: () => twitchAccount('none', { checkoutEnabled: false }), twitch: () => ({ status: twitchStatus({ profile: PROFILE }), account: linked }) }, undefined, 'public', { framed: { openPage } as never })
     try {
-      await view.click('Sign out')
+      const row = view.host.querySelector('[data-row="on-page"]')!
+      expect(row.textContent).toContain('Sign out or switch account')
+      for (const gone of ['Sign out', 'Not you?', 'Sign out everywhere']) expect(view.buttons()).not.toContain(gone)
+      await act(async () => row.querySelector('button')!.click())
       expect(openPage).toHaveBeenCalledTimes(1)
       expect(view.host.querySelector('[aria-label="Confirm sign out"]')).toBeNull()
       expect(view.calls('SUPPORTER_ACCOUNT', 'disconnect')).toBe(0)
     } finally { view.cleanup() }
   })
 
-  it('signs out from the top row with a confirmation while Supporter is active', async () => {
+  it('explains on Account a sign-in that ended while Supporter was open', async () => {
+    let account: SupporterAccountState = linked
+    const worker: Worker = { account: () => account, entitlement: () => (account === linked ? twitchAccount('active') : { state: 'not_linked' }), twitch: () => ({ status: twitchStatus(), account }) }
+    const supporter = await mount(worker, undefined, 'public', { view: 'looks' })
+    // Refused elsewhere; the worker keeps no reason.
+    account = { state: 'relink_required' }
+    await supporter.change({ pulseAccountRevision: { newValue: 'next' } })
+    expect(supporter.text()).toContain('You were signed out on this browser. Sign in again under Account.')
+    account = { state: 'signed_out' }
+    supporter.cleanup()
+    const page = await mount(worker, undefined, 'public', { view: 'account' })
+    try { expect(page.text()).toContain('You were signed out on this browser. Continue with Twitch to sign in again.') } finally { page.cleanup() }
+  })
+
+  it.each(['looks', 'account'] as const)('draws only its own half in the %s place', async half => {
+    const view = await mount({ account: () => linked, entitlement: () => twitchAccount('active', { features: PERKS }), twitch: () => ({ status: twitchStatus({ profile: PROFILE }), account: linked }) }, undefined, 'public', { view: half, children: <p data-look="" /> })
+    try {
+      expect(view.host.querySelector('[data-look]') !== null).toBe(half === 'looks')
+      expect(view.host.querySelector('[data-supporter-card]') !== null).toBe(half === 'looks')
+      expect(view.host.querySelector('.pulse-account-card') !== null).toBe(half === 'account')
+      expect(view.buttons().includes('Sign out')).toBe(half === 'account')
+    } finally { view.cleanup() }
+  })
+
+  it('leads the Account place with the sign-in even while the card on Supporter offers it', async () => {
+    const view = await mount({ account: () => ({ state: 'signed_out' }), entitlement: () => ({ state: 'not_linked' }), twitch: () => ({ status: twitchStatus(), account: { state: 'signed_out' } }) }, undefined, 'public', { view: 'account' })
+    try { expect(view.host.querySelectorAll('.pulse-account-card [data-row="sign-in"] button[data-twitch-signin]')).toHaveLength(1) } finally { view.cleanup() }
+  })
+
+  it('signs out with a confirmation while Supporter is active', async () => {
     let account: SupporterAccountState = linked
     const view = await mount({ account: action => action === 'disconnect' ? (account = { state: 'signed_out' }) : account, entitlement: () => twitchAccount('active'), twitch: () => ({ status: twitchStatus(), account }) }, undefined, 'public')
     try {
@@ -2017,10 +2045,10 @@ describe('Sign out everywhere (Twitch sign-in on)', () => {
   it.each(['tester', 'public'] as const)('asks first, then signs out everywhere and shows this extension signed out (%s)', async stage => {
     const view = await signedIn(stage, 'signed_out_everywhere')
     try {
-      expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
+      expect(signedInAs(view.host)).toBe('PulseViewer')
       // Its own row, so the account row keeps room for its name and Sign out.
       expect(view.host.querySelector('[data-row="sign-out-everywhere"] button')?.textContent).toBe('Sign out everywhere')
-      expect(view.host.querySelector('[data-row="account"]')?.textContent).not.toContain('Sign out everywhere')
+      expect(view.host.querySelector('[data-row="signed-in"]')?.textContent).not.toContain('Sign out everywhere')
       await view.click('Sign out everywhere')
       // The first click only asks.
       expect(everywhereCalls(view)).toHaveLength(0)
@@ -2039,7 +2067,7 @@ describe('Sign out everywhere (Twitch sign-in on)', () => {
       expect(accountNotice(view.host)).toContain('You’re signed out everywhere.')
       expect(accountNotice(view.host)).toContain('Nothing was deleted from your account, and your subscription is unchanged.')
       // Signed out here too, as a choice: not "You were signed out on this browser".
-      expect(view.host.querySelector('[data-row=\"account\"]')).toBeNull()
+      expect(signedInAs(view.host)).toBeNull()
       expect(view.text()).not.toContain('You were signed out on this browser')
       expect(view.buttons()).not.toContain('Sign out')
       expect(view.buttons()).not.toContain('Sign out everywhere')
@@ -2058,7 +2086,7 @@ describe('Sign out everywhere (Twitch sign-in on)', () => {
       const confirm = view.host.querySelector('[data-sign-out-everywhere="confirm-identity"]')!
       expect(confirm.textContent).toContain(ACCOUNT_COPY.confirmHeading)
       expect(confirm.textContent).toContain('For your security, signing out everywhere needs a Twitch check from the last 10 minutes. Nothing was signed out.')
-      expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
+      expect(signedInAs(view.host)).toBe('PulseViewer')
       await view.click('Continue with Twitch')
       expect(everywhereCalls(view)).toEqual([
         { type: 'TWITCH_SIGN_IN', action: 'sign_out_everywhere' },
@@ -2077,7 +2105,7 @@ describe('Sign out everywhere (Twitch sign-in on)', () => {
       await view.click('Not now')
       expect(view.host.querySelector('[data-sign-out-everywhere]')).toBeNull()
       expect(everywhereCalls(view)).toHaveLength(1)
-      expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
+      expect(signedInAs(view.host)).toBe('PulseViewer')
     } finally { view.cleanup() }
   })
 
@@ -2096,7 +2124,7 @@ describe('Sign out everywhere (Twitch sign-in on)', () => {
       await view.click('Sign out everywhere')
       await view.click('Confirm sign out everywhere')
       expect(accountNotice(view.host)).toBe(message)
-      expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
+      expect(signedInAs(view.host)).toBe('PulseViewer')
       expect(view.buttons()).toContain('Sign out')
       expect(view.buttons()).toContain('Sign out everywhere')
       expect(view.text()).not.toContain('signed out everywhere.')
@@ -2109,7 +2137,7 @@ describe('Sign out everywhere (Twitch sign-in on)', () => {
       await view.click('Sign out everywhere')
       await view.click('Confirm sign out everywhere')
       expect(accountNotice(view.host)).toBe('Sign out everywhere couldn’t be confirmed. Reload this page, then try again.')
-      expect(accountRow(view.host)).toContain('Signed in with Twitch as PulseViewer')
+      expect(signedInAs(view.host)).toBe('PulseViewer')
     } finally { view.cleanup() }
   })
 })

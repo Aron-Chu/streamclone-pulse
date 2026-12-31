@@ -61,13 +61,13 @@ async function mount(initial: PulseWallpaperPreference, initialFinish: Supporter
     finish: () => seen.finish,
     /** A change from outside the library: Revert, Use on Twitch, or another tab. */
     set: async (next: PulseWallpaperPreference) => { await act(async () => seen.set(next)) },
-    off: () => host.querySelector<HTMLButtonElement>('button[value="wallpaper-off"]')!,
+    none: () => host.querySelector<HTMLInputElement>('input[value="wallpaper-none"]')!,
     click: async (el: HTMLElement | null | undefined) => { await act(async () => el!.click()) },
     caption: () => host.querySelector('[data-wallpaper-caption] p')?.textContent,
     said: () => host.querySelector('[data-wallpaper-caption] > span.pulse-visually-hidden')?.textContent,
     note: () => host.querySelector('.pulse-wallpaper-controls > .pulse-supporter-detail')?.textContent ?? '',
-    /** The names under the pictures the grid shows now. */
-    tiles: () => [...host.querySelectorAll('.pulse-wallpaper-grid .pulse-wallpaper-pic-name > span:first-child')].map(name => name.textContent),
+    /** The names under the pictures the grid shows now, after the None tile that leads every tab. */
+    tiles: () => [...host.querySelectorAll('.pulse-wallpaper-grid .pulse-wallpaper-pic:not([data-wallpaper="none"]) .pulse-wallpaper-pic-name > span:first-child')].map(name => name.textContent),
     tabs: () => [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')],
     tab: (key: string) => host.querySelector<HTMLButtonElement>(`[role="tab"][data-family="${key}"]`),
     selected: () => host.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-family'),
@@ -97,9 +97,10 @@ describe('Wallpaper library', () => {
     // Finished pictures first, from every family; the five drawn from your own emotes last.
     expect(view.tiles().slice(0, 6)).toEqual(names(['swirl', 'wave', 'aurora', 'planet', 'rain', 'synth']))
     expect([...view.tiles().slice(-5)].sort()).toEqual(WALLPAPER_FAMILIES.at(-1)!.styles.map(recipe => recipe.name).sort())
-    expect(view.host.querySelectorAll('.pulse-wallpaper-grid .pulse-wallpaper-pic-art[aria-hidden="true"] canvas')).toHaveLength(24)
+    expect(view.host.querySelectorAll('.pulse-wallpaper-grid .pulse-wallpaper-pic-stage[aria-hidden="true"] .pulse-wallpaper-pic-art canvas')).toHaveLength(24)
     const radios = [...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-grid input[name="supporter-wallpaper"]')]
-    expect(radios).toHaveLength(24)
+    expect(radios).toHaveLength(25)
+    expect(radios[0]!.value).toBe('wallpaper-none')
     expect(radios.filter(radio => radio.checked).map(radio => radio.value)).toEqual(['wallpaper-aurora'])
     expect(view.legend()).toBe('All wallpapers')
     const panel = view.host.querySelector('[role="tabpanel"]')!
@@ -107,7 +108,7 @@ describe('Wallpaper library', () => {
     // A tab only filters: it tries nothing.
     await view.click(view.tab('retro'))
     expect(view.selected()).toBe('retro')
-    expect(view.tiles()).toEqual(names(['pcity', 'synth', 'ppeaks', 'arcade', 'dither']))
+    expect(view.tiles()).toEqual(names(['pcity', 'ppeaks', 'arcade', 'dither']))
     expect(view.value()).toEqual(aurora)
     expect(view.onPaint).not.toHaveBeenCalled()
     expect(view.legend()).toBe('Pixel & retro wallpapers')
@@ -128,24 +129,24 @@ describe('Wallpaper library', () => {
     const seen: string[] = []
     for (const family of WALLPAPER_FAMILIES) {
       await view.click(view.tab(family.key))
-      seen.push(...[...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-grid input[name="supporter-wallpaper"]')].map(input => input.value.replace('wallpaper-', '')))
+      seen.push(...[...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-grid input[name="supporter-wallpaper"]')].map(input => input.value.replace('wallpaper-', '')).filter(key => key !== 'none'))
     }
     expect(seen.sort()).toEqual(RECIPES.map(recipe => recipe.key).sort())
     // The Moving four sit in the families they look like; Emote City sits with the Emotes.
     const familyOf = (key: string) => WALLPAPER_FAMILIES.find(family => family.styles.some(recipe => recipe.key === key))?.key
-    expect(['rain', 'snow', 'emoterain', 'ecity'].map(familyOf)).toEqual(['weather', 'weather', 'emotes', 'emotes'])
+    expect(['rain', 'snow', 'synth', 'emoterain', 'ecity'].map(familyOf)).toEqual(['weather', 'weather', 'night', 'emotes', 'emotes'])
     expect(WALLPAPER_FAMILIES.map(family => [family.key, family.styles.length])).toEqual([
-      ['paintings', 3], ['night', 5], ['weather', 2], ['retro', 5], ['patterns', 4], ['emotes', 5],
+      ['paintings', 3], ['night', 6], ['weather', 2], ['retro', 4], ['patterns', 4], ['emotes', 5],
     ])
   })
 
   it('marks the ones that move with chat, by a small mark and in words', async () => {
     const view = await mount(aurora)
     const marked = [...view.host.querySelectorAll('.pulse-wallpaper-pic')].filter(pic => pic.querySelector('.pulse-wallpaper-moves')).map(pic => pic.getAttribute('data-wallpaper'))
-    expect(marked).toEqual(['rain', 'snow', 'ecity', 'emoterain'])
+    expect(marked).toEqual(['rain', 'synth', 'snow', 'ecity', 'ereel', 'emoterain'])
     expect([...marked].sort()).toEqual(RECIPES.filter(recipe => recipe.moving).map(recipe => recipe.key).sort())
     const rain = view.host.querySelector('.pulse-wallpaper-pic[data-wallpaper="rain"] .pulse-wallpaper-pic-name')!
-    expect(rain.textContent).toBe('Rain, moves with chat')
+    expect(rain.textContent).toBe('Rain on the window, moves with chat')
     expect(rain.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
     expect(view.host.querySelector('.pulse-wallpaper-pic[data-wallpaper="aurora"] .pulse-wallpaper-pic-name')?.textContent).toBe('Aurora')
   })
@@ -189,12 +190,12 @@ describe('Wallpaper library', () => {
     expect(view.host.querySelector('[data-wallpaper-caption] p')?.getAttribute('aria-live')).toBe('polite')
     // Picking one tries the title colour it looks best in.
     expect(view.onPaint).toHaveBeenLastCalledWith('etched')
-    // Reading order is the order on screen: the name and what it shows, then Shuffle, Undo wallpaper and Off (S1; Words ★B, 22 Dec).
+    // Reading order is the order on screen: the name and what it shows, then Shuffle and Undo wallpaper (S1; Words ★B, 22 Dec).
     const line = view.host.querySelector('[data-wallpaper-caption]')!
     expect(line.querySelector('legend')?.textContent).toBe('Picture')
     expect([...line.children].slice(1).map(child => child.tagName === 'P' ? 'words' : child.className)).toEqual(['words', 'pulse-wallpaper-caption-acts', 'pulse-visually-hidden'])
     expect(view.host.querySelector('label.pulse-wallpaper-shade, .pulse-wallpaper-frost:not(.pulse-wallpaper-mood), .pulse-wallpaper-motion')).toBeNull()
-    expect([...line.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Shuffle', 'Undo wallpaper', 'Off'])
+    expect([...line.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Shuffle', 'Undo wallpaper'])
   })
 
   it('Shuffle draws another layout on the same seed walk as before, kept to 1-97, and says so', async () => {
@@ -291,7 +292,7 @@ describe('Wallpaper library', () => {
     expect(view.finish()).toBe('etched')
     expect(view.store.pulseWallpaperPaintFollows).toBe(true)
     // No picture: nothing to follow, and a colour picked then does not change how the next picture behaves.
-    await view.click(view.off())
+    await view.click(view.none())
     expect(colours().map(input => input.value)).toEqual(['glass', 'etched', 'halo', 'none'])
     await view.click(view.input('glass'))
     expect(view.store.pulseWallpaperPaintFollows).toBe(true)
@@ -317,7 +318,7 @@ describe('Wallpaper library', () => {
 
   it('warns on Shuffle where only small details change, and no wallpaper says One layout since every one moves with the seed', async () => {
     // Measured 30 Nov: each wallpaper at seeds 1, 19, 41, 61 and 88 changes some pixels, so none says One layout now.
-    for (const key of ['wave', 'synth', 'moon', 'emoterain', 'rain', 'snow']) {
+    for (const key of ['wave', 'moon', 'emoterain', 'snow']) {
       const small = await mount({ key, seed: 1, scrim: 78 })
       expect(small.button('Shuffle')?.title).toBe('Same wallpaper, new layout (only small details change on this one)')
       expect(small.host.querySelector('.pulse-wallpaper-one')).toBeNull()
@@ -328,41 +329,39 @@ describe('Wallpaper library', () => {
     }
   })
 
-  it('keeps Off as its own quiet button at the end of the line, pressed while no wallpaper shows', async () => {
+  it('takes the wallpaper off with None, the first tile of every tab, and Undo wallpaper brings it back', async () => {
     const view = await mount(aurora)
-    const off = view.off()
-    expect(off.closest('.pulse-wallpaper-caption-acts')).not.toBeNull()
-    expect(off.getAttribute('aria-label')).toBe('Wallpaper off')
-    expect(off.getAttribute('aria-pressed')).toBe('false')
-    expect(off.hasAttribute('aria-disabled')).toBe(false)
-    // Not one of the pictures' radios, so arrow keys through the pictures never reach it; it is its own Tab stop.
-    expect(view.host.querySelectorAll('input[value="wallpaper-off"]')).toHaveLength(0)
-    expect(off.tabIndex).toBe(0)
-    await view.click(off)
-    expect(view.value()).toEqual({ key: null, seed: 1, scrim: 78 })
-    expect(view.off().getAttribute('aria-pressed')).toBe('true')
-    expect(view.off().title).toBe('Turn Aurora back on')
-    // The board's no-wallpaper line; Shuffle stays in the bar with nothing to shuffle.
-    expect(view.caption()).toBe('No wallpaper The panel sits on Twitch as it is. Off again brings back the last one.')
-    expect(view.button('Shuffle')?.disabled).toBe(true)
-    expect(view.host.querySelector('[data-supporter-wallpaper]')?.getAttribute('data-supporter-wallpaper')).toBe('off')
-    expect([...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-grid input')].some(tile => tile.checked)).toBe(false)
-    // Pressed again, it brings back the wallpaper before, layout and all.
-    await view.click(view.off())
-    expect(view.value()).toEqual(aurora)
-    expect(view.off().getAttribute('aria-pressed')).toBe('false')
-    // Off then a pick: the wallpaper before Off is one Undo away.
-    await view.click(view.off())
-    await view.click(view.input('wallpaper-milky'))
-    expect(view.button('Undo wallpaper')?.title).toBe('Back to Aurora')
+    const first = () => view.host.querySelector<HTMLInputElement>('.pulse-wallpaper-grid input')!
+    for (const tab of view.tabs().map(tab => tab.getAttribute('data-family')!)) {
+      await view.click(view.tab(tab))
+      expect(first(), tab).toBe(view.none())
+    }
+    await view.click(view.tab('all'))
+    // One of the group, named like the pictures, with no picture of its own.
+    expect(view.none().name).toBe('supporter-wallpaper')
+    expect(view.none().closest('label')?.textContent).toBe('None')
+    expect(view.none().closest('label')?.querySelector('canvas')).toBeNull()
+    expect(view.none().checked).toBe(false)
+    expect(view.button('Off')).toBeUndefined()
 
-    // Off from the start has nothing to bring back: it says so and stays a Tab stop.
+    await view.click(view.none())
+    expect(view.value()).toEqual({ key: null, seed: 1, scrim: 78 })
+    expect([...view.host.querySelectorAll<HTMLInputElement>('.pulse-wallpaper-grid input:checked')]).toEqual([view.none()])
+    expect(view.caption()).toBe('No wallpaper The panel sits on Twitch as it is.')
+    // Nothing to shuffle.
+    expect(view.button('Shuffle')).toBeUndefined()
+    expect(view.host.querySelector('[data-supporter-wallpaper]')?.getAttribute('data-supporter-wallpaper')).toBe('off')
+    // The wallpaper before is one Undo away, layout and all.
+    expect(view.button('Undo wallpaper')?.title).toBe('Back to Aurora')
+    await view.click(view.button('Undo wallpaper'))
+    expect(view.value()).toEqual(aurora)
+    expect(view.none().checked).toBe(false)
+    expect(view.button('Shuffle')).toBeDefined()
+
+    // With none from the start, None is picked and there is nothing to undo.
     const fresh = await mount({ key: null, seed: 1, scrim: 78 })
-    expect(fresh.off().getAttribute('aria-pressed')).toBe('true')
-    expect(fresh.off().getAttribute('aria-disabled')).toBe('true')
-    expect(fresh.off().title).toBe('Pick a wallpaper to turn one on')
-    await fresh.click(fresh.off())
-    expect(fresh.value().key).toBeNull()
+    expect(fresh.none().checked).toBe(true)
+    expect(fresh.button('Undo wallpaper')?.disabled).toBe(true)
   })
 
   it('says where the Emotes pictures come from only where the sample does not, never with stand-in faces', async () => {
@@ -378,8 +377,8 @@ describe('Wallpaper library', () => {
     const harbour = RECIPES.find(recipe => recipe.key === 'eharbour')!
     expect(view.caption()).toBe(`${harbour.name} ${harbour.description}`)
     expect(view.source()).toBeNull()
-    // Off with the Emotes tab open: no sample to say it, so the line does.
-    await view.click(view.off())
+    // None with the Emotes tab open: no sample to say it, so the line does.
+    await view.click(view.none())
     expect(view.source()?.textContent).toBe('Open a live stream with Pulse and its emotes show here.')
     await view.click(view.tab('night'))
     expect(view.source()).toBeNull()
@@ -393,7 +392,7 @@ describe('Wallpaper library', () => {
       ['ecity', 'eharbour', 'enight', 'ereel', 'emoterain'].map(key => [key, 'No emotes saved yet']),
     )
     // The word sits in the picture, which is decoration: the name under it is what a screen reader hears.
-    expect(empty.every(word => word.closest('.pulse-wallpaper-pic-art')?.getAttribute('aria-hidden') === 'true')).toBe(true)
+    expect(empty.every(word => word.closest('.pulse-wallpaper-pic-stage')?.getAttribute('aria-hidden') === 'true')).toBe(true)
   })
 
   it("draws the last live stream's emotes, saved on this device, names their stream and forgets them on Forget", async () => {
@@ -444,7 +443,7 @@ describe('Wallpaper library', () => {
     expect(view.value().winter).toBeUndefined()
   })
 
-  it('turns off every picture, Shuffle, Undo and Off while the card is disabled; the tabs still filter, since they change nothing', async () => {
+  it('turns off every picture, None, Shuffle and Undo while the card is disabled; the tabs still filter, since they change nothing', async () => {
     stubChrome()
     const host = document.createElement('div')
     document.body.append(host)
@@ -452,14 +451,14 @@ describe('Wallpaper library', () => {
     cleanups.push(() => { act(() => root.unmount()); host.remove() })
     await act(async () => root.render(<SupporterWallpaperLibrary value={aurora} finish={null} disabled onChange={() => undefined} onPaint={() => undefined} />))
     const controls = [...host.querySelectorAll('fieldset input, fieldset button')]
-    expect(controls.map(control => control.textContent || control.getAttribute('value'))).toEqual(expect.arrayContaining(['wallpaper-aurora', 'Shuffle', 'Undo wallpaper', 'Off']))
+    expect(controls.map(control => control.textContent || control.getAttribute('value'))).toEqual(expect.arrayContaining(['wallpaper-none', 'wallpaper-aurora', 'Shuffle', 'Undo wallpaper']))
     expect(controls.filter(control => !control.matches(':disabled'))).toEqual([])
     expect([...host.querySelectorAll('[role="tab"]')].every(tab => !tab.matches(':disabled'))).toBe(true)
   })
 
   it('never puts a lock on a picture: every one can be tried', async () => {
     const view = await mount(aurora)
-    expect(view.host.querySelectorAll('.pulse-wallpaper-pic')).toHaveLength(24)
+    expect(view.host.querySelectorAll('.pulse-wallpaper-pic')).toHaveLength(25)
     expect(view.host.querySelectorAll('.pulse-supporter-lock')).toHaveLength(0)
   })
 
@@ -536,8 +535,8 @@ describe('Impression, sunrise', () => {
     expect(RECIPES[0].description).not.toContain('reads')
     expect(RECIPES.filter(recipe => recipe.shelf === 'art')[0].key).toBe('sunrise')
     const view = await mount({ key: null, seed: 1, scrim: 78 })
-    // Nothing picked: Off is pressed; the Paintings tab shows it and tries nothing.
-    expect(view.off().getAttribute('aria-pressed')).toBe('true')
+    // Nothing picked: None is; the Paintings tab shows it and tries nothing.
+    expect(view.none().checked).toBe(true)
     expect(view.host.querySelector('.pulse-wallpaper-library')?.getAttribute('data-supporter-wallpaper')).toBe('off')
     await view.click(view.tab('paintings'))
     expect(view.tiles()).toContain('Impression, sunrise')

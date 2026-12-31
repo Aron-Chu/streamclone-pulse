@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import { SupporterCosmeticControls, TRYING_HERE_ONLY } from '../src/options/SupporterCosmeticControls.tsx'
 import type { SupporterEntitlement } from '../src/shared/supporterAccount.ts'
 import type { SupporterLook } from '../src/shared/supporterLook.ts'
@@ -17,7 +17,7 @@ const initialBanner = { mode: 'off', intensity: 35, title: 'Original' } as const
 const initialPaint = { wave: 'smooth', sheen: 'sweep' } as const
 // The title colour being tried, read from the studio.
 const paintShown = (view: { host: HTMLElement }) => view.host.querySelector('[data-preview-finish]')?.getAttribute('data-preview-finish')
-/** A saved look that differs from the worn one everywhere: Rose, Still, Afterglow at 30% and Terrazzo. */
+/** A saved look that differs from the worn one everywhere: Rose, Still, Afterglow at 30% and Mosaic dome. */
 const TERRAZZO: SupporterLook = { finish: 'halo', motion: 'still', backdrop: true, intensity: 30, style: 'afterglow', wallpaper: { key: 'terrazzo', seed: 1, scrim: 40 } }
 const withTerrazzo = { extra: { supporterLooks: [TERRAZZO] } }
 const cleanups: Array<() => void> = []
@@ -101,7 +101,7 @@ describe('the picture', () => {
   it('lets a Supporter try one in the preview, and keeps it in this profile on Use on Twitch', async () => {
     const view = await mount(active, { local: { pulseWallpaperPaintFollows: false } })
     await view.fineTune()
-    expect(view.host.querySelector('button[value="wallpaper-off"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(view.checked('wallpaper-none')).toBe(true)
     await view.click('input[value="wallpaper-aurora"]')
     expect(view.set).not.toHaveBeenCalled()
     expect(view.wearing()?.dataset.supporterWallpaper).toBe('aurora')
@@ -121,8 +121,8 @@ describe('the picture', () => {
     expect(view.checked('wallpaper-planet')).toBe(true)
     expect(view.wearing()?.dataset.supporterWallpaper).toBe('planet')
     await view.fineTune()
-    await view.click('button[value="wallpaper-off"]')
-    // Off takes the picture off the preview: nothing is drawn behind the panel, never the tried-on one.
+    await view.click('input[value="wallpaper-none"]')
+    // None takes the picture off the preview: nothing is drawn behind the panel, never the tried-on one.
     expect(view.wearing()?.hasAttribute('data-supporter-wallpaper')).toBe(false)
     expect(view.wearing()?.querySelector('canvas.pulse-wallpaper-preview-art')).toBeNull()
     await view.press('Revert')
@@ -146,8 +146,22 @@ describe('the picture', () => {
     expect([...view.host.querySelectorAll('.pulse-supporter-use [role="status"]')].map(line => line.textContent)).toEqual([TRYING_HERE_ONLY, ''])
     expect(view.local.pulseWallpaperTrial).toBeUndefined()
     // Every picture is open to try: no locks (27 Dec).
-    expect(view.host.querySelectorAll('.pulse-wallpaper-grid .pulse-wallpaper-pic')).toHaveLength(24)
+    expect(view.host.querySelectorAll('.pulse-wallpaper-grid .pulse-wallpaper-pic')).toHaveLength(25)
     expect(view.host.querySelector('.pulse-supporter-lock, .pulse-supporter-lock-note')).toBeNull()
+  })
+
+  it('beside the panel, hands each look to the panel with no sample of its own, and Use on Twitch still saves', async () => {
+    window.location.hash = '#beside:abc123'
+    onTestFinished(() => { window.location.hash = '' })
+    const view = await mount(active, { local: { pulseWallpaperPaintFollows: false } })
+    expect(view.wearing()).toBeNull()
+    expect(view.local.pulseWallpaperTrial).toMatchObject({ owner: 'abc123', key: null })
+    await view.click('input[value="wallpaper-aurora"]')
+    expect(view.local.pulseWallpaperTrial).toMatchObject({ owner: 'abc123', key: 'aurora' })
+    expect(view.set).not.toHaveBeenCalled()
+    expect(view.host.querySelector('.pulse-supporter-use-bar b')?.textContent).toMatch(/\S/)
+    await view.press('Use on Twitch')
+    expect(view.state.pulseWallpaper).toMatchObject({ key: 'aurora' })
   })
 
   it('shades the preview\'s cards as the panel\'s, following Card darkness', async () => {
@@ -189,7 +203,7 @@ describe('Use on Twitch', () => {
   it('keeps motion and header light retryable when the server saved the title colour but this profile could not', async () => {
     const view = await mount(active, withTerrazzo)
     view.fail.key = 'pulseBanner'
-    await view.click('input[value="look-Terrazzo"]')
+    await view.click('input[value="look-Mosaic dome"]')
     await view.press('Use on Twitch')
     expect(view.cosmeticsSaves()).toEqual([[{ type: 'SUPPORTER_COSMETICS', enabled: true, finish: 'halo' }]])
     // One write for both keys: nothing half-applied.
@@ -200,8 +214,8 @@ describe('Use on Twitch', () => {
     expect(view.host.querySelector('.pulse-supporter-save-status')?.classList.contains('pulse-visually-hidden')).toBe(false)
     // Rose is worn now with the old Calm and no header light, so the saved look is not marked as on Twitch.
     expect(view.host.querySelector('[data-chip="equipped"]')).toBeNull()
-    // The draft keeps the look's Still, 30% Afterglow and Terrazzo to retry.
-    expect(view.checked('look-Terrazzo')).toBe(true)
+    // The draft keeps the look's Still, 30% Afterglow and Mosaic dome to retry.
+    expect(view.checked('look-Mosaic dome')).toBe(true)
     expect(view.button('Use on Twitch')).toBeDefined()
     await view.fineTune()
     expect(view.checked('motion-still')).toBe(true)
@@ -213,7 +227,7 @@ describe('Use on Twitch', () => {
     expect(view.state.pulseBanner).toEqual({ mode: 'afterglow', intensity: 30, title: 'Original' })
     expect(view.state.pulseWallpaper).toEqual({ key: 'terrazzo', seed: 1, scrim: 40 })
     expect(view.notice()).toBe('Your look is on your Twitch panel.')
-    expect(view.host.querySelector('[data-chip="equipped"]')?.closest('label')?.querySelector('input')?.value).toBe('look-Terrazzo')
+    expect(view.host.querySelector('[data-chip="equipped"]')?.closest('label')?.querySelector('input')?.value).toBe('look-Mosaic dome')
     expect(view.button('On Twitch now')).toBeDefined()
   })
 
@@ -231,7 +245,7 @@ describe('Use on Twitch', () => {
 
   it('leaves this profile untouched when the server refuses a changed title colour', async () => {
     const view = await mount(active, { ...withTerrazzo, server: () => ({ type: 'SUPPORTER_COSMETICS', ok: false }) })
-    await view.click('input[value="look-Terrazzo"]')
+    await view.click('input[value="look-Mosaic dome"]')
     await view.press('Use on Twitch')
     expect(view.set).not.toHaveBeenCalled()
     expect(view.notice()).toContain('Could not save')
@@ -241,7 +255,7 @@ describe('Use on Twitch', () => {
   it('keeps a panel title renamed in another window while the server saves', async () => {
     let finishServer!: (value: unknown) => void
     const view = await mount(active, { ...withTerrazzo, server: () => new Promise(resolve => { finishServer = resolve }) })
-    await view.click('input[value="look-Terrazzo"]')
+    await view.click('input[value="look-Mosaic dome"]')
     await view.press('Use on Twitch')
     await act(async () => view.change({ pulseBanner: { ...initialBanner, title: 'Renamed elsewhere' } }))
     await act(async () => finishServer({ type: 'SUPPORTER_COSMETICS', ok: true }))
@@ -307,7 +321,7 @@ describe('Use on Twitch', () => {
     await act(async () => olderInput.click())
     expect(view.checked('wallpaper-planet')).toBe(true)
     expect(paintShown(view)).toBe('etched')
-    await view.click('button[value="wallpaper-off"]')
+    await view.click('input[value="wallpaper-none"]')
     await view.click('input[value="look-Ringed planet"]')
     expect(view.checked('wallpaper-planet')).toBe(true)
     expect(paintShown(view)).toBe('glass')
@@ -398,7 +412,7 @@ describe('Fine-tune', () => {
     expect(none.host.querySelector('[data-supporter-tiles="looks"], input[name="supporter-look"]')).toBeNull()
     const some = await mount(guest(false), withTerrazzo)
     const tiles = [...some.host.querySelectorAll('[data-supporter-tiles="looks"] .pulse-supporter-look-tile')]
-    expect(tiles.map(tile => tile.querySelector('input')?.value)).toEqual(['look-Terrazzo'])
+    expect(tiles.map(tile => tile.querySelector('input')?.value)).toEqual(['look-Mosaic dome'])
     expect(tiles[0]!.querySelector('.pulse-wallpaper-pic-art canvas')).not.toBeNull()
   })
 

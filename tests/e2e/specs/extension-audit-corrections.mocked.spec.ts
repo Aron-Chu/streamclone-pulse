@@ -56,7 +56,7 @@ async function expectSharedRing(locator: import('@playwright/test').Locator) {
   await locator.focus()
   await expect.poll(() => locator.evaluate(el => {
     const style = getComputedStyle(el)
-    const rgb = style.getPropertyValue('--pulse-accent-light-rgb').match(/\d+/g)?.join(', ') ?? '196, 181, 253'
+    const rgb = style.getPropertyValue('--pulse-accent-light-rgb').match(/\d+/g)?.join(', ') ?? '255, 255, 255'
     return { width: style.outlineWidth, style: style.outlineStyle, offset: style.outlineOffset, accent: style.outlineColor === `rgba(${rgb}, 0.95)` }
   })).toEqual({ width: '2px', style: 'solid', offset: '2px', accent: true })
 }

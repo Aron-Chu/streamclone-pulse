@@ -526,10 +526,11 @@ describe('the Add to panel sheet (★1B)', () => {
     await wait(80)
     expect(shell.hasAttribute('data-ar-open')).toBe(false)
     expect(sheet()!.getAttribute('aria-label')).toBe('Add to panel')
-    // Its title is the first heading in it, an h2 over the two h3 shelves, as the panel's other titles are.
-    // The cards' pictures are hidden copies, so their headings are not read out.
-    expect([...sheet()!.querySelectorAll('h2, h3')].filter(head => !head.closest('[aria-hidden="true"]')).map(head => [head.tagName, head.textContent])).toEqual([['H2', 'Add to panel'], ['H3', 'Top strip 2 small or 1 wide'], ['H3', 'Cards']])
-    expect([...sheet()!.querySelectorAll('.pulse-ar-shelf')].map(head => head.textContent)).toEqual(['Top strip 2 small or 1 wide', 'Cards'])
+    // Its title is the first heading in it, an h2 over Top strip's h3. The cards are pictures, so their headings are not read out.
+    expect([...sheet()!.querySelectorAll('h2, h3')].filter(head => !head.closest('[aria-hidden="true"]')).map(head => [head.tagName, head.textContent])).toEqual([['H2', 'Add to panel'], ['H3', 'Top strip 2 small or 1 wide']])
+    // Asked for by the top, it opens on Top strip alone.
+    expect(sheet()!.querySelector('.pulse-ar-chips [aria-pressed="true"]')!.textContent).toBe('Top strip')
+    expect([...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-card')].every(card => card.hidden)).toBe(true)
     expect(shelves).toHaveLength(1)
     expect(shelves[0]!.el).toBe(sheet()!.querySelector('.pulse-ar-strip'))
     expect(shelves[0]!.portal).toBe(createPortal)
@@ -555,7 +556,7 @@ describe('the Add to panel sheet (★1B)', () => {
     expect(sheet()).toBeNull()
   })
 
-  it('opens at Cards from the bar\'s Add to panel: a box for each live tile, a picture for a removed island, and Add puts it under the chart', async () => {
+  it('opens on every card from the bar\'s Add to panel: a box for each live tile, a picture for a removed island; Add puts it under the chart and stays open', async () => {
     const layout: PanelLayout = { order: DEFAULT.order, removed: [...EXTRAS, 'moments'] }
     await draw(layout)
     await wait(30)
@@ -566,34 +567,54 @@ describe('the Add to panel sheet (★1B)', () => {
     expect([addWidget.textContent, addWidget.getAttribute('aria-label'), addWidget.getAttribute('aria-expanded')]).toEqual(['Add to panel', 'Add to panel', 'true'])
     const cards = [...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-card')]
     // Only what can be added; Will it last? only on battery power.
-    expect(cards.map(card => card.querySelector('b')!.textContent)).toEqual(['Top moments', 'Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar'])
+    const names = (list: HTMLElement[]) => list.map(card => card.querySelector('.pulse-ar-add')!.getAttribute('aria-label'))
+    expect(names(cards)).toEqual(['Add Top moments', 'Add Versus usual', 'Add Chat range', 'Add Rising emotes', 'Add Stream calendar'])
     // An island that is drawn but off the panel shows a still copy of itself; the extras' boxes go to content/islands.js.
-    expect(cards.filter(card => card.querySelector('.pulse-ar-copy')).map(card => card.querySelector('b')!.textContent)).toEqual(['Top moments'])
+    expect(cards.filter(card => card.querySelector('.pulse-ar-copy'))).toEqual([cards[0]])
     const given = onTiles.mock.lastCall![0]!
     expect(given.portal).toBe(createPortal)
     expect(given.boxes.map(([id, box]) => [id, box === sheet()!.querySelector(`.pulse-ar-prev[data-k="${id}"]`), box.getAttribute('aria-hidden')]))
       .toEqual([['usual', true, 'true'], ['range', true, 'true'], ['rising', true, 'true'], ['calendar', true, 'true']])
-    // What is on the panel already is one line of names, in the panel's order.
-    expect(sheet()!.querySelector('.pulse-ar-have')!.textContent).toBe('On the panelRight now, Stream activity, Top clips, Past streams')
-    // The words that explain a card are its button's hover text, read out as its description, not lines on the tile.
+    // One short line under each card; the rest is its button's hover text.
     expect(cards[1].querySelector<HTMLElement>('.pulse-ar-add')!.title).toContain("this channel's usual")
-    expect(cards[1].textContent).toBe('Versus usual')
-    // Every card is as wide as the panel, so none says so.
-    expect(sheet()!.querySelector('.pulse-ar-size')).toBeNull()
+    expect(cards[1].querySelector('span')!.textContent).toBe('This stream against earlier ones')
+    // The card in it is a picture: nothing in it can be pressed or reached by Tab.
+    expect(cards.every(card => card.querySelector('.pulse-ar-prev')!.hasAttribute('inert'))).toBe(true)
     expect(shadow.activeElement).toBe(sheet()!.querySelector('[aria-label="Add Top moments"]'))
     // Tab stays in the sheet, around the top's widgets too (they are another tree's portal); a radio left out of Tab is skipped.
-    const adds = [...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-add')]
-    adds.at(-1)!.focus()
-    tab(adds.at(-1)!)
+    const last = [...sheet()!.querySelectorAll<HTMLElement>('button:not([tabindex="-1"])')].at(-1)!
+    expect(last.textContent).toBe('Emote tube')
+    last.focus()
+    tab(last)
     expect(shadow.activeElement).toBe(sheet()!.querySelector('.pulse-ar-close'))
     tab(shadow.activeElement!, true)
-    expect(shadow.activeElement).toBe(adds.at(-1))
-    await act(async () => cards[0].querySelector<HTMLElement>('.pulse-ar-add')!.click())
+    expect(shadow.activeElement).toBe(last)
+    // The filters show one kind each.
+    const chip = (name: string) => act(async () => [...sheet()!.querySelectorAll<HTMLElement>('.pulse-ar-chips button')].find(el => el.textContent === name)!.click())
+    expect([...sheet()!.querySelectorAll('.pulse-ar-chips button')].map(el => el.textContent)).toEqual(['All', 'Numbers', 'Chat', 'Emotes', 'Streams', 'Top strip'])
+    await chip('Chat')
+    expect(names(cards.filter(card => !card.hidden))).toEqual(['Add Top moments', 'Add Chat range'])
+    expect(sheet()!.querySelector<HTMLElement>('.pulse-ar-top')!.hidden).toBe(true)
+    await chip('All')
+
+    // Add puts the card on and leaves the sheet open; pressed again it comes off.
+    const press = () => act(async () => cards[0].querySelector<HTMLElement>('.pulse-ar-add')!.click())
+    await press()
     await wait(60)
-    expect(onLayout).toHaveBeenLastCalledWith(addIsland(layout, 'moments'), undefined)
-    // The sheet has closed, so the tiles stop.
-    expect(onTiles).toHaveBeenLastCalledWith(null)
-    expect(onLayout.mock.lastCall![0].order.slice(0, 4)).toEqual(['follows', 'now', 'chart', 'moments'])
+    const next = addIsland(layout, 'moments')
+    expect(onLayout).toHaveBeenLastCalledWith(next, undefined)
+    expect(next.order.slice(0, 4)).toEqual(['follows', 'now', 'chart', 'moments'])
     expect(shell.querySelector('.pulse-ar-live')!.textContent).toBe('Top moments added below Stream activity')
+    await draw(next)
+    expect(names([cards[0]])).toEqual(['Added Top moments'])
+    expect(cards[0].querySelector('.pulse-ar-copy')).not.toBeNull()
+    await press()
+    expect(onLayout.mock.lastCall![0].removed).toContain('moments')
+    await draw(onLayout.mock.lastCall![0])
+    expect(names([cards[0]])).toEqual(['Add Top moments'])
+    // Closed, the tiles stop, and what opened it gets focus back.
+    await act(async () => sheet()!.querySelector<HTMLElement>('.pulse-ar-close')!.click())
+    expect(onTiles).toHaveBeenLastCalledWith(null)
+    expect(shadow.activeElement).toBe(addWidget)
   })
 })

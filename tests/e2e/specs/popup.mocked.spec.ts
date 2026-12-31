@@ -12,6 +12,8 @@ const EMOTE_URL = 'https://cdn.7tv.app/emote/01FIXTUREKEKW/1x.webp'
 const AVATAR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 70"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a59"/><stop offset="1" stop-color="#9147ff"/></linearGradient></defs><rect width="70" height="70" fill="url(#g)"/><circle cx="35" cy="28" r="12" fill="#fff" opacity=".9"/><path d="M14 64c3-14 12-20 21-20s18 6 21 20z" fill="#fff" opacity=".9"/></svg>`
 const EMOTE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><circle cx="14" cy="14" r="13" fill="#ffcc4d"/><path d="M7 11l4 2M21 11l-4 2" stroke="#664500" stroke-width="2" stroke-linecap="round"/><path d="M7 16c2 6 12 6 14 0z" fill="#664500"/><path d="M5 9c1-2 3-2 4-1M23 9c-1-2-3-2-4-1" stroke="#5dadec" stroke-width="2" stroke-linecap="round"/></svg>`
 
+const PREVIEW_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 36"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c5a6d"/><stop offset="1" stop-color="#d59a4a"/></linearGradient></defs><rect width="64" height="36" fill="url(#g)"/></svg>`
+
 function readFixture(name: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.join(fixturesDir, name), 'utf8')) as Record<string, unknown>
 }
@@ -45,7 +47,12 @@ function richLivePayload(): Record<string, unknown> {
   }
 }
 
-async function routeMedia(page: Page): Promise<void> {
+/** `preview` answers Twitch's live pictures: one by default, 'gone' as Twitch does with none (its stand-in picture). */
+async function routeMedia(page: Page, preview: 'picture' | 'gone' = 'picture'): Promise<void> {
+  await page.context().route('https://static-cdn.jtvnw.net/previews-ttv/**', route => preview === 'picture'
+    ? route.fulfill({ contentType: 'image/svg+xml', body: PREVIEW_SVG })
+    : route.fulfill({ status: 302, headers: { location: 'https://static-cdn.jtvnw.net/ttv-static/404_preview-640x360.jpg' } }))
+  await page.context().route('https://static-cdn.jtvnw.net/ttv-static/**', route => route.fulfill({ contentType: 'image/svg+xml', body: PREVIEW_SVG }))
   await page.context().route('https://static-cdn.jtvnw.net/jtv_user_pictures/**', route => route.fulfill({ contentType: 'image/svg+xml', body: AVATAR_SVG }))
   await page.context().route('https://static-cdn.jtvnw.net/emoticons/**', route => route.fulfill({ contentType: 'image/svg+xml', body: EMOTE_SVG }))
   await page.context().route('https://cdn.7tv.app/emote/**', route => route.fulfill({ contentType: 'image/svg+xml', body: EMOTE_SVG }))
@@ -94,31 +101,34 @@ test.describe('toolbar popup', () => {
     await routeMedia(page)
     // One BTTV emote: BTTV serves no still picture, so the still row shows its name only.
     const hubBody = readFixture('hub-popup.json') as { topEmotes: Array<Record<string, unknown>> }
-    hubBody.topEmotes[hubBody.topEmotes.length - 1] = { ...hubBody.topEmotes[hubBody.topEmotes.length - 1], provider: 'bttv', imageUrl: 'https://cdn.betterttv.net/emote/5f1b0186cf6d2144653d2970/2x.webp', animated: true }
+    hubBody.topEmotes[5] = { ...hubBody.topEmotes[5], name: 'plink', provider: 'bttv', imageUrl: 'https://cdn.betterttv.net/emote/5f1b0186cf6d2144653d2970/2x.webp', animated: true }
     await routeHub(page, hubBody)
     await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
 
     const live = page.locator('section.pp-live')
-    await expect(live.getByRole('heading', { name: 'Live on Pulse now' })).toBeVisible()
-    await expect(live.locator('.pp-live-count')).toHaveText('998 live')
-    await expect(live.locator('.pp-live-stats')).toHaveText('882.8K watching · 6,141 emotes/min')
-    // Busiest chat first; a stats-only channel has no chat rate and never shows.
-    const rows = live.locator('[data-popup-action="open-stream"]')
-    await expect(rows).toHaveCount(3)
+    await expect(page.getByRole('heading', { name: 'Live on Pulse now', level: 1 })).toHaveCount(1)
+    await expect(page.locator('.pp-live-count')).toHaveText('998 live')
+    // Busiest chat first, as the picture; the next three are rows. A stats-only channel has no chat rate and never shows.
+    const rows = page.locator('[data-popup-action="open-stream"]')
+    await expect(rows).toHaveCount(4)
+    await expect(page.locator('.pp-hero [data-popup-action="open-stream"]')).toHaveCount(1)
     await expect(rows.nth(0)).toHaveAccessibleName('Watch NovaRunner with Pulse. 2,596 watching, 466 chat messages a minute.')
     await expect(rows.nth(1)).toContainText('PixelPilot')
     await expect(rows.nth(2)).toContainText('MapleMoth')
+    // Every one has its live picture.
+    await expect(page.locator('.pp-hero img.pp-pic')).toBeVisible()
+    await expect(live.locator('.pp-thumb img.pp-pic')).toHaveCount(3)
     await expect(live.locator('.pp-sr')).toContainText('LOL, 4,937 uses')
-    // MO8: the emote row stands still; only the live dot rings, once, on open.
-    await expect(live.locator('.pp-ticker-track')).toHaveCSS('animation-name', 'none')
-    expect(await live.locator('.pp-live-count').evaluate(element => {
-      const ring = getComputedStyle(element, '::after')
+    // MO8: the emotes stand still; only the live dot rings, once, on open.
+    expect(await page.locator('.pp-live-count').evaluate(element => {
+      const ring = getComputedStyle(element, '::before').animationName === 'none' ? getComputedStyle(element, '::after') : getComputedStyle(element, '::before')
       return { name: ring.animationName, count: ring.animationIterationCount }
     })).toEqual({ name: 'pp-ring', count: '1' })
-    // A still row shows each emote's still picture, so an animated emote doesn't loop at rest.
-    await expect(live.locator('.pp-tick-emote').first()).toHaveAttribute('src', 'https://cdn.7tv.app/emote/01FZ975PV8000B4AWRZNMVNEXN/2x_static.webp')
-    await expect(live.locator('.pp-tick').filter({ hasText: 'plink' }).locator('img')).toHaveCount(0)
-    expect(await live.locator('.pp-tick-emote').evaluateAll(images => images.map(image => image.getAttribute('src')).filter(src => !/_static\.webp$|\/static\//.test(src ?? '')))).toEqual([])
+    // Six emotes, each its still picture; one with no still picture (BTTV) shows its name.
+    await expect(live.locator('.pp-emotes li')).toHaveCount(6)
+    await expect(live.locator('img.pp-emotes-pic').first()).toHaveAttribute('src', 'https://cdn.7tv.app/emote/01FZ975PV8000B4AWRZNMVNEXN/2x_static.webp')
+    await expect(live.locator('.pp-emotes li').filter({ hasText: 'plink' }).locator('img')).toHaveCount(0)
+    expect(await live.locator('img.pp-emotes-pic').evaluateAll(images => images.map(image => image.getAttribute('src')).filter(src => !/_static\.webp$|\/static\//.test(src ?? '')))).toEqual([])
     // The rows open Twitch, so the list needs no separate Open Twitch link.
     await expect(page.getByRole('link', { name: 'Open Twitch', exact: true })).toHaveCount(0)
     // D2: every stream row is a real new-tab link to that channel, with no tracking tags.
@@ -126,9 +136,8 @@ test.describe('toolbar popup', () => {
     await expect(rows.nth(0)).toHaveAttribute('target', '_blank')
     await expect(rows.nth(0)).toHaveAttribute('rel', 'noopener noreferrer')
     await expect(page.locator('.pp-hero-art')).toHaveCount(0)
-    // Small enough to sit well inside Chrome's 800 x 600 popup limit (the
-    // Supporter door's row, owner's pick 5 Dec, added a few pixels).
-    expect(await page.evaluate(() => document.querySelector('main')!.getBoundingClientRect().height)).toBeLessThan(460)
+    // Inside Chrome's 800 x 600 popup limit, so nothing scrolls.
+    expect(await page.evaluate(() => document.querySelector('main')!.getBoundingClientRect().height)).toBeLessThanOrEqual(600)
     await expect(page.getByRole('button', { name: 'My Moments', exact: true })).toHaveAccessibleDescription('Saves & history')
     const hub = page.getByRole('link', { name: 'Open the Hub', exact: true })
     await expect(hub).toHaveAccessibleDescription(/Stream history/)
@@ -139,11 +148,12 @@ test.describe('toolbar popup', () => {
     await expect(page.getByRole('link', { name: /Discord/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /Discord/ })).toHaveCount(0)
     expect(await page.evaluate(() => [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(href => /utm_|[?&]ref=/.test(href ?? '')))).toEqual([])
-    await expect(page.getByRole('status')).toHaveText('Connected')
-    await expect(page.locator('.pp-version')).toHaveText(/^v\d+\.\d+\.\d+/)
+    // Nothing about the connection while all is well.
+    await expect(page.getByRole('status')).toHaveCount(0)
+    await expect(page.getByText('Connected')).toHaveCount(0)
     await expect.poll(() => page.evaluate(() => [...document.images].every(image => image.complete && image.naturalWidth > 0))).toBe(true)
 
-    await expect(page.locator('.pp-card').first()).toHaveCSS('animation-name', 'pp-rise')
+    await expect(live).toHaveCSS('animation-name', 'pp-rise')
     await settle(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await hub.focus()
@@ -156,8 +166,7 @@ test.describe('toolbar popup', () => {
       await page.screenshot({ path: info.outputPath(`popup-elsewhere-${scheme}.png`) })
     }
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(page.locator('.pp-card').first()).toHaveCSS('animation-name', 'none')
-    await expect(live.locator('.pp-ticker-track')).toHaveCSS('animation-name', 'none')
+    await expect(live).toHaveCSS('animation-name', 'none')
     await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
 
     // A row opens that stream with the Pulse panel showing.
@@ -167,6 +176,58 @@ test.describe('toolbar popup', () => {
     await destinations.expectOnly('https://www.twitch.tv/novarunner')
     await expect.poll(() => extension.serviceWorker.evaluate(() => chrome.storage.sync.get(['sidebarTab', 'overlayMode'])))
       .toEqual({ sidebarTab: 'pulse', overlayMode: 'expanded' })
+  })
+
+  test('with no live picture the streamer’s photo fills in', async ({ extension, prepare }, info) => {
+    await prepare()
+    const page = extension.page
+    await page.setViewportSize({ width: 320, height: 600 })
+    await routeMedia(page, 'gone')
+    await routeHub(page, readFixture('hub-popup.json'))
+    await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
+    await expect(page.locator('[data-popup-action="open-stream"]')).toHaveCount(4)
+    await expect(page.locator('.pp-hero .pp-backdrop')).toBeVisible()
+    await expect(page.locator('section.pp-live .pp-thumb .pp-face').first()).toBeVisible()
+    // Twitch's grey "no preview" picture never shows.
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('img.pp-pic')).toHaveCount(0)
+    await settle(page)
+    await page.screenshot({ path: info.outputPath('popup-no-picture.png') })
+  })
+
+  test('says when StreamPulse can’t be reached, and Retry clears it', async ({ extension, prepare }) => {
+    await prepare()
+    const page = extension.page
+    await page.setViewportSize({ width: 320, height: 600 })
+    await routeMedia(page)
+    // The worker's answers, set by hand: down with older numbers, down on a channel, then well again.
+    await page.addInitScript(() => {
+      const state = { ok: false, asOf: Date.now() - 12 * 60_000 as number | undefined }
+      Object.assign(window, { popupState: state })
+      const send = chrome.runtime.sendMessage.bind(chrome.runtime) as (message: unknown) => Promise<unknown>
+      chrome.runtime.sendMessage = (async (message: { type?: string }) => {
+        if (message.type === 'HEALTH') return { type: 'HEALTH', ok: state.ok }
+        const reply = await send(message) as { type?: string; snapshot?: object }
+        return message.type === 'HUB_SNAPSHOT' && reply.snapshot ? { ...reply, snapshot: { ...reply.snapshot, asOf: state.asOf } } : reply
+      }) as unknown as typeof chrome.runtime.sendMessage
+    })
+    await routeHub(page, readFixture('hub-popup.json'))
+    await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
+    // Older numbers say so once, above them, and are not called live.
+    await expect(page.getByRole('status')).toHaveText('As of 12 min ago. Can’t reach StreamPulse.')
+    await expect(page.locator('.pp-live-count')).toHaveText('998 were live')
+    await page.evaluate(() => Object.assign((window as unknown as { popupState: object }).popupState, { ok: true, asOf: undefined }))
+    await page.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveCount(0)
+    await expect(page.locator('.pp-live-count')).toHaveText('998 live')
+
+    // Away from the hub numbers (here a replay) the line sits above the bar.
+    await pretendActiveTab(page, { id: 4242, url: 'https://www.twitch.tv/videos/2806037629' })
+    await page.reload()
+    await expect(page.getByRole('status')).toHaveText('Can’t reach StreamPulse.')
+    await page.evaluate(() => Object.assign((window as unknown as { popupState: object }).popupState, { ok: true }))
+    await page.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveCount(0)
   })
 
   test('without the hub it falls back to plain copy, never art or invented data', async ({ extension, prepare }, info) => {
@@ -198,13 +259,15 @@ test.describe('toolbar popup', () => {
       await chrome.runtime.sendMessage({ type: 'MY_MOMENTS', action: 'mutate', scope: loaded.snapshot.scope, command: { kind: 'save', reference: { id: 'fixture', channel: 'fixturechan', title: 'Chat spike', vodId: '2806037629', offsetSeconds: 3600, availability: 'available' } } })
     })
     await page.reload()
-    const jump = page.locator('section.pp-card').filter({ hasText: 'Jump back in' })
+    const jump = page.locator('section.pp-jumps')
     // H3: the latest save is a row of its own, and plays its replay.
     const latest = jump.locator('[data-popup-action="replay-save"]')
     await expect(latest).toContainText('fixturechan · Chat spike')
     await expect(latest).toContainText('Last saved · 1 save on this device')
-    await expect(page.locator('section.pp-card').first()).toContainText('Jump back in')
-    await expect(page.locator('section.pp-live')).toBeVisible()
+    // It takes the place of one busy row, so the popup stays inside Chrome's 600 px.
+    await expect(page.locator('section.pp-live h2').first()).toHaveText('Jump back in')
+    await expect(page.locator('section.pp-live .pp-chan-row')).toHaveCount(2)
+    expect(await page.evaluate(() => document.querySelector('main')!.getBoundingClientRect().height)).toBeLessThanOrEqual(600)
     await settle(page)
     await page.screenshot({ path: info.outputPath('popup-jump-back-in.png') })
     const destinations = await recordTabDestinations(extension.serviceWorker)
@@ -255,26 +318,26 @@ test.describe('toolbar popup', () => {
     await pretendActiveTab(page, { id: 4242, url: 'https://www.twitch.tv/FixtureChan' })
     await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
 
-    const card = page.locator('section.pp-card')
-    await expect(card.getByRole('heading', { name: 'FixtureChan' })).toBeVisible()
-    await expect(card.locator('.pp-badge')).toHaveText('Live')
-    await expect(card.locator('.pp-meta')).toHaveText(/^Just Chatting · 3h 0m$/)
-    await expect(card.locator('img.pp-avatar')).toHaveAttribute('src', AVATAR_URL)
-    await expect(card.locator('.pp-rate')).toHaveText(/chat\/min/)
-    await expect(card.getByRole('img', { name: /Chat activity · last \d+ min\. Latest minute: [\d,]+ messages\./ })).toBeVisible()
+    const top = page.locator('header.pp-hero')
+    const card = page.locator('section.pp-pad')
+    await expect(top.getByRole('heading', { name: 'FixtureChan', level: 1 })).toBeVisible()
+    await expect(top.locator('.pp-badge')).toHaveText('Live')
+    await expect(top.locator('.pp-meta')).toHaveText(/^Just Chatting · 3h 0m$/)
+    await expect(top.locator('img.pp-face')).toHaveAttribute('src', AVATAR_URL)
+    await expect(top.locator('img.pp-pic')).toBeVisible()
+    await expect(card.locator('.pp-rate')).toHaveText(/^[\d,]+ \/min$/)
+    await expect(card.getByRole('img', { name: /^Chat, last \d+ min\. Latest minute: [\d,]+ messages\.$/ })).toBeVisible()
     await expect(card.locator('.pp-spark-line')).toHaveAttribute('d', /^M[\d. L]+$/)
-    await expect(card.locator('.pp-stat').first()).toContainText('Watching now')
-    await expect(card.locator('.pp-stat').first()).toContainText('42.1K')
-    await expect(card.locator('.pp-stat').nth(1)).toContainText('Top emote · this stream')
-    await expect(card.locator('.pp-stat').nth(1)).toContainText('KEKW312 uses')
-    const widths = await card.locator('.pp-stat').evaluateAll(stats => stats.map(stat => stat.getBoundingClientRect().width))
-    expect(Math.abs(widths[0] - widths[1])).toBeLessThanOrEqual(1)
-
+    const facts = card.locator('.pp-fact')
+    await expect(facts).toHaveCount(3)
+    await expect(facts.nth(0)).toHaveText('Watching42.1K')
+    await expect(facts.nth(1)).toHaveText('Top emoteKEKW, 312 uses')
     // MO8: the popup rests, so the top emote shows its still picture.
     await expect(card.locator('img.pp-emote')).toHaveAttribute('src', 'https://cdn.7tv.app/emote/01FIXTUREKEKW/2x_static.webp')
-    // The panel's #1, in its words: time into the stream, minute-only so 'about' (M, K1).
-    await expect(card.locator('.pp-moment')).toContainText('Top moment · Chat spike')
-    await expect(card.locator('.pp-moment time')).toHaveText('at about 2:50:00')
+    // The panel's #1: time into the stream, minute-only so 'about' (M, K1); why is on hover and read out.
+    await expect(card.locator('.pp-moment time')).toHaveText('about 2:50:00')
+    await expect(card.locator('.pp-moment')).toHaveAttribute('title', 'Chat spike')
+    await expect(card.locator('.pp-moment')).toHaveText('Top momentabout 2:50:00, Chat spike')
     await expect(card.getByRole('button', { name: 'Open Pulse panel' })).toBeVisible()
     await expect(card.locator('[data-popup-action="open-analytics"]')).toHaveCount(0)
     await expect.poll(() => page.evaluate(() => [...document.images].every(image => image.complete && image.naturalWidth > 0))).toBe(true)
@@ -289,52 +352,23 @@ test.describe('toolbar popup', () => {
     }
   })
 
-  test('a Stream start tag never cuts the top moment’s reason: it drops out where it can’t fit, still read out (E1)', async ({ extension, prepare }, info) => {
+  test('a top moment that is only the start of the stream says so (E1)', async ({ extension, prepare }) => {
     await prepare()
     const page = extension.page
+    await page.setViewportSize({ width: 320, height: 600 })
     await routeMedia(page)
-    const rich = richLivePayload()
     const setPulse = await routePulse(page, { ...readFixture('coverage-active.json'), displayName: 'FixtureChan' })
     // The only ranked moment is a hello spike, so the popup tags it Stream start.
-    setPulse({ ...rich, peaks: [{ offsetSeconds: 60, score: 99, reasons: ['emote_spike'], reasonLabel: 'Emote spike', dominantSignal: 'seventv', emoteCount: 300 }] })
+    setPulse({ ...richLivePayload(), peaks: [{ offsetSeconds: 60, score: 99, reasons: ['emote_spike'], reasonLabel: 'Emote spike', dominantSignal: 'seventv', emoteCount: 300 }] })
     await pretendActiveTab(page, { id: 4242, url: 'https://www.twitch.tv/FixtureChan' })
-    const measure = () => page.locator('.pp-moment').evaluate(moment => {
-      const line = moment.getBoundingClientRect()
-      const what = moment.querySelector('.pp-moment-what')!.getBoundingClientRect()
-      const reason = moment.querySelector<HTMLElement>('.pp-moment-what > span:first-child')!
-      const tag = moment.querySelector<HTMLElement>('.pp-edge')!
-      const edge = tag.getBoundingClientRect()
-      const time = moment.querySelector('time')!.getBoundingClientRect()
-      const edgeShown = edge.width > 0 && edge.top >= what.top - 1 && edge.bottom <= what.bottom + 1
-      return {
-        reasonWhole: reason.scrollWidth <= reason.clientWidth,
-        edgeShown,
-        // Never cut: wholly on the reason's line, or wholly on the second line the box hides.
-        edgeWholeOrGone: edgeShown ? edge.right <= what.right + 1 && tag.scrollWidth <= tag.clientWidth : edge.top >= what.bottom - 1,
-        oneLine: Math.round(what.height) <= Math.round(reason.getBoundingClientRect().height) + 1,
-        timeWhole: time.width > 0 && time.left >= line.left - 1 && time.right <= line.right + 1,
-      }
-    })
-    await page.setViewportSize({ width: 320, height: 600 })
     await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
-    const moment = page.locator('section.pp-card .pp-moment')
-    await expect(moment).toContainText('Top moment · Emote spike')
-    await expect(moment.locator('time')).toHaveText('at about 0:01:00')
-    // The popup is 320 px wide; a wider body shows the tag comes back where it fits. Where the tag
-    // fits at 320 and 420 depends on the font (CI has no Inter, and a wide fallback font moves the
-    // time to its own line rather than cut the reason), so those widths check the rule, and a
-    // roomy body shows the tag under any font.
-    for (const [width, edgeShown] of [[320, null], [420, null], [560, true]] as const) {
-      await page.addStyleTag({ content: `body { width: ${width}px; }` })
-      await page.setViewportSize({ width, height: 600 })
-      await settle(page)
-      const measured = await measure()
-      expect(measured).toMatchObject({ reasonWhole: true, edgeWholeOrGone: true, oneLine: true, timeWhole: true })
-      if (edgeShown != null) expect(measured.edgeShown).toBe(edgeShown)
-      // Dropped from view or not, the tag stays in what a screen reader reads.
-      expect(await moment.ariaSnapshot()).toContain('Stream start')
-      await moment.screenshot({ path: info.outputPath(`popup-edge-${width}.png`) })
-    }
+    const moment = page.locator('.pp-moment')
+    await expect(moment.locator('time')).toHaveText('about 0:01:00')
+    await expect(moment).toHaveAttribute('title', 'Emote spike · Stream start')
+    await expect(moment.locator('.pp-sr')).toHaveText(', Emote spike, Stream start')
+    // The time is never cut, whatever the font.
+    expect(await moment.locator('dd').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 
   test('opening the Pulse panel targets the Twitch tab and stores the expanded Pulse view', async ({ extension, prepare }) => {
@@ -354,6 +388,41 @@ test.describe('toolbar popup', () => {
     await page.getByRole('button', { name: 'Open Pulse panel' }).click()
     await expect.poll(() => extension.serviceWorker.evaluate(() => chrome.storage.sync.get(['sidebarTab', 'overlayMode'])))
       .toEqual({ sidebarTab: 'pulse', overlayMode: 'expanded' })
+  })
+
+  test('the gear, My Moments and Supporter ask the panel for its Settings window, and use the StreamPulse page where there is none', async ({ extension, prepare }) => {
+    await prepare()
+    const ask = async (url: string, shown: boolean, name: string) => {
+      const page = await extension.context.newPage()
+      await page.addInitScript(({ url, shown }) => {
+        const sent: unknown[] = []
+        Object.assign(window, { sent, close: () => { sent.push('closed') } })
+        chrome.tabs.query = (async () => [{ id: 4242, url, active: true }]) as unknown as typeof chrome.tabs.query
+        chrome.scripting.executeScript = (async () => [{ result: shown }]) as unknown as typeof chrome.scripting.executeScript
+        chrome.tabs.sendMessage = (async (_tab: number, message: unknown) => { sent.push(message); return true }) as unknown as typeof chrome.tabs.sendMessage
+        chrome.tabs.update = (async () => ({})) as unknown as typeof chrome.tabs.update
+        const send = chrome.runtime.sendMessage.bind(chrome.runtime) as (message: unknown) => Promise<unknown>
+        chrome.runtime.sendMessage = (async (message: { type?: string }) => {
+          if (message.type !== 'OPEN_SETTINGS_HOST') return send(message)
+          sent.push(message)
+          return { type: 'OPEN_SETTINGS_HOST', ok: true }
+        }) as unknown as typeof chrome.runtime.sendMessage
+      }, { url, shown })
+      await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
+      await page.getByRole('button', { name }).click()
+      const sent = () => page.evaluate(() => (window as unknown as { sent: unknown[] }).sent)
+      await expect.poll(async () => (await sent()).length).toBeGreaterThan(url.includes('twitch.tv/') ? 1 : 0)
+      const all = await sent()
+      await page.close()
+      return all
+    }
+    for (const [name, section] of [['Open settings', 'pulse'], [/^My Moments/, 'moments'], [/^Supporter/, 'supporter']] as const) {
+      for (const url of ['https://www.twitch.tv/fixturechan', 'https://www.twitch.tv/videos/2806037629']) {
+        expect(await ask(url, true, name as string)).toEqual([{ type: 'OPEN_PULSE_SIDEBAR', settings: section }, 'closed'])
+      }
+      expect(await ask('https://www.twitch.tv/fixturechan', false, name as string)).toContainEqual({ type: 'OPEN_SETTINGS_HOST', section })
+      expect(await ask('https://example.com/', true, name as string)).toEqual([{ type: 'OPEN_SETTINGS_HOST', section }])
+    }
   })
 
   test('on an offline channel the primary button opens its Analytics in one click', async ({ extension, prepare }, info) => {
@@ -463,7 +532,7 @@ test.describe('toolbar popup', () => {
     await pretendActiveTab(page, { id: 4242, url: 'https://www.twitch.tv/directory/following' })
     await page.goto(`chrome-extension://${extension.extensionId}/popup/index.html`)
     await expect(page.getByRole('heading', { name: 'Pick a stream' })).toBeVisible()
-    await expect(page.locator('[data-popup-action="open-stream"]')).toHaveCount(3)
+    await expect(page.locator('[data-popup-action="open-stream"]')).toHaveCount(4)
     // Already on Twitch: no "Open Twitch" and no Pulse-panel button.
     await expect(page.locator('[data-popup-action="open-pulse"]')).toHaveCount(0)
   })

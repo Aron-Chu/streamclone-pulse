@@ -81,7 +81,7 @@ test('Settings turns on One line: one number, three tabs, scrub, pick a minute, 
   await shot('one-chat')
   // Edge to edge inside the card, and nothing wider than it.
   const [plot, section] = await Promise.all([one.locator('.ol-plot').boundingBox(), card.boundingBox()])
-  expect({ left: Math.round(plot!.x - section!.x), right: Math.round(section!.x + section!.width - plot!.x - plot!.width) }).toEqual({ left: 1, right: 1 })
+  expect({ left: Math.round(plot!.x - section!.x), right: Math.round(section!.x + section!.width - plot!.x - plot!.width) }).toEqual({ left: 0, right: 0 })
   await expect(one.locator('.ol-face').first()).toBeVisible()
 
   // Pointing reads that minute; the rest of the line goes grey.

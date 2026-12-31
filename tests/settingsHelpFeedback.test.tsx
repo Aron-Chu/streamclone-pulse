@@ -93,9 +93,9 @@ describe('community links', () => {
     })
   })
 
-  it('have no Help & Feedback section: the window’s sections, then Account & Supporter and My Moments', async () => {
+  it('have no Help & Feedback section: the window’s sections, then Supporter and My Moments', async () => {
     const host = await mountAt('updates')
-    expect(tabNames(host)).toEqual(['Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'Account & Supporter', 'My Moments'])
+    expect(tabNames(host)).toEqual(['Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'Supporter', 'My Moments'])
     expect(tabNames(host)).not.toContain('Help & Feedback')
   })
 })
@@ -115,7 +115,7 @@ function windowRule(selector: string): Record<string, string> {
   return Object.assign({}, ...rules.map(rule => Object.fromEntries(rule[2].split(';').map(d => d.split(':').map(v => v.trim())).filter(([k, v]) => k && v))))
 }
 // Theme colours carry a Twitch-light var() over the dark literal; this page has no light mode, so the literal renders.
-const literal = (value: string | undefined) => (value ?? '').replace(/^var\(--[\w-]+, (.+)\)$/, '$1')
+const literal = (value: string | undefined) => (value ?? '').replace(/^var\(--[\w-]+, (.+)\)$/, '$1').replace(/^#(\w)(\w)(\w)$/, '#$1$1$2$2$3$3')
 
 describe('the StreamPulse page: help and feedback', () => {
   it('sends an old #help link to Updates & help', async () => {
@@ -133,10 +133,10 @@ describe('the StreamPulse page: help and feedback', () => {
     const section = host.querySelector('.pulse-sw-page[role="tabpanel"]')!
     const card = section.querySelector<HTMLElement>('[data-in-the-works="true"]')!
     expect(card).not.toBeNull()
-    // After the card of links (Send feedback last), before All release notes.
+    // Last, after the card of links (Send feedback last).
     const slot = card.closest('[data-sw-row="inTheWorks"]')!
     expect(slot.previousElementSibling?.lastElementChild?.matches('[data-sw-row="feedback"]')).toBe(true)
-    expect(slot.nextElementSibling?.matches('[data-sw-row="releaseNotes"]')).toBe(true)
+    expect(section.querySelector('a[data-sw-row="releaseNotes"]')?.getAttribute('href')).toBe('https://streampulse.stream/changelog')
     expect(card.querySelector('h3')?.textContent).toBe('Also in the works')
     expect(card.querySelector('.pulse-itw-chip')?.textContent).toBe('Coming later')
     // The site's two tools (ClipFind is left out for now), BrainChat picked first.
@@ -188,9 +188,9 @@ describe('the StreamPulse page: help and feedback', () => {
       for (const href of [HELP_LINKS.help, COMMUNITY_LINKS.discord, COMMUNITY_LINKS.feedback]) expect(host.querySelector(`a[href="${href}"]`), `${section}: ${href}`).toBeNull()
       // The old rail and Community card are gone.
       expect(host.querySelector('.pulse-host-rail, .pulse-host-linkouts, .pulse-host-community')).toBeNull()
-      // While sales are not confirmed open there is no Supporter ad on any section; the Account & Supporter tab is the way in.
+      // While sales are not confirmed open there is no Supporter ad on any section; the Supporter tab is the way in.
       expect(host.querySelector('[data-settings-host-banner="supporter"]')).toBeNull()
-      expect(tabNames(host)).toContain('Account & Supporter')
+      expect(tabNames(host)).toContain('Supporter')
       roots.splice(0).forEach(unmount => unmount())
     }
     const host = await mountAt('updates')
@@ -211,15 +211,18 @@ describe('the StreamPulse page: help and feedback', () => {
   })
 
   it('keeps each hint at 4.5:1 or better on its card, at rest and hovered', () => {
-    const card = literal(windowRule('.pulse-sw-card').background)
-    const muted = literal(windowRule('.pulse-sw-hint').color)
+    // Soft white on soft white: worked out over the page's window ground.
+    const onto = (value: string, under: Rgb): Rgb => {
+      const [r, g, b, a] = value.match(/[\d.]+/g)!.map(Number)
+      return [r!, g!, b!].map((v, i) => v * a! + under[i]! * (1 - a!)) as Rgb
+    }
+    const card = onto(windowRule('.pulse-sw-card').background!, hex('#141416'))
+    const muted = onto(windowRule('.pulse-sw-hint').color!, card)
     const hovered = windowRule('.pulse-sw-row:is(button, a):hover')
-    expect(card).toMatch(/^#[0-9a-f]{6}$/i)
-    expect(muted).toMatch(/^#[0-9a-f]{6}$/i)
     // A hovered link row keeps the card behind it and inks only its label.
     expect(hovered.background).toBeUndefined()
-    expect(contrast(hex(muted), hex(card))).toBeGreaterThanOrEqual(4.5)
-    expect(contrast(hex(literal(hovered.color)), hex(card))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(muted, card)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(hex(literal(hovered.color)), card)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('draws Discord as the same quiet link row as Help, with no Blurple of its own', () => {
