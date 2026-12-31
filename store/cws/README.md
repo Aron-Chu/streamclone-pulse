@@ -21,7 +21,7 @@ remain unchanged; this release is intended for Firefox only.
 
 Earlier checkpoints below are historical.
 
-Generated Peak mark + listing screenshots for CWS readiness.
+Listing artwork for CWS readiness, made when the logo was still Peak.
 
 October 31 source candidate: **0.2.7**, preparing Supporter recovery and
 refund/rejoin handling. Its notes are unreleased with no submission date.
@@ -192,7 +192,7 @@ May still include optional localhost hosts for local BFF debugging. That is **no
 | Permission / host | Why retained |
 |-------------------|--------------|
 | `storage` | Settings, short-lived caches, and device-only bookmarks, notes and watched history |
-| `scripting` | MAIN-world page inspection for live/VOD metadata; on-demand packaged files (`content/afterglow.js`, `content/wallpaper.js`, `content/moment-frames.js`, `content/catch-me-up.js`, `content/settings-window.js`); popup avatar and panel-shown reads |
+| `scripting` | MAIN-world page inspection for live/VOD metadata; on-demand packaged files (`content/afterglow.js`, `content/wallpaper.js`, `content/glass.js`, `content/moment-frames.js`, `content/catch-me-up.js`, `content/settings-window.js`); popup avatar and panel-shown reads |
 | `https://api.streampulse.stream/*` | Hosted Pulse API |
 | `https://*.twitch.tv/*` | Content-script / scripting injection on Twitch hosts (www, m, clips, …), and the popup reading the active Twitch tab's URL. Wildcard also covers `gql.twitch.tv` for extension-origin network access, but GQL discovery runs in page MAIN world without a separate `gql.twitch.tv` host entry. |
 

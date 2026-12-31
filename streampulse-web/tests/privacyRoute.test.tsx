@@ -99,7 +99,7 @@ describe('privacy route', () => {
     expect(moments).toContain('If StreamPulse can’t be reached: version 0.3.3 and earlier change nothing, so try again.')
     expect(moments).toContain('Until then the account may still hold it, and the page tells you.')
     expect(moments).toContain('Newer versions stop sending from this browser at once, and ask again on their own while you stay signed in, for example when the browser starts or when you open My Moments. If you sign out first, they ask again after you sign back in to the same account here.')
-    expect(moments).toContain('Turning sync off: the switch is on the extension’s settings page, under Privacy & data.')
+    expect(moments).toContain('Turning sync off: the switch is on the extension’s settings page, under My Moments history (Privacy & data in version 0.3.3 and earlier).')
     expect(moments).not.toMatch(/hidden at once|StreamPulse refuses it\./)
   })
 

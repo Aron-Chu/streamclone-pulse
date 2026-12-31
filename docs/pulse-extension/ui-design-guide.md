@@ -1,17 +1,13 @@
 # StreamPulse — UI design guide (extension + portal)
 
-Practical, repository-specific guide for Pulse UI work. Prefer this document plus the
-implementation modules below over stale Figma hex dumps when they disagree.
+The guide to how StreamPulse looks, for the extension and the shared parts of the
+site. Last checked against the code on 30 December 2026. If another note, an old
+mockup or a picture disagrees with it, this guide wins.
 
-**Related:** [`figma-handoff.md`](./figma-handoff.md), [`figma/`](./figma/),
-[`../website-portal/analytics-command-center-layout.md`](../website-portal/analytics-command-center-layout.md),
-[`reliability-public-release-plan.md`](./reliability-public-release-plan.md).
-
-> **Note:** `src/ui/surfaceTheme.ts` and the smart-theme / restrained-motion design
-> specs are **not** present on authoritative baseline `7024649f`. Until those land,
-> use `theme.ts`, `overlayTheme.ts`, `chartTheme.ts`, portal `--sp-surface-*`, and
-> this guide. When those modules/specs appear, they become part of the SoT hierarchy
-> below — they do not invent parallel token systems.
+**Related:** [`../website-portal/analytics-command-center-layout.md`](../website-portal/analytics-command-center-layout.md)
+for the Hub, [`../website-portal/brand-chorus-decision.md`](../website-portal/brand-chorus-decision.md)
+for the logo. [`figma-handoff.md`](./figma-handoff.md) shows the July 2026 design and
+is history.
 
 ---
 
@@ -21,47 +17,47 @@ implementation modules below over stale Figma hex dumps when they disagree.
    - Extension: `src/ui/theme.ts`, `src/ui/overlayTheme.ts`, `src/ui/chartTheme.ts`
    - Portal analytics: `streampulse-web/src/ui/themes/analytics-surfaces.css` and theme CSS under `analytics-themes/`
 2. **Product layout contracts:** portal Command Center layout doc; extension host/layout code under `src/content/`
-3. **Figma PNG + handoff table:** visual composition and spacing intent
-4. **Future design specs** (when present): smart-theme / restrained-motion under `docs/superpowers/specs/`
+3. **This guide:** the approved look and the rules behind it
 
-**Rule:** Current implementation tokens supersede stale Figma exports when they differ.
-Do not reintroduce Figma-only values that the code has already moved away from
-(example: Figma `text.muted` `#6b7280` vs implementation `theme.textMuted` `#8b8ba0`).
+The Figma pictures in `figma/`, the dated specs under `docs/superpowers/` and
+`docs/design/`, and old audits are history. Don't match a build to them.
 
 ---
 
 ## 2. Brand and product naming
 
 - User-facing product name: **StreamPulse**
-- Peak mark for icons / brand marks where brand assets apply
+- The logo is Chorus: three slanted bars, lime between two teal, drawn from
+  `docs/readme/chorus.svg`. Never the old Peak line
 - Do not ship “Streamclone Pulse” in store-facing or public marketing chrome
-- Brand in tools is restrained: Peak / accent, not oversized marketing display type inside panels
+- Brand in tools is restrained: the small logo and the accent, not oversized marketing display type inside panels
 
 ---
 
 ## 3. Extension surface roles (`theme.ts`)
 
-Canonical dark palette (current implementation):
+Dark palette. `theme.ts` is the truth; fix this table when it changes. The greys are
+neutral on purpose: a blue or violet tint in them was turned down.
 
 | Role | Token | Value |
 |------|-------|-------|
-| Canvas | `bgCanvas` | `#111117` |
-| Page / host mock | `bg` | `#18181b` |
-| Panel | `panel` | `#262633` |
-| Elevated panel | `panelElevated` | `#2a2440` |
-| Floating panel shell (opaque, no blur) | `panelShell` | `#111117` |
+| Canvas | `bgCanvas` | `#0b0b0c` |
+| Page / host mock | `bg` | `#181819` |
+| Panel | `panel` | `#272728` |
+| Elevated panel | `panelElevated` | `#29292a` |
+| Floating panel shell (opaque, no blur) | `panelShell` | `#121213` |
 | Text primary | `textPrimary` | `#fafafc` |
-| Text secondary | `textSecondary` | `#a1a1b2` |
-| Text muted | `textMuted` | `#8b8ba0` |
-| Border | `border` | `#3f3f50` |
+| Text secondary | `textSecondary` | `#a3a3a4` |
+| Text muted | `textMuted` | `#929293` |
+| Line inside controls (not card edges) | `border` | `#414142` |
 | Live | `live` / `liveSoft` | `#22c55e` / `#86efac` |
 | Rank / hot | `rank1` | `#f97316` |
 | Error / warning | `error` / `warning` | `#f87171` / `#fdba74` |
 | Radii | `radiusPanel` / `radiusButton` / `radiusPill` | `14` / `9` / `13` |
 | Font | `font` | `Inter, ui-sans-serif, system-ui, sans-serif` |
 
-Accent consumers use `var(--pulse-*, <Aurora fallback>)` so first paint matches Aurora
-even before `applyAccentTheme` runs.
+White is the default accent. The `var(--pulse-*, …)` fallbacks in the code are still
+Aurora's violet, so violet on screen means a variable was never written.
 
 There is no separate light-mode palette in extension `theme.ts` today. If a light scheme
 is added later, it must be an explicit token set — do not invent ad-hoc light greys.
@@ -75,12 +71,14 @@ cascade into Shadow DOM hosts:
 
 | Pref | Accent | Strong | Light | Soft | On-accent |
 |------|--------|--------|-------|------|-----------|
-| Aurora (default) | `#8b5cf6` | `#7c3aed` | `#a78bfa` | `#c4b5fd` | `#ffffff` |
+| White (default) | `#f5f5f7` | `#48484a` | `#ffffff` | `#ffffff` | `#ffffff` |
+| Aurora | `#8b5cf6` | `#7c3aed` | `#a78bfa` | `#c4b5fd` | `#ffffff` |
 | Volt | `#f97316` | `#ea580c` | `#fb923c` | `#fdba74` | `#04181d` |
 | Emerald | `#34d399` | `#10b981` | `#6ee7b7` | `#a7f3d0` | `#04181d` |
 | Azure | `#22d3ee` | `#0fb6d6` | `#67e8f9` | `#a5f0fb` | `#04181d` |
 
-All four are user-selectable. `ACCENT_THEME_OPTIONS` derives each picker swatch
+All five are user-selectable. They color two things: the active tab and the Hub
+button. Everything else in the panel stays neutral. `ACCENT_THEME_OPTIONS` derives each picker swatch
 from `ACCENT_PALETTES[value].accent`, so a swatch cannot drift from the accent it
 represents. Adding a palette entry without a row here fails
 `tests/accentThemeVariables.test.ts`.
@@ -97,6 +95,7 @@ Computed relative luminance and contrast ratios against foreground text:
 
 | Theme | Background / Fill | Foreground | Contrast Ratio | WCAG Compliance | Notes |
 |-------|-------------------|------------|----------------|-----------------|-------|
+| **White** | `#48484a` (Strong) | `#ffffff` (White) | **9.12:1** | **Pass (AAA)** | Default on-accent |
 | **Volt** | `#ea580c` (Strong) | `#04181d` (Dark ink) | **5.11:1** | **Pass (AA)** | Default on-accent |
 | **Volt** | `#f97316` (Accent) | `#04181d` (Dark ink) | **6.49:1** | **Pass (AA)** | High-contrast pairing |
 | **Volt** | `#ea580c` (Strong) | `#ffffff` (White) | **3.56:1** | **Fail (< 4.5:1)** | White on Volt strong is prohibited |
@@ -113,6 +112,44 @@ recolor semantic chart lanes to follow accent (see charts). Buttons, badges, and
 interactive pills with solid fills use `accentStrong` paired with `onAccent` (`#04181d` for
 Volt and Azure, `#ffffff` for Aurora) ensuring all interactive text exceeds the WCAG AA
 4.5:1 threshold.
+
+### The panel's two looks (`src/shared/panelLook.ts`, `src/content/glass.ts`)
+
+Settings > Panel > Look. Both keep the same layout, cards and chart.
+
+| Look | Ground | Cards | Glass |
+|------|--------|-------|-------|
+| Floating glass (default) | Black, nothing behind it | `#141415` | The bottom bar only, over what scrolls under it |
+| Stream light | The colors on screen, 12 by 20, blurred, read every 2 seconds | Black at 42% | The bottom bar only |
+
+- No outlines on cards or on the Settings window. Fills and space separate things.
+- Glass goes on controls that float over content, never on cards.
+- A color read from the stream is held under .085 relative luminance. Muted text
+  goes to white at 82% on it, through `theme.textMuted`. Don't write a muted grey
+  as a fixed hex, or it stays too dark there.
+- The last pick wins: a wallpaper turns Stream light off, and Stream light turns a
+  wallpaper off.
+- With less transparency asked for by the device, the bar is solid until a look is
+  picked by hand. With less motion, the colors step instead of drifting.
+- `tests/e2e/specs/panel-look.mocked.spec.ts` measures the text in both looks over
+  a white picture.
+
+### Pictures from a stream
+
+- Show the picture with its own edge. Never fade it into the card, and never put text
+  or numbers on it. Two cards already do, with a dark shade behind the text: the popup's
+  top picture and the picked-minute card. Don't add a third.
+- Check every picture card with a very bright frame, and over a wallpaper.
+
+### The recap (`src/ui/recapBest/`)
+
+- First a short list of the best minutes: small picture, time, what happened, the
+  emote. One Watch button plays them.
+- "Whole story" is a timeline: small rows, one big picture for the loudest minute, and
+  more space where more time passed.
+- What you saw is a brief that takes the heading's place for 12 seconds and leaves. It
+  never moves or covers the chart.
+- The chart stays as it is. Large poster cards were built and turned down.
 
 ---
 
@@ -146,8 +183,8 @@ Prefer tokens from `analytics-surfaces.css`.
 
 ## 7. Typography and numeric data
 
-- Family: Inter stack as in `theme.ts` / Figma handoff
-- Panel titles ~14–16 semi-bold; section caps ~9 uppercase; body ~12
+- Family: the Inter stack in `theme.ts`
+- Card titles 13 bold in sentence case; body ~12. No new uppercase labels
 
 ### Per-surface minimum sizes
 
@@ -182,16 +219,17 @@ abbreviate or drop it; do not shrink past legibility.
 
 ## 9. Borders, dividers, shadows, radii
 
-- Default border: `theme.border` / accent border via `--pulse-accent-border`
-- Prefer 1px inset borders over heavy drop shadows
-- Panel radius 14; buttons 9; pills 13
-- Soft elevation only on intentional hover/focus — not on every rectangle
+- No outline or bright rim on cards, windows or pills. A change of fill and some space
+  separate them. A thin line is fine inside a control or between list rows
+- The keyboard focus ring is not an outline in this sense: always keep it
+- Cards 24 with a soft square corner; buttons 9; small pills 13
+- No heavy shadows
 
 ---
 
 ## 10. Icons and controls
 
-- Prefer existing icon components / Peak mark over inventing text buttons for common
+- Prefer existing icon components over inventing text buttons for common
   actions (settings gear, expand/collapse)
 - CHAT/PULSE tab chrome must remain recognizable and lightweight (`OverlayTabsShell`
   for `sidebarPart="tabs"`)
@@ -260,8 +298,7 @@ Rules:
 
 - Motion communicates hierarchy (enter, selection, live pulse) — not decoration
 - No ornamental gradients/orbs as the primary visual idea
-- When restrained-motion / smart-theme specs land, follow them without forking a second
-  animation system
+- Emotes in motion: one or two that mean something, not a pile
 
 ---
 
@@ -280,12 +317,23 @@ Rules:
 | Surface | Role | Notes |
 |---------|------|-------|
 | Overlay (content) | Primary product UI on Twitch | Dense, Shadow DOM, accent themes |
-| Popup | Quick status / links | Minimal; no dashboard clone |
+| Popup | What's live, and the way in | A live picture on top, then the numbers; no dashboard clone |
 | Options | Preferences | Clear labels; no marketing hero |
 | Portal `/analytics` | Command Center | `--sp-surface-*`; layout SoT doc |
 | Public pages | Privacy / Support / Docs | Document chrome; honest copy |
 
 Do not copy portal dashboard density into the MV3 popup.
+
+### The toolbar popup (`src/popup/`)
+
+- The top is the live picture of the stream you're on, or of the busiest one. Twitch's
+  preview can be a few minutes old. With none, the streamer's photo fills in, blurred.
+- Glass is the bottom bar only (My Moments, Hub, Supporter, Settings), as in the panel.
+- Nothing about the connection while all is well. "Can't reach StreamPulse. Retry" shows
+  only when it can't be reached. The version is in Settings.
+- It must fit Chrome's 600 px. Each Jump back in row takes the place of one busy stream.
+- It follows the computer's light or dark setting. Pictures keep their dark shade and
+  white text in both.
 
 ---
 

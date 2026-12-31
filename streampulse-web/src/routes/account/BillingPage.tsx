@@ -357,7 +357,7 @@ export default function BillingPage() {
     body = <>
       <p>Supporter sign-ups are not open yet. Free tools work without an account.</p>
       {attempt && !cancelled ? <p>If you just paid, return to the extension that started checkout, or use Tester sign-in for a website account. Don’t start another checkout.</p> : null}
-      <p>Bought Supporter without Twitch? In the same browser’s extension, open Account &amp; Supporter and choose <strong>Manage subscription</strong>. Website or tester sign-in does not connect an extension-only membership.</p>
+      <p>Bought Supporter without Twitch? In the same browser’s extension, open Supporter and choose <strong>Manage subscription</strong>. Website or tester sign-in does not connect an extension-only membership.</p>
       <p>Reinstalled or using another browser? <a href="mailto:privacy@streampulse.stream">Contact billing support</a> for help with the existing membership. Stripe’s email sign-in manages payments, invoices and cancellation only; it does not restore extension access.</p>
     </>
     primary = <a className="pulse-account-button pulse-account-primary" href={STRIPE_CUSTOMER_PORTAL_LOGIN_URL} target="_blank" rel="noopener noreferrer">Manage billing by email</a>

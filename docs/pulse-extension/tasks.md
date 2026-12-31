@@ -109,7 +109,7 @@ Goal: overlay appears on a live Twitch channel and shows real Pulse.
 - [x] **P3-5** Error/empty/offline states (`states/`): unreachable backend, warming (< 5 rollups w/ progress), offline + last-stream context. _Satisfies:_ R8.1–R8.3.
 - [x] **P3-6** Past streams section (`PastVodsSection`): dense thumbnail + title rows below live Pulse content; metadata history + analytics merge via service worker; Analytics / Play VOD actions. _Satisfies:_ R8.3 follow-up. _Check:_ section visible while live and offline; current live row excluded when tracking.
 
-**Exit:** the overlay matches the Figma board's expanded panel, lanes, modes, settings, and seek states.
+**Exit (met in July 2026):** the overlay matched the Figma board's expanded panel, lanes, modes, settings, and seek states. The look has moved on since; see [`ui-design-guide.md`](./ui-design-guide.md).
 
 ---
 

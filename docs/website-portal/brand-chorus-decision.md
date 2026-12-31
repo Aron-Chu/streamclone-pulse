@@ -22,10 +22,9 @@ the old Peak files.
 The icon and card URLs carry `?v=chorus` so browsers and link-preview caches
 fetch them again. Change the value the next time the mark changes.
 
-## What stays Peak for now
+## The last Peak file
 
-- `streampulse-web/public/brand-peak.svg`: the extension's `scripts/gen-icons.mjs`
-  draws the toolbar icons from it. The extension release switches the toolbar
-  icons, the store icon (`store/cws/`) and the README header together, in the
-  same window as the website. The store artwork remains a separate Chrome Web
-  Store gate and must not be inferred from the website assets.
+`streampulse-web/public/brand-peak.svg` is a leftover. The toolbar and store icons are
+drawn from Chorus (`docs/readme/chorus.svg`) since the 0.3 releases, so nothing reads it.
+It is still on the site's publish list; remove the file, that entry and the comment in
+`tests/branding.test.tsx` together. Don't use it for anything new.

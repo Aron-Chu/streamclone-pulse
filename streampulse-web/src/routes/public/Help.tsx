@@ -159,8 +159,8 @@ export default function Help() {
             </p>
             <p>
               My Moments asks us for chat numbers around the moments it lists, even when you're signed out or sync is
-              off. To stop sending new watches, turn off history sync on the extension's settings page, under Privacy
-              &amp; data. A batch of up to 50 watches already on its way can still arrive. Your other browsers stop the
+              off. To stop sending new watches, turn off history sync on the extension's settings page, under My
+              Moments history. A batch of up to 50 watches already on its way can still arrive. Your other browsers stop the
               next time they check.
             </p>
             <p>
@@ -170,7 +170,7 @@ export default function Help() {
           </Issue>
 
           <Issue id="billing-email" title="Can't get into your billing email?">
-            <p>Still signed in on the browser you paid in? Open Account &amp; Supporter → Manage subscription and change the email for receipts and billing notices.</p>
+            <p>Still signed in on the browser you paid in? Open Supporter → Manage subscription and change the email for receipts and billing notices.</p>
             <p>
               If not, we can't move the membership. Email{' '}
               <a href="mailto:privacy@streampulse.stream">privacy@streampulse.stream</a>{' '}

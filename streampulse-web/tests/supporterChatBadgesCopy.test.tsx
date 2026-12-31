@@ -109,7 +109,7 @@ describe('Seen in chat copy, flag on (launch)', () => {
     const notIncluded = (screen.getByTestId('terms-not-included').textContent ?? '').replace(/\s+/g, ' ')
     expect(notIncluded).toBe('What you do not get: nothing is added to Twitch’s own chat — people without StreamPulse always see normal chat — and no analytics, coverage or rate-limit changes of any kind.')
     const seen = (screen.getByTestId('terms-seen-in-chat').textContent ?? '').replace(/\s+/g, ' ')
-    expect(seen).toMatch(/^Seen in chat \(optional\): it is off until you turn it on in the extension’s Account & Supporter settings\./)
+    expect(seen).toMatch(/^Seen in chat \(optional\): it is off until you turn it on in the extension’s Supporter settings\./)
     expect(seen).toContain('publishes your Twitch username, Twitch user ID, crest level and paint in a public list')
     expect(seen).toContain('to its users who haven’t hidden crests')
     expect(seen).toContain('Anyone can download that list.')

@@ -33,7 +33,7 @@ Do not duplicate guardrails across `AGENTS.md` and `.cursor/rules/`; keep produc
 | Requirements R1–R12 | [`docs/pulse-extension/requirements.md`](docs/pulse-extension/requirements.md) |
 | Architecture, API, schema | [`docs/pulse-extension/design.md`](docs/pulse-extension/design.md) |
 | Task ledger (P0–P6) | [`docs/pulse-extension/tasks.md`](docs/pulse-extension/tasks.md) |
-| **Figma UI (PNG + node IDs)** | [`docs/pulse-extension/figma-handoff.md`](docs/pulse-extension/figma-handoff.md) + [`figma/`](docs/pulse-extension/figma/) |
+| **How it looks (extension + shared site parts)** | [`docs/pulse-extension/ui-design-guide.md`](docs/pulse-extension/ui-design-guide.md). The Figma pictures are from July 2026: don't build from them |
 | Repo wiring | [`docs/CONTEXT.md`](docs/CONTEXT.md) |
 | **StreamPulse backend (Go BFF)** | [`../streampulse-backend/AGENTS.md`](../streampulse-backend/AGENTS.md) |
 | **Pulse-owned packages** | `packages/{pulse-core,pulse-charts,analytics-console}` |
@@ -76,7 +76,8 @@ Cross-repo layout: [`docs/CONTEXT.md`](docs/CONTEXT.md).
 ## UI mockups
 
 Use OpenUI to make local mockups for new extension and portal designs.
-Start with the current component and approved design references. Compare
+Start with the current component and
+[`ui-design-guide.md`](docs/pulse-extension/ui-design-guide.md). Compare
 narrow and wide layouts, keyboard focus, reduced motion and failure states
 with synthetic data. Verify the real build and size limits separately.
 Keep design tools out of runtime dependencies.

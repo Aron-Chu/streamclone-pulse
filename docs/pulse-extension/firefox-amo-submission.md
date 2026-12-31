@@ -165,6 +165,16 @@ selects a floating Node.js release, not a fixed patch version.
   `content/afterglow.js` (the Afterglow header look, only for a Supporter who
   has it on), `content/wallpaper.js` (the panel wallpaper, only for a Supporter
   who has one on; drawn in the tab, nothing is uploaded),
+  `content/wallpaper-city.js` and `content/wallpaper-scenes.js` (the drawings of
+  seven of those wallpapers, when one is shown),
+  `content/glass.js` (the glass edge of the panel's bar; with Stream light
+  chosen it reads a 12 by 20 dot copy of the picture in the tab for its
+  colors, and nothing is kept or sent),
+  `content/live-cards.js` (Catch up for someone who joins late, the Mini dock,
+  and an optional card that draws the picture on screen when chat spikes; that
+  picture is never kept or sent), `content/motion.js` (the
+  panel's own motion), `content/theatre-chat.js` (styles that put
+  chat over the video in theatre mode, only when it is turned on),
   `content/moment-frames.js` (only while Moment pictures is on; it keeps small
   player stills in the tab's memory), `content/catch-me-up.js` (when the
   panel shows a stream recap), `content/settings-window.js` (the panel's

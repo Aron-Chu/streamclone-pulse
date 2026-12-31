@@ -5,7 +5,8 @@ Chrome MV3 overlay for Twitch. Canonical specs:
 - [requirements.md](./requirements.md)
 - [design.md](./design.md)
 - [tasks.md](./tasks.md)
-- [figma-handoff.md](./figma-handoff.md)
+- [ui-design-guide.md](./ui-design-guide.md): how it looks now
+- [figma-handoff.md](./figma-handoff.md): the July 2026 design, kept as a record
 
 ## Sidebar layout
 

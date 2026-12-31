@@ -87,9 +87,10 @@ export default function Privacy() {
               <dt>Sync, and how to stop it</dt>
               <dd>
                 New bookmarks go to an account you link. History sync is a separate switch and starts off. Turn it
-                off on the extension&rsquo;s settings page, under Privacy &amp; data. Once StreamPulse confirms, the
-                account&rsquo;s copy is deleted. A batch of up to 50 watches already on its way can still arrive. Your
-                other browsers stop the next time they check.
+                off on the extension&rsquo;s settings page, under My Moments history (Privacy &amp; data in
+                version 0.3.3 and earlier). Once StreamPulse confirms, the account&rsquo;s copy is deleted. A batch of
+                up to 50 watches already on its way can still arrive. Your other browsers stop the next time they
+                check.
               </dd>
             </div>
             <div>
@@ -159,10 +160,11 @@ export default function Privacy() {
           <ul>
             <li>
               <strong>Reads on Twitch:</strong> the channel, stream or video and the time of a moment you save. With
-              history on, also the moments you jump to and watch. With Moment pictures on, a still from the player.
+              history on, also the moments you jump to and watch, and which minutes of a VOD you watched. With Moment
+              pictures on, a still from the player.
             </li>
             <li>
-              <strong>Stays in your browser:</strong> notes and pictures, always. Without a linked account, your
+              <strong>Stays in your browser:</strong> notes, pictures and the minutes you watched, always. Without a linked account, your
               bookmarks and history too.
             </li>
             <li>
@@ -179,9 +181,9 @@ export default function Privacy() {
               sending their watches too. You can turn History off in each one.
             </li>
             <li>
-              <strong>Turning sync off:</strong> the switch is on the extension&rsquo;s settings page, under Privacy &amp;
-              data. Once StreamPulse confirms, the account&rsquo;s copy is deleted. Until then the account may still
-              hold it, and the page tells you.
+              <strong>Turning sync off:</strong> the switch is on the extension&rsquo;s settings page, under My
+              Moments history (Privacy &amp; data in version 0.3.3 and earlier). Once StreamPulse confirms, the
+              account&rsquo;s copy is deleted. Until then the account may still hold it, and the page tells you.
             </li>
             <li>
               <strong>If StreamPulse can&rsquo;t be reached:</strong> version 0.3.3 and earlier change nothing, so try
@@ -306,7 +308,7 @@ export default function Privacy() {
           does not publish anything about you or start a subscription.
         </p>
         {supporterChatBadgesEnabled() ? <p data-testid="privacy-extension-first-install">
-          After a fresh installation, opening Account &amp; Supporter may trigger one silent Twitch
+          After a fresh installation, opening Supporter or Account may trigger one silent Twitch
           sign-in attempt without opening a window. If Twitch can confirm an existing authorization
           without interaction, this may connect the account; otherwise you can choose Continue with
           Twitch. Signing out prevents that automatic attempt from repeating. Seen in chat remains

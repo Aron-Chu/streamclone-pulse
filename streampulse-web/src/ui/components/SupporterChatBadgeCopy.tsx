@@ -27,7 +27,7 @@ export function TermsSeenInChatBullets() {
       </li>
       <li data-testid="terms-seen-in-chat">
         <strong>Seen in chat (optional):</strong> it is off until you turn it on in the
-        extension&rsquo;s Account &amp; Supporter settings. If you turn it on, StreamPulse publishes
+        extension&rsquo;s Supporter settings. If you turn it on, StreamPulse publishes
         your Twitch username, Twitch user ID, crest level and paint in a public list that the
         StreamPulse extension uses to show your crest and paint in Twitch chat to its users who
         haven&rsquo;t hidden crests. Anyone can download that list. Turn it off at any time; your
@@ -53,7 +53,7 @@ export function SupporterSeenInChat() {
   return (
     <p data-testid="supporter-seen-in-chat">
       <strong>Seen in chat is optional.</strong> It stays off until you turn it on in the
-      extension&rsquo;s Account &amp; Supporter settings. When it&rsquo;s on, StreamPulse publishes
+      extension&rsquo;s Supporter settings. When it&rsquo;s on, StreamPulse publishes
       your Twitch username, Twitch user ID, crest level and paint in a public list, and other
       StreamPulse extension users who haven&rsquo;t hidden crests see your crest beside your name and
       your paint on it in Twitch chat. People without StreamPulse see normal chat. The chat decorator

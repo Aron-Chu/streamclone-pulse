@@ -98,7 +98,7 @@ Translations cover the main settings, live stats, replay controls and Supporter 
 
 ### Try Supporter looks
 
-1. Open **Supporter** in the Twitch panel or **Account & Supporter** on the extension page. **Try the looks** lets you preview colors and wallpapers before anything changes on Twitch.
+1. Open **Supporter** in the Twitch panel or on the extension page. **Try the looks** lets you preview colors and wallpapers before anything changes on Twitch.
 2. Pick a wallpaper and click **Use on Twitch**. Your panel wears it from then on.
 3. Looks are free until Supporter goes on sale. The chart, replays and saved moments stay free either way.
 
