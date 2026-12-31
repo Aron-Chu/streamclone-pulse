@@ -20,8 +20,7 @@
         "Put chat over the video in theatre mode, as glass or fully clear. It is in Settings, under Chat.",
         "Turn on a card that shows the picture and the emote when chat spikes. It is off until you choose it.",
         "20 frames and two motions, roll and scroll, join the chat effects.",
-        "When chat votes with 1s and 2s, the top of the panel counts both sides.",
-        "Choose One line in Settings, under Chart, to see chat, emotes or viewers on their own."
+        "When chat votes with 1s and 2s, the top of the panel counts both sides."
       ],
       "changed": [
         "The panel is black, with a glass bar that floats over it.",

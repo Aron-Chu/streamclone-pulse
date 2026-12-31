@@ -175,7 +175,9 @@ test('Chat: every colour, motion and frame is drawn with the real effect, and a 
     .filter(animation => ((animation as CSSAnimation).animationName ?? '').startsWith('sp-fx-'))
     .map(animation => ({ name: (animation as CSSAnimation).animationName, iterations: animation.effect?.getTiming().iterations })))
   expect(moves.map(move => move.name).some(name => /^sp-fx-bounce-[ab]$/.test(name))).toBe(true)
-  expect(moves.every(move => move.iterations === 1)).toBe(true)
+  // The line picked before this one may still be waving, which it does twice. Nothing loops.
+  expect(moves.filter(move => !(Number(move.iterations) <= 2))).toEqual([])
+  expect(moves.filter(move => move.name.includes('bounce') && move.iterations !== 1)).toEqual([])
   await shot('chat-motion-1440')
 
   // None empties one part; the arrow keys choose within the group.

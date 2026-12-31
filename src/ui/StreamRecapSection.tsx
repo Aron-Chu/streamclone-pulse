@@ -38,7 +38,9 @@ import {
   MOST_REACTED_VISIBLE_COUNT,
   TOP_MOMENTS_TITLE,
   sortLiveHeatPoints,
+  usualMinute,
   type MomentSortMode,
+  type UsualMinute,
 } from './mostReacted.ts'
 import { usePinnedCardHold } from './pinnedCardExit.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
@@ -207,6 +209,7 @@ function RecapTopMoments({
   arrivalNote,
   backendUrl,
   emptyScope,
+  usual,
   onSelect,
   onHighlight,
 }: {
@@ -214,6 +217,7 @@ function RecapTopMoments({
   items: RecapMomentItem[]
   /** Where the empty line says it looked: "in this stream", or the part read. */
   emptyScope: string
+  usual: UsualMinute | null
   selectedKey: string | null
   /** The card above the list, which shows a moment picked in it. */
   card: TopMomentCardProps
@@ -273,6 +277,7 @@ function RecapTopMoments({
                 // Picking the moment the card shows again closes the card.
                 onSelect={() => (card.point && key === selectedKey ? card.onClear() : onSelect(key))}
                 controls={card.point ? card.id : undefined}
+                usual={usual}
               />
             ))}
           </div>
@@ -400,6 +405,7 @@ function RecapCards({
   const { payload, backendUrl, arrivalNote, onJump, onAnalytics } = content
   const [hoveredOffset, setHoveredOffset] = useState<number | null>(null)
   const cardId = useId()
+  const usual = useMemo(() => usualMinute(payload), [payload])
   const jumpLabel = content.vodPage || payload.vodId ? 'Jump in VOD' : undefined
   const chartCardHold = usePinnedCardHold(listedPick ? null : selectedPoint, prefersReducedMotion())
   const select = (key: string | null, point: LiveHeatPoint | null = null): void => {
@@ -451,6 +457,7 @@ function RecapCards({
       <RecapTopMoments
         items={items}
         emptyScope={emptyMomentsScope(recapReadSpan(payload))}
+        usual={usual}
         selectedKey={selectedKey}
         arrivalNote={listedPick ? arrivalNote : undefined}
         card={{

@@ -223,7 +223,6 @@ export const LAZY_FILE_CAPS = {
   'wallpaper-scenes.js': 8_300, // The six redrawn wallpapers, asked for the first time a panel draws one of them, 30 Dec: 7,520
   'clip-press.js': 820, // Selected replay only. The worker owns the target and handoff.
   'away-card.js': 3_000, // 2,650 (dev build); the Chat tab's While you were away card, opening into its moments (away card board ★E1, 11 Dec)
-  'one-line.js': 6_600, // 5,994 (store build); the panel's single graph with its three tabs (Aron's pick, 24 Dec)
   'chat-frames.js': 14_200, // 12,819 (store build); the 20 chat frames, Chants, and the FX picker with its sample line, registered with chat-effects.js, 26 Dec
   'chat-page.js': 21_500, // 19,530 (store build); Settings > Chat with every effect's styles, asked for when the Settings window opens, 26 Dec
   'glass.js': 2_700, // 2,390 store gzip; the bar's glass edge and Stream light's colours, 29 Dec

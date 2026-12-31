@@ -46,6 +46,7 @@ export const RECAP_SHARED_MODULES = {
   'src/ui/pinnedCardExit.ts': { usePinnedCardHold: 'usePinnedCardHold' },
   'src/ui/mostReacted.ts': {
     MOST_REACTED_VISIBLE_COUNT: 'MOST_REACTED_VISIBLE_COUNT',
+    usualMinute: 'usualMinute',
     TOP_MOMENTS_TITLE: 'TOP_MOMENTS_TITLE',
     sortLiveHeatPoints: 'sortLiveHeatPoints',
     momentReactions: 'momentReactions',

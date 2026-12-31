@@ -42,7 +42,6 @@ const KNOWN_MESSAGE_TYPES = new Set<string>([
   'TOP_MORE_SCRIPT',
   'CLIP_REPLAY',
   'AWAY_CARD_SCRIPT',
-  'ONE_LINE_SCRIPT',
   'CHAT_PAGE_SCRIPT',
   'GLASS_SCRIPT',
   'LIVE_CARDS_SCRIPT',
@@ -481,7 +480,6 @@ export function parseBackgroundRequest(raw: unknown): BackgroundRequest | null {
     case 'STREAMERS_SCRIPT':
     case 'TOP_MORE_SCRIPT':
     case 'AWAY_CARD_SCRIPT':
-    case 'ONE_LINE_SCRIPT':
     case 'CHAT_PAGE_SCRIPT':
     case 'GLASS_SCRIPT':
     case 'LIVE_CARDS_SCRIPT':

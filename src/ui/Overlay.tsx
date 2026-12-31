@@ -143,7 +143,7 @@ import { resolveRecapUiState } from './recapUiState.ts'
 import { formatPulseApiError } from './pulseApiErrors.ts'
 import { resolveJumpMomentAction, type JumpNote } from './jumpMomentAction.ts'
 import { liveOriginDelta } from './liveCards/catchUp.ts'
-import type { ChartTimelineWindow } from './chatActivityEmotes.ts'
+import { keepPolledMinutes, type ChartTimelineWindow } from './chatActivityEmotes.ts'
 import type { ExtensionVodPulseResponse } from '../types/vodPulseTypes.ts'
 import { resolveVodPulseState, MAX_VOD_SECONDS } from '../vod/normalizeVodPulseFetch.ts'
 import { vodFullHistoryUpdate } from '../vod/vodPulseToChannelPayload.ts'
@@ -543,6 +543,12 @@ function OverlayMain({
     // from the same values and intentionally not a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activationIdentity, payload])
+
+  // Without this, a panel open for more than an hour loses the minutes between
+  // the Full history it loaded and the hour each poll carries.
+  useEffect(() => {
+    if (payload) setFullHistoryPayload(current => current && keepPolledMinutes(current, payload))
+  }, [payload])
 
   function tokenIsLive(token: BackfillOperationToken | null | undefined): boolean {
     return Boolean(

@@ -21,7 +21,6 @@ import { getMomentPicturesEnabled } from '../shared/storage.ts'
  * - TOP_MORE_SCRIPT: the top's smaller widgets (Also in this game, Chant now,
  *   While you were away, Next moment), the first time one shows;
  * - AWAY_CARD_SCRIPT: the Chat tab's While you were away card, the first time it shows.
- * - ONE_LINE_SCRIPT: the panel's single graph, the first time the chart is set to one line;
  * - CHAT_PAGE_SCRIPT: Settings > Chat, when the Settings window opens;
  * - GLASS_SCRIPT: the panel's glass bar and Stream light, once the panel is on the page.
  * - LIVE_CARDS_SCRIPT: Catch up, the card that reacts to a spike, and the Mini dock.
@@ -44,7 +43,6 @@ export const HOSTED_CHUNK_FILES = {
   STREAMERS_SCRIPT: 'content/streamers.js',
   TOP_MORE_SCRIPT: 'content/top-more.js',
   AWAY_CARD_SCRIPT: 'content/away-card.js',
-  ONE_LINE_SCRIPT: 'content/one-line.js',
   CHAT_PAGE_SCRIPT: 'content/chat-page.js',
   GLASS_SCRIPT: 'content/glass.js',
   LIVE_CARDS_SCRIPT: 'content/live-cards.js',

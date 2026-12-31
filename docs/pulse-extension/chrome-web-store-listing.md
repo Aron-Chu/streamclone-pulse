@@ -203,7 +203,6 @@ Only on Twitch tabs, using code packaged in the extension:
 - content/recap-best.js: the recap's big picture and best-five tiles, Watch the best 5 with its bar on the player, You missed and the stream's story. Added just before content/recap.js; nothing is uploaded.
 - content/recap.js: the panel's stream recap views, the first time the panel shows one.
 - content/panel-arrange.js: Arrange, for moving or removing the live panel's islands, the first time you hold one or press Arrange. The order is kept in this browser; nothing is uploaded.
-- content/one-line.js: the live panel's graph as one line with Chat, Emotes and Viewers tabs, the first time you choose One line. The choice is kept with your chart settings; nothing is uploaded.
 - content/islands.js: the live panel's extra islands (Versus usual, Chat range, Will it last?, Rising emotes and Stream calendar), the first time you add one with Arrange. Will it last? is offered only on battery power and reads the battery level on this computer; the reading is never stored or sent.
 - content/top-slot.js: the top of the live panel, the emote tube and its widgets, when the live panel shows its top.
 - content/my-moments.js: My Moments in the panel, this channel's saves, the first time the panel's bookmark button is hovered, focused or pressed.

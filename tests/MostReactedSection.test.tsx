@@ -61,8 +61,51 @@ describe('MostReactedSection', () => {
     const html = renderSection(makePayload({ peaks: [peak] }))
 
     expect(html).not.toContain('data-testid="most-reacted-status"')
-    expect(html).toContain('Chat spike')
+    // 40 messages against an average of 13, and only the rate that goes with it.
+    expect(html).toContain('3.1× usual chat')
+    expect(html).not.toContain('Chat spike')
+    expect(html).toContain('<span>40 chat/min</span></span>')
     expect(html).toContain('pulse-moment-row-button')
+  })
+
+  it('keeps the plain reason until enough minutes were read to call a pace usual', () => {
+    const payload = makePayload({ peaks: [peak] })
+    const html = renderSection({ ...payload, rollups: payload.rollups.slice(0, 4) })
+    expect(html).toContain('Chat spike')
+    expect(html).not.toContain('usual chat')
+  })
+
+  it('says a very quiet chat is quiet instead of listing its few messages as spikes', () => {
+    const rollups = Array.from({ length: 12 }, (_, index) => ({ offsetSeconds: index * 60, chatCount: 1, sevenTvEmoteCount: 0, totalEmoteCount: 0 }))
+    const small = [{ ...peak, chatCount: 4, emoteCount: 0 }, { ...peak, offsetSeconds: 420, chatCount: 3, emoteCount: 0 }]
+    const html = renderSection(makePayload({ rollups, peaks: small }))
+    expect(html).toContain('data-most-reacted-state="quiet"')
+    expect(html).toContain('Quiet so far')
+    expect(html).not.toContain('pulse-moment-row-button')
+    expect(html).not.toContain('Sort top moments')
+
+    // One real jump brings the list back, small ones included.
+    const jumped = renderSection(makePayload({ rollups, peaks: [...small, { ...peak, offsetSeconds: 600, chatCount: 9, emoteCount: 0 }] }))
+    expect(jumped).not.toContain('Quiet so far')
+    expect(jumped.match(/pulse-moment-row-button/g)).toHaveLength(3)
+
+    // An ended stream lists what it had.
+    expect(renderSection(makePayload({ rollups, peaks: small, isLive: false }))).toContain('pulse-moment-row-button')
+  })
+
+  it('still lists a minute picked on the chart while the rest is quiet', () => {
+    const rollups = Array.from({ length: 12 }, (_, index) => ({ offsetSeconds: index * 60, chatCount: 1, sevenTvEmoteCount: 0, totalEmoteCount: 0 }))
+    const html = renderToStaticMarkup(
+      <MostReactedSection
+        payload={makePayload({ rollups, peaks: [{ ...peak, chatCount: 4 }, { ...peak, offsetSeconds: 420, chatCount: 3 }] })}
+        backendUrl="https://api.streampulse.stream"
+        pinnedOffsetSeconds={120}
+        onJump={() => undefined}
+        onAnalytics={() => undefined}
+      />,
+    )
+    expect(html).not.toContain('Quiet so far')
+    expect(html.match(/pulse-moment-row-button/g)).toHaveLength(1)
   })
 
   it('keeps ranked rows compact and leaves inspection to the card above them', () => {

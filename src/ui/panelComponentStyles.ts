@@ -388,9 +388,9 @@ export function panelComponentCss(): string {
   /* One chevron everywhere: it points right, and down once its row is open. */
   .pulse-tm-chevron { font-size: 15px; line-height: 1; }
   [aria-expanded="true"] > .pulse-tm-chevron { rotate: 90deg; }
-  .pulse-tm-status { background: rgba(255, 255, 255, .07); border: 1px solid transparent; border-radius: 8px; display: grid; gap: 4px; padding: 10px 12px; }
-  .pulse-tm-status-title { color: ${theme.textSecondary}; font-size: 11px; font-weight: 800; }
-  .pulse-tm-status-text { color: ${theme.textMuted}; font-size: 11px; line-height: 1.4; }
+  .pulse-tm-status { background: rgba(255, 255, 255, .045); border: 1px solid transparent; border-radius: 8px; display: grid; gap: 4px; padding: 14px 12px; }
+  .pulse-tm-status-title { color: ${theme.textPrimary}; font-size: 14px; font-weight: 700; }
+  .pulse-tm-status-text { color: ${theme.textSecondary}; font-size: 13px; line-height: 18px; }
   .pulse-sr-state { color: ${theme.textSecondary}; font-size: 12px; line-height: 1.45; margin: 0; }
   .pulse-secondary-btn.pulse-sr-retry { background: rgba(255, 255, 255, .12); border: 1px solid transparent; border-radius: 10px; color: ${theme.textPrimary}; cursor: pointer; font-size: 12px; font-weight: 800; padding: 8px 12px; width: fit-content; }
   .pulse-sr-empty { color: ${theme.textMuted}; font-size: 12px; line-height: 1.5; margin: 0; }
@@ -569,8 +569,10 @@ export function panelComponentCss(): string {
   [data-reason='chat_spike'] .pulse-mr-rates > :not(:first-child)::before { content: '· '; }
   .pulse-mr-collecting-badge { background: rgba(245, 158, 11, 0.1); border: 1px solid transparent; border-radius: 999px; color: #fde68a; font-size: 12px; font-weight: 900; padding: 2px 8px; }
   @container (max-width: 230px) {
-    .pulse-mr-title-row .pulse-about { font-size: 0; }
+    .pulse-mr-title-row .pulse-about { font-size: 0; line-height: 0; }
     .pulse-mr-title-row .pulse-about::after { content: '≈ '; font-size: 11px; }
+    /* A row with a picture: the third emote gives its place to "5.5× usual emotes", which would be cut off. */
+    .pulse-mr-emote:nth-child(3) { display: none; }
   }
   @container (max-width: 201px) { .pulse-mr-emote:nth-child(n+2) { display: none; } }
   @container (max-width: 160px) { .pulse-mr-emote:nth-child(1) { display: none; } }

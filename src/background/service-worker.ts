@@ -1102,7 +1102,6 @@ chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
         case 'STREAMERS_SCRIPT':
         case 'TOP_MORE_SCRIPT':
         case 'AWAY_CARD_SCRIPT':
-        case 'ONE_LINE_SCRIPT':
         case 'CHAT_PAGE_SCRIPT':
         case 'GLASS_SCRIPT':
         case 'LIVE_CARDS_SCRIPT':

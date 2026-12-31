@@ -55,7 +55,6 @@ export const ROWS = {
   title: { section: 'panel', label: 'Panel title', hint: 'Only you see it.', terms: 'name banner' },
   reset: { section: 'panel', label: 'Reset look and layout', terms: 'default undo' },
   colours: { section: 'chart', label: 'Colours', terms: 'chart look palette colorblind mono custom' },
-  view: { section: 'chart', label: 'Graph', terms: 'single one three lines tabs' },
   style: { section: 'chart', label: 'Style', terms: 'chart lines areas bars' },
   weight: { section: 'chart', label: 'Line weight', terms: 'thin regular bold' },
   dim: { section: 'chart', label: 'Dim after the pointer', hint: 'Fades the chart right of where you point.' },

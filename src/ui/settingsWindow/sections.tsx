@@ -570,10 +570,6 @@ const StyleIcon = ({ style }: { style: ChartStyle }) => (
 )
 const STYLE_OPTIONS: ReadonlyArray<ChoiceOption<ChartStyle>> = (['lines', 'areas', 'bars', 'both'] as const)
   .map(value => ({ value, label: STYLE_NAMES[value], icon: <StyleIcon style={value} /> }))
-const GRAPH_OPTIONS: ReadonlyArray<ChoiceOption<ChartLook['graph']>> = [
-  { value: 'three', label: 'Three lines' },
-  { value: 'one', label: 'One line' },
-]
 const WEIGHT_OPTIONS: ReadonlyArray<ChoiceOption<ChartWeight>> = [
   { value: 'thin', label: 'Thin' },
   { value: 'regular', label: 'Regular' },
@@ -655,9 +651,6 @@ function ChartSection() {
       {look.colours === 'custom' ? LANES.map((name, lane) => (
         <ColourRow key={name} name={name} value={look.custom[lane]} onPick={hex => save({ custom: look.custom.map((colour, index) => index === lane ? hex : colour) as ChartLook['custom'] })} />
       )) : null}
-      <Field id="view">
-        <ChoicePicker kind="density" groupLabel="Graph" options={GRAPH_OPTIONS} value={look.graph} onChange={graph => save({ graph })} />
-      </Field>
       <Field id="style" name={t(STYLE_NAMES[look.style])}>
         <ChoicePicker kind="look" groupLabel="Chart style" options={STYLE_OPTIONS} value={look.style} onChange={style => save({ style })} />
       </Field>

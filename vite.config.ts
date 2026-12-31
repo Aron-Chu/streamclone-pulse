@@ -73,7 +73,6 @@ function chromeExtensionPlugin() {
       await viteBuild({ configFile: resolve(__dirname, 'vite.clipPress.config.ts') })
       // The Chat tab's While you were away card, injected the first time it shows.
       await viteBuild({ configFile: resolve(__dirname, 'vite.awayCard.config.ts') })
-      await viteBuild({ configFile: resolve(__dirname, 'vite.oneLine.config.ts') })
       // The panel's look: its glass bar and Stream light, injected once the panel is on the page; never part of content/twitch.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.glass.config.ts') })
       // Catch up, the card that reacts to a spike and the Mini dock; then see-through chat in theatre mode, for the people who turn it on.

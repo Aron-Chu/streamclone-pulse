@@ -102,7 +102,6 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
   CLIP_REPLAY: 'twitch-channel-or-vod',
   // The Chat tab's While you were away card: its script in the asking frame.
   AWAY_CARD_SCRIPT: 'twitch-any',
-  ONE_LINE_SCRIPT: 'twitch-any',
   // The Settings window's Chat page: its script in the asking frame.
   CHAT_PAGE_SCRIPT: 'twitch-any',
   GLASS_SCRIPT: 'twitch-any',

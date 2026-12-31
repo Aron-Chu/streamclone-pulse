@@ -48,7 +48,6 @@ const children = [
   spawnWatch(['build', '--watch', '--config', 'vite.topMore.config.ts'], 'top-more'),
   spawnWatch(['build', '--watch', '--config', 'vite.clipPress.config.ts'], 'clip-press'),
   spawnWatch(['build', '--watch', '--config', 'vite.awayCard.config.ts'], 'away-card'),
-  spawnWatch(['build', '--watch', '--config', 'vite.oneLine.config.ts'], 'one-line'),
   spawnWatch(['build', '--watch', '--config', 'vite.chatPage.config.ts'], 'chat-page'),
   spawnWatch(['build', '--watch', '--config', 'vite.glass.config.ts'], 'glass'),
   spawnWatch(['build', '--watch', '--config', 'vite.liveCards.config.ts'], 'live-cards'),

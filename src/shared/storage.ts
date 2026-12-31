@@ -1413,12 +1413,7 @@ export const CHART_LOOK_KEY = 'chartLook'
 export type ChartColours = 'today' | 'cash' | 'signal' | 'colorblind' | 'mono' | 'custom'
 export type ChartStyle = 'lines' | 'areas' | 'bars' | 'both'
 export type ChartWeight = 'thin' | 'regular' | 'bold'
-/** Three lines together, or one at a time with a tab for each (content/one-line.js). */
-export type ChartView = 'three' | 'one'
 export interface ChartLook {
-  graph: ChartView
-  /** The line the single graph shows. */
-  lane: 'chat' | 'emotes' | 'viewers'
   colours: ChartColours
   /** Chat, emotes, viewers. */
   custom: [string, string, string]
@@ -1430,8 +1425,6 @@ export interface ChartLook {
 }
 /** Today's chart. Custom starts from today's colours. */
 export const DEFAULT_CHART_LOOK: ChartLook = {
-  graph: 'three',
-  lane: 'chat',
   colours: 'today',
   custom: ['#c4b5fd', '#34d399', '#22d3ee'],
   style: 'lines',
@@ -1452,8 +1445,6 @@ export function normalizeChartLook(value: unknown): ChartLook {
   const custom = Array.isArray(stored.custom) ? stored.custom : []
   const flag = (key: 'dim' | 'gameLine' | 'grid') => typeof stored[key] === 'boolean' ? stored[key] as boolean : base[key]
   return {
-    graph: oneOf(stored.graph, ['three', 'one'], base.graph),
-    lane: oneOf(stored.lane, ['chat', 'emotes', 'viewers'], base.lane),
     colours: oneOf(stored.colours, ['today', 'cash', 'signal', 'colorblind', 'mono', 'custom'], base.colours),
     custom: base.custom.map((colour, index) => {
       const next = custom[index]

@@ -38,7 +38,6 @@ export const buildInputs = [
   'vite.topMore.config.ts',
   'vite.clipPress.config.ts',
   'vite.awayCard.config.ts',
-  'vite.oneLine.config.ts',
   'vite.chatPage.config.ts',
   'vite.glass.config.ts',
   'vite.liveCards.config.ts',

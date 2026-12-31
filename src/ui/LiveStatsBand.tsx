@@ -24,8 +24,6 @@ import {
   type FullHistoryRequestResult,
 } from '../shared/fullHistoryAuth.ts'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
-import { saveChartLook, useChartLook } from './chartLook.ts'
-import { useOneLine } from './OneLineSlot.tsx'
 import { GamesPlayedStrip } from './GamesPlayedStrip.tsx'
 import { recordedEveryMinuteSince } from './ChatRidge.tsx'
 import { PulseOverviewChart } from './PulseOverviewChart.tsx'
@@ -566,9 +564,6 @@ export function LiveStatsBand({
   // The legend's line switches: a key that is off hides its line (CSS on data-lines-off).
   const [hiddenLines, setHiddenLines] = useState<ReadonlySet<string>>(NO_HIDDEN_LINES)
   const [chatScaleTop, setChatScaleTop] = useState<number | null>(null)
-  // Settings, Chart: the three lines together, or one at a time.
-  const chartLook = useChartLook()
-  const OneLine = useOneLine(chartLook.graph === 'one')
   const [hoveredGameKey, setHoveredGameKey] = useState<string | null>(null)
   // Transient chart hover offset. The chart reports bucket changes (and null on
   // pointer-out); only the readout band subscribes, and it is never lifted to the host.
@@ -1179,8 +1174,6 @@ export function LiveStatsBand({
 
   function toggleEmotePanelKey(emote: (typeof topEmotesForChips)[number]): void {
     const key = emoteSelectionKey(emote)
-    // Only the three-line chart plots an emote, so picking one brings it back.
-    if (chartLook.graph === 'one') void saveChartLook({ ...chartLook, graph: 'three' })
     setSelectedEmoteKeys(current => toggleEmotePlotKeys(current, key, MAX_PLOTTED_EMOTES))
   }
 
@@ -1440,8 +1433,6 @@ export function LiveStatsBand({
     },
   ]
 
-  // The three-line chart stays until the single graph's script is in, and while there is nothing to draw yet.
-  const single = OneLine != null && !chartLoading
   const badge = showConfidenceBadge ? (
     <span
       className="pulse-now-badge"
@@ -1462,7 +1453,6 @@ export function LiveStatsBand({
       aria-live="polite"
       title={chartStatusText || undefined}
     >
-      {single ? badge : null}
       {chartStatusText ? (
         <span style={chartStatusStyle}>{chartStatusText}</span>
       ) : null}
@@ -1473,8 +1463,7 @@ export function LiveStatsBand({
   // tools and coverage hints fold into the chart island under it.
   return (
     <>
-    {/* The single graph carries its own big number, so Right now steps aside for it. */}
-    {single ? null : <PulseSectionCard className="pulse-now-island" style={{ width: '100%' }}>
+    <PulseSectionCard className="pulse-now-island" style={{ width: '100%' }}>
       <NowReadout
         hoverStore={chartHoverStore}
         rollups={rollups}
@@ -1495,37 +1484,13 @@ export function LiveStatsBand({
         onClearSelection={demoMode ? undefined : handleClearChartSelection}
       />
       {statusLane}
-    </PulseSectionCard>}
+    </PulseSectionCard>
     <PulseSectionCard className="pulse-chart-island" style={{ width: '100%' }}>
       <div
         ref={sparklineBlockRef}
         style={styles.sparklineBlock}
         data-lines-off={hiddenLines.size > 0 ? [...hiddenLines].join(' ') : undefined}
       >
-        {single ? <>
-          <OneLine
-            rollups={rollups}
-            view={chartUsesViewport ? chartViewportForRender : null}
-            zoomed={!atRangeLimit(chartViewportForRender)}
-            stats={stats}
-            recent={payload.rollups}
-            peaks={chartPeakMarkers}
-            viewers={viewerMetricValue}
-            viewerMeta={viewerMetricMeta}
-            showViewers={showViewerStrip}
-            look={chartLook}
-            onLook={saveChartLook}
-            range={chartWindow}
-            onRange={handleChartWindowChange}
-            durationSeconds={chartRailDurationSeconds}
-            pin={demoMode ? null : pinChartIndex}
-            onSelect={demoMode ? undefined : handleChartSelect}
-            onClear={demoMode ? undefined : handleClearChartSelection}
-            backendUrl={backendUrl}
-            empty={chartEmpty}
-          />
-          {statusLane}
-        </> : <>
         <ChartToolbar
           rangeValue={chartWindow}
           rangeOptions={CHART_WINDOW_OPTIONS}
@@ -1650,9 +1615,7 @@ export function LiveStatsBand({
               ) : undefined
           }
         />
-        </>}
         <div ref={chartSurfaceRef} style={styles.chartSurface} data-chart-surface="true">
-          {single ? null : <>
           <div style={styles.chartStack}>
             <PulseOverviewChart
               rollups={rollups}
@@ -1731,7 +1694,6 @@ export function LiveStatsBand({
             </ChartZoomPreview>
           )) : railHeld ? railLook.current : null}
           </div></div>
-          </>}
           {arrivalNote}
           {inspectorHold.point ? (
             <MomentCardSlot

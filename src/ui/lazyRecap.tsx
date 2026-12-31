@@ -20,7 +20,7 @@ import { MomentCardSlot } from './MomentCardSlot.tsx'
 import { TopMomentCard } from './TopMomentCard.tsx'
 import { TopMomentsControls } from './TopMomentsControls.tsx'
 import { usePinnedCardHold } from './pinnedCardExit.ts'
-import { MOST_REACTED_VISIBLE_COUNT, TOP_MOMENTS_TITLE, momentReactions, sortLiveHeatPoints } from './mostReacted.ts'
+import { MOST_REACTED_VISIBLE_COUNT, TOP_MOMENTS_TITLE, momentReactions, sortLiveHeatPoints, usualMinute } from './mostReacted.ts'
 import {
   aggregateChartEmotes,
   buildEmoteOverlaySeries,
@@ -72,6 +72,7 @@ export function recapHost(): RecapHost {
     TopMomentsControls,
     usePinnedCardHold,
     MOST_REACTED_VISIBLE_COUNT,
+    usualMinute,
     TOP_MOMENTS_TITLE,
     momentReactions,
     sortLiveHeatPoints,

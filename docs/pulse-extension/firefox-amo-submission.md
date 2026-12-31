@@ -188,8 +188,6 @@ selects a floating Node.js release, not a fixed patch version.
   kept in this browser, nothing is uploaded), `content/islands.js` (the live
   panel's extra islands, the first time the person adds one with Arrange;
   Firefox doesn't offer Will it last?, which needs the battery level),
-  `content/one-line.js` (the live panel's graph as one line with Chat, Emotes
-  and Viewers tabs, the first time the person chooses One line),
   `content/top-slot.js` (the top of
   the live panel, the emote tube and its widgets, when the live panel shows its
   top), `content/my-moments.js` (My Moments in the panel, this channel's

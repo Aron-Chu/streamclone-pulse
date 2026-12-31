@@ -142,16 +142,18 @@ test.describe('the extras with real figures (round 2)', () => {
     const page = extension.page
     await serve(page, () => payload())
     let refused = 0
-    // Every read of the first two asks fails, whatever the worker retries itself.
-    const until = Date.now() + 5_000
+    // Every read fails until the panel is seen waiting, however long it took to open.
+    let busy = true
     await page.context().route(/\/v1\/(analytics\/)?channels\/[^/?]+\/streams(\/history)?(\?.*)?$/, route => {
-      if (Date.now() < until) { refused += 1; return route.fulfill({ status: 503, json: { error: 'busy' } }) }
+      if (busy) { refused += 1; return route.fulfill({ status: 503, json: { error: 'busy' } }) }
       return route.fallback()
     })
     const root = await openIslands(page)
     const usual = root.locator('.pulse-usual-island')
     await expect(usual).toContainText('Loading past streams…')
-    expect(refused).toBeGreaterThan(0)
+    await expect.poll(() => refused).toBeGreaterThan(0)
+    await expect(usual).toContainText('Loading past streams…')
+    busy = false
     await expect(usual).toContainText('9 past streams', { timeout: 25_000 })
     await expect(root).not.toContainText("Past streams didn't load")
   })

@@ -29,7 +29,6 @@ export type MessageType =
   | 'TOP_MORE_SCRIPT'
   | 'CLIP_REPLAY'
   | 'AWAY_CARD_SCRIPT'
-  | 'ONE_LINE_SCRIPT'
   | 'CHAT_PAGE_SCRIPT'
   | 'GLASS_SCRIPT'
   | 'LIVE_CARDS_SCRIPT'
@@ -379,7 +378,6 @@ export type BackgroundRequest =
   | { type: 'CLIP_REPLAY'; login: string; vodId: string; seconds: number }
   /** Injects the Chat tab's While you were away card into the sender's own Twitch tab. */
   | { type: 'AWAY_CARD_SCRIPT' }
-  | { type: 'ONE_LINE_SCRIPT' }
   | { type: 'CHAT_PAGE_SCRIPT' }
   | { type: 'GLASS_SCRIPT' }
   | { type: 'LIVE_CARDS_SCRIPT' }
@@ -941,7 +939,6 @@ export type BackgroundResponse =
   | { type: 'TOP_MORE_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'CLIP_REPLAY'; ok: boolean }
   | { type: 'AWAY_CARD_SCRIPT'; ok: boolean; buildNote?: string }
-  | { type: 'ONE_LINE_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'CHAT_PAGE_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'GLASS_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'LIVE_CARDS_SCRIPT'; ok: boolean; buildNote?: string }

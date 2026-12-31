@@ -13,7 +13,7 @@ import { BookmarkGlyph, useMomentBookmarks } from './momentBookmarks.tsx'
 import { formatMomentMetricsLine, momentMetricsParts } from './momentActivity.ts'
 import { momentPictureView, useMomentPicture } from './momentPicture.ts'
 import { momentReasonLabelStyle } from './momentReasonStyles.ts'
-import { liveHeatPointKey } from './mostReacted.ts'
+import { liveHeatPointKey, momentTimesUsual, type UsualMinute } from './mostReacted.ts'
 import { MomentTime, momentEdgeLabel } from './MomentTime.tsx'
 
 /**
@@ -36,6 +36,8 @@ export interface PulseMomentRowProps {
   onHighlight: (offsetSeconds: number | null) => void
   /** Id of the card above the list that shows the moment a row picks. */
   controls?: string
+  /** The stream's usual minute, so the row can say how far above it the moment ran. */
+  usual?: UsualMinute | null
 }
 
 export function PulseMomentRow({
@@ -45,9 +47,13 @@ export function PulseMomentRow({
   onSelect,
   onHighlight,
   controls,
+  usual = null,
 }: PulseMomentRowProps) {
   const clock = momentClockDisplay(point)
-  const reason = t(displayMomentReasonLabel(point.reason, point.reasonLabel))
+  const times = momentTimesUsual(point, usual)
+  const reason = times
+    ? `${times.text} ${t(times.kind === 'emotes' ? 'usual emotes' : 'usual chat')}`
+    : t(displayMomentReasonLabel(point.reason, point.reasonLabel))
   const edge = momentEdgeLabel(point)
   const analyticalOffset = reactionAnalyticalOffset(point)
   const collecting = point.collecting
@@ -55,6 +61,8 @@ export function PulseMomentRow({
   const counts = momentMetricsParts(point)
   // Only the viewer figure goes in the viewer slot; "No chat read" stays with the rates.
   const viewers = counts[0]!.endsWith(` ${t('viewers')}`) && counts.shift()
+  // Next to "× usual" the rate behind it is enough (7A); the card has the rest.
+  const rates = times ? counts.slice(times.kind === 'emotes' ? -1 : 0).slice(0, 1) : counts
   const bookmarks = useMomentBookmarks()
   const saved = !collecting && bookmarks?.canSave === true && bookmarks.savedFor({ kind: 'moment', offsetSeconds: analyticalOffset }) != null
   const ref = useRef<HTMLButtonElement>(null)
@@ -108,8 +116,8 @@ export function PulseMomentRow({
           </span>
           {/* One line: when the figures don't fit, the viewer figure drops first (item 4), then the rate the reason doesn't name. */}
           <span className="pulse-mr-counts" data-reason={point.reason}>
-            <span>{!collecting && viewers}</span>
-            <span className="pulse-mr-rates">{collecting ? 'Counting this minute…' : counts.map(part => <span key={part}>{part}</span>)}</span>
+            <span>{!collecting && !times && viewers}</span>
+            <span className="pulse-mr-rates">{collecting ? 'Counting this minute…' : rates.map(part => <span key={part}>{part}</span>)}</span>
           </span>
         </div>
         {point.topEmotes.length > 0 || saved ? (
