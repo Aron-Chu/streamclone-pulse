@@ -35,6 +35,48 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('a press before the page’s code runs', () => {
+  const shell = '<div id="root"><p><button type="button" data-hub-window="24h" aria-pressed="true">24h</button><button type="button" data-hub-window="7d" aria-pressed="false">7d</button></p><button type="button" class="more">More</button><button type="submit">Search</button></div>'
+  const at = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!
+  /** The page as React leaves it: the same buttons, new elements, each with React's own key. */
+  async function takeOver() {
+    const pressed = vi.fn()
+    document.getElementById('root')!.innerHTML = shell.replace(/^<div id="root">|<\/div>$/g, '')
+    document.querySelectorAll('button').forEach((button) => {
+      Object.assign(button, { __reactFiber$test: {} })
+      button.addEventListener('click', () => pressed(button.textContent))
+    })
+    await new Promise((done) => setTimeout(done))
+    return pressed
+  }
+  beforeEach(() => {
+    document.body.innerHTML = shell
+    new Function('location', 'fetch', script)({ pathname: '/analytics', search: '' }, vi.fn(async () => new Response('{}')))
+  })
+  afterEach(() => { at('.more')?.click(); document.body.replaceChildren() })
+
+  it('shows the pick at once and passes the last press on, once', async () => {
+    at('.more').click()
+    at('[data-hub-window="7d"]').click()
+    expect(at('[data-hub-window="7d"]').getAttribute('aria-pressed')).toBe('true')
+    expect(at('[data-hub-window="24h"]').getAttribute('aria-pressed')).toBe('false')
+    const pressed = await takeOver()
+    expect(pressed.mock.calls).toEqual([['7d']])
+    document.body.append(document.createElement('i'))
+    await new Promise((done) => setTimeout(done))
+    expect(pressed).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a submit, and every press once React has drawn the page, alone', async () => {
+    at('[type="submit"]').addEventListener('click', (event) => event.preventDefault())
+    at('[type="submit"]').click()
+    const pressed = await takeOver()
+    expect(pressed).not.toHaveBeenCalled()
+    at('.more').click()
+    expect(pressed.mock.calls).toEqual([['More']])
+  })
+})
+
 describe('the script', () => {
   it('asks for the same address as the app, whatever the page’s window', () => {
     const windows = ['30m', '24h', '7d', '1m', '3m', '1y', '6m', 'recent', 'bogus', '']
