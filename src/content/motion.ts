@@ -42,7 +42,8 @@ const css = (motion: PanelMotion): string => motion === 'still'
 :host(:not([data-twitch-theme="light"])) .pulse-sidebar-tab{flex:1 1 0;min-width:0;position:relative}
 :host(:not([data-twitch-theme="light"])) .pulse-sidebar-tab.active{background:none}
 .pulse-chart-trace-enter{animation-duration:.7s}
-[data-chart-zooming] .pulse-live-dots{visibility:hidden}
+.pulse-live-ring{border-radius:50%;height:6px;margin:-3px;opacity:0;pointer-events:none;position:absolute;width:6px;will-change:transform,opacity}
+[data-chart-zooming] .pulse-live-dots,[data-chart-zooming]~.pulse-live-ring{visibility:hidden}
 @media ${REDUCED}{.pulse-sidebar-tabs::before{transition:none!important}}`
 
 let motion: PanelMotion | undefined
@@ -74,8 +75,16 @@ function lines(chart: SVGSVGElement): SVGPathElement[] {
   })
 }
 
-interface Dot { mark: SVGElement; ring: SVGElement; at: DOMPoint; line: SVGPathElement }
+interface Dot { mark: SVGElement; at: DOMPoint; fill: string; line: SVGPathElement }
 let dots: { chart: SVGSVGElement; group: SVGElement; list: Dot[]; shape: string } | undefined
+let rings: HTMLElement[] = []
+
+const clear = (): void => {
+  dots?.group.remove()
+  for (const ring of rings) ring.remove()
+  dots = undefined
+  rings = []
+}
 
 const svg = (name: string, attributes: Record<string, string>): SVGElement => {
   const element = document.createElementNS('http://www.w3.org/2000/svg', name)
@@ -84,34 +93,44 @@ const svg = (name: string, attributes: Record<string, string>): SVGElement => {
 }
 
 function place(chart: SVGSVGElement): typeof dots {
-  dots?.group.remove()
+  clear()
   const group = svg('g', { class: 'pulse-live-dots', 'aria-hidden': 'true', 'pointer-events': 'none' })
   const found = lines(chart)
   const list = found.map(line => {
     const at = line.getPointAtLength(line.getTotalLength())
     const fill = getComputedStyle(line).stroke
     const mark = svg('g', { transform: `translate(${at.x} ${at.y})` })
-    const ring = svg('circle', { r: '3', opacity: '0', style: `fill:${fill};transform-box:fill-box;transform-origin:center` })
-    mark.append(ring, svg('circle', { r: String(feel().dot), style: `fill:${fill}` }))
+    mark.append(svg('circle', { r: String(feel().dot), style: `fill:${fill}` }))
     group.append(mark)
-    return { mark, ring, at, line }
+    return { mark, at, fill, line }
   })
   chart.append(group)
   dots = { chart, group, list, shape: found.map(line => line.getAttribute('d')).join() }
   return dots
 }
 
-/** A soft ring from each live edge, twice: a new minute has just landed there. */
-const ring = (delay = 0): void => dots?.list.forEach((dot, i) => {
-  dot.ring.animate([{ scale: 1, opacity: .55 }, { scale: feel().ring, opacity: 0, offset: .75 }, { scale: feel().ring, opacity: 0 }], { duration: 2200, delay: delay + i * 160, iterations: 2, easing: 'ease-out' })
+/**
+ * A soft ring from each live edge, twice: a new minute has just landed there.
+ * The rings are boxes over the graph (.pulse-oc is exactly its size), not circles in it:
+ * Chrome repaints the graph for every frame of a circle, for five seconds beside the video.
+ */
+const ring = (delay = 0): void => dots?.list.forEach(({ at, fill }, i) => {
+  const { chart } = dots!
+  const { width, height } = chart.viewBox.baseVal
+  const box = document.createElement('i')
+  box.className = 'pulse-live-ring'
+  box.setAttribute('aria-hidden', 'true')
+  box.style.cssText = `background:${fill};left:${at.x / width * 100}%;top:${at.y / height * 100}%`
+  chart.after(box)
+  rings.push(box)
+  box.animate([{ scale: 1, opacity: .55 }, { scale: feel().ring, opacity: 0, offset: .75 }, { scale: feel().ring, opacity: 0 }], { duration: 2200, delay: delay + i * 160, iterations: 2, easing: 'ease-out' }).onfinish = () => box.remove()
 })
 
 /** Dots stay only at a live edge: a replay, or a zoom into the past, has none. */
 function follow(): void {
   const chart = panel?.querySelector<SVGSVGElement>(CHART)
   if (!chart?.hasAttribute('data-chart-live') || still()) {
-    dots?.group.remove()
-    dots = undefined
+    clear()
     return
   }
   if (performance.now() < openUntil) return
