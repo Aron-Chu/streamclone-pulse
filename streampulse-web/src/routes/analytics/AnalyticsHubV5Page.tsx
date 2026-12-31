@@ -564,6 +564,7 @@ export default function AnalyticsHubV5Page() {
             backendUrl={getBackendUrl()}
             loading={hubSettling}
             onRetry={hub.retryBlocked ? undefined : hub.refresh}
+            retryPaused={hub.retryBlocked}
             retryDisabled={hub.refreshing || hub.hubReadRunning || hub.hubReadPending}
             pending={hub.hubReadPending}
             late={hub.hubReadLate}

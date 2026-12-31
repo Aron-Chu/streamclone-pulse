@@ -21,6 +21,8 @@ export interface HubDataHealthBannerProps {
   loading?: boolean
   /** Re-requests the hub now instead of waiting for the next poll. */
   onRetry?: () => void
+  /** The server asked for a pause: no Try again yet, and the next read starts by itself. */
+  retryPaused?: boolean
   /** A hub request is already in flight; Try again stays in place but cannot restart it. */
   retryDisabled?: boolean
   /** The hub read still runs with no answer on screen. */
@@ -55,6 +57,7 @@ export function HubDataHealthBanner({
   backendUrl,
   loading = false,
   onRetry,
+  retryPaused = false,
   retryDisabled = false,
   pending = false,
   late = false,
@@ -87,7 +90,7 @@ export function HubDataHealthBanner({
         ? 'Live data is unavailable right now.'
         : 'Could not refresh hub data. Showing the last loaded snapshot.',
       // Only a slow answer adds something for a visitor; a server's own words ("HTTP 503") don't.
-      detail: error === HUB_TIMEOUT_MESSAGE ? error : undefined,
+      detail: retryPaused ? 'This page tries again by itself soon.' : error === HUB_TIMEOUT_MESSAGE ? error : undefined,
     })
   }
 

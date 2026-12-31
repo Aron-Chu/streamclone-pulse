@@ -266,6 +266,8 @@
   color: var(--ha-text-2);
   text-align: center;
 }
+.hub-act .hub-act-state .hx-empty { display: grid; justify-items: center; gap: 10px; max-width: 48ch; padding: 0 16px; }
+.hub-act .hub-act-state .hx-empty svg { width: 24px; height: 24px; color: var(--ha-text-3); }
 
 /* ---------- narrow tablet and phone ---------- */
 @container hubact (max-width: 869px) {

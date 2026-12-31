@@ -112,7 +112,7 @@ export function SessionLifecycleMeta({
             ? <span data-session-time-range>{fromAt > 0 ? <><span className="ssp-range-day">{rangeLine.slice(0, fromAt)}</span>{rangeLine.slice(fromAt)}</> : rangeLine}</span>
             : streamedLine ? <span data-session-streamed>{streamedLine}</span> : <RelativeTimeText prefix="Started" value={startedAt} />}
           {lifecycle ? <span role="status" className={lifecycle.phrase === 'Not known if this stream has ended' ? 'ssp-unknown' : 'sr-only'}>
-            {lifecycle.phrase === 'Not known if this stream has ended' ? lifecycle.phrase : '. ' + lifecycle.sentence}
+            {lifecycle.phrase === 'Not known if this stream has ended' ? '· ' + lifecycle.phrase : '. ' + lifecycle.sentence}
           </span> : null}
         </span>
       ) : lifecycle ? (

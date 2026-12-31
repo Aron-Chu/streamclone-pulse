@@ -801,7 +801,7 @@
   }
   .sl-dock .hv5-dock-btn:hover { background: hsl(var(--sc-accent-surface)); }
   .sl-dock .hv5-dock-btn[aria-expanded="true"] { border-color: #5eead4; }
-  .sl-dock .hv5-dock-btn:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+  .sl-dock .hv5-dock-btn:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
   .sl-dock .hv5-dock-btn .hv5-ico { width: 18px; height: 18px; }
   .sl-dock + .site-header__actions { margin-left: 0; }
 }
@@ -965,7 +965,7 @@
 }
 
 .sl-ticker__pause:hover { color: hsl(var(--sc-foreground)); }
-.sl-ticker__pause:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+.sl-ticker__pause:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
 
 .sl-ticker__track {
   display: flex;
@@ -1168,7 +1168,7 @@
 .sl-cue__btn svg { width: 30px; height: 30px; }
 .sp-landing a.sl-cue:hover .sl-cue__btn { border-color: rgb(255 255 255 / 0.4); background: rgb(39 39 42 / 0.9); }
 .sp-landing a.sl-cue:focus-visible { outline: none; }
-.sp-landing a.sl-cue:focus-visible .sl-cue__btn { outline: 2px solid #c4b5fd; outline-offset: 3px; }
+.sp-landing a.sl-cue:focus-visible .sl-cue__btn { outline: 2px solid #5eead4; outline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .sl-cue__btn { animation: sl-cue-nudge 1.5s cubic-bezier(0.45, 0, 0.55, 1) 0.6s 3; }

@@ -43,6 +43,11 @@ describe('SiteHeader (one bar on every page, 11-24)', () => {
     expect(current('/analytics/moments/abc')).toEqual([['Hub', null], ['Moments', 'true'], ['Help', null]])
     expect(current('/help')).toEqual([['Hub', null], ['Moments', null], ['Help', 'page']])
     expect(current('/')).toEqual([['Hub', null], ['Moments', null], ['Help', null]])
+    // guides and developer pages are part of Help
+    for (const path of ['/guides', '/guides/find-a-stream-moment', '/docs', '/docs/api']) {
+      expect(current(path)).toEqual([['Hub', null], ['Moments', null], ['Help', 'true']])
+    }
+    expect(current('/docsify')).toEqual([['Hub', null], ['Moments', null], ['Help', null]])
     expect(current('/analyticsx')).toEqual([['Hub', null], ['Moments', null], ['Help', null]])
   })
 
