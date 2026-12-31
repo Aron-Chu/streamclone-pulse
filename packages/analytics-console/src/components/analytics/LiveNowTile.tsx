@@ -11,6 +11,8 @@
  * error), so it also hides once the newest measured minute (`lastMinuteMs`, what the header's "Updated" names)
  * is over 10 minutes old, checked on the same 5-minute tick. The package can't import WEB's hubFormat.ts
  * (twitchLivePreviewUrlFresh, a 3-minute bucket), so the URL is built here.
+ * `held` keeps the tile's box, empty, while the page is still asking whether this is the channel's newest stream:
+ * arriving later, the picture squeezed the line beside it onto one more row and moved the whole page down on a phone.
  * Styles: WEB/src/ui/charts/sp-session-page.css (`.ssp-live`).
  */
 import { useEffect, useState } from 'react'
@@ -31,7 +33,7 @@ export function liveNowPreviewUrl(login: string, nowMs: number, width = 640, hei
   return `https://static-cdn.jtvnw.net/previews-ttv/live_user_${slug}-${width}x${height}.jpg?t=${bucket}`
 }
 
-export function LiveNowTile({ login, lastMinuteMs, now = Date.now }: { login: string; lastMinuteMs: number | null; now?: () => number }) {
+export function LiveNowTile({ login, lastMinuteMs, held = false, now = Date.now }: { login: string; lastMinuteMs: number | null; held?: boolean; now?: () => number }) {
   const [nowMs, setNowMs] = useState(() => now())
   const [failed, setFailed] = useState<string | null>(null)
 
@@ -43,6 +45,7 @@ export function LiveNowTile({ login, lastMinuteMs, now = Date.now }: { login: st
   const src = liveNowPreviewUrl(login, nowMs, 440, 248)
   if (!src || failed === src) return null
   if (lastMinuteMs == null || !Number.isFinite(lastMinuteMs) || nowMs - lastMinuteMs > LIVE_NOW_STALE_MS) return null
+  if (held) return <span className="ssp-live ssp-live-held" data-live-now-held aria-hidden="true" />
   return (
     <a
       className="ssp-live"
