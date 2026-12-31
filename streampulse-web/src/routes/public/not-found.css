@@ -1,0 +1,38 @@
+/* "There’s no page here" (pick 5A, 31 Dec). The search box is the home page's (landing.css), a little smaller and with
+   no key hint or glass: the bar above already has both. */
+.app-shell .nf .sl-search { margin-top: 20px; }
+.app-shell .nf .sl-search .hv5-field { height: 54px; padding: 0 6px 0 18px; border-radius: 10px; box-shadow: none; }
+.app-shell .nf .sl-search .hv5-field:focus-within { box-shadow: 0 0 0 4px rgb(94 234 212 / 0.16); }
+.app-shell .nf .sl-search .hv5-field > :is(.hv5-ico, .hv5-kbd) { display: none; }
+.app-shell .nf .sl-search .hv5-field input { font-size: 16px; font-weight: 400; }
+.app-shell .nf .sl-search .hv5-hero-go { height: 42px; padding: 0 18px; border-radius: 8px; font-weight: 700; }
+.app-shell .nf .sl-search .hv5-sugg { top: 62px; border-radius: 10px; }
+
+.app-shell .nf-live { margin-top: 32px; }
+.app-shell .nf-live h2 { margin: 0 0 10px; font-size: 1.0625rem; }
+.app-shell .nf-live ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.app-shell .nf-live li { min-width: 0; max-width: none; margin: 0; }
+/* Each card is one link, so it takes a card's look, over .public-document's in-text link rule. */
+.app-shell .nf-live li .nf-card:not(.btn, .sc-btn), .app-shell .nf-live li.nf-card { display: block; overflow: hidden; border-radius: 10px; background: var(--bg-surface); color: var(--text-primary); text-decoration: none; }
+.app-shell .nf-live li a.nf-card:not(.btn, .sc-btn):is(:hover, :active) { background: var(--bg-elevated); }
+.app-shell .nf-live a.nf-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.nf-pic { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; object-fit: cover; }
+.nf-who { display: flex; align-items: center; gap: 9px; min-height: 56px; padding: 8px 12px; }
+.nf-who .hv5-av { flex: none; border-radius: 50%; object-fit: cover; }
+.nf-who .hv5-mono { display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.nf-words { min-width: 0; }
+.nf-words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nf-words b { font-size: 14px; font-weight: 700; line-height: 18px; }
+.nf-words span { color: var(--text-muted); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+/* A long game name is cut short, never the viewers after it. */
+.nf-words > span { display: flex; white-space: pre; }
+.nf-game { overflow: hidden; text-overflow: ellipsis; }
+.nf-dot, .nf-watching { flex: none; }
+.nf-wait .nf-pic { background: var(--bg-elevated); }
+.app-shell .nf .public-document__actions { margin-top: 24px; }
+
+@media (max-width: 900px) { .app-shell .nf-live ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+/* Narrow cards: the game and the viewers take a line each, so neither is cut to nothing. */
+@media (max-width: 600px), (min-width: 901px) and (max-width: 1120px) { .nf-dot { display: none; } .nf-words > span { display: block; } .nf-game, .nf-watching { display: block; } .nf-who { align-items: flex-start; min-height: 72px; padding-top: 11px; } }
+@media (max-width: 300px) { .app-shell .nf-live ul { grid-template-columns: minmax(0, 1fr); } }
+@media (scripting: none) { .app-shell .nf-live { display: none; } }

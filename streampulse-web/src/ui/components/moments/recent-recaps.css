@@ -1,0 +1,26 @@
+/* Recent recaps on Moments (pick 4A, 31 Dec). Its head is the page's own day head, but the line under it is never cut short. */
+.mr-rr { margin-top: 22px; }
+.mr-rr .mr-head { flex-wrap: wrap; gap: 2px 14px; margin-bottom: 14px; }
+.mr-rr .mr-meta { overflow: visible; white-space: normal; }
+.mr-rr-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 18px; margin: 0; padding: 0; list-style: none; }
+.mr-rr-card { position: relative; min-width: 0; }
+.mr-rr-art { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 8px; color: #fff; }
+.mr-rr-art img { width: 40%; height: 62%; object-fit: contain; }
+.mr-rr-letters { font-size: 40px; font-weight: 700; letter-spacing: -0.03em; }
+.mr-rr-time { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 6px; background: rgb(0 0 0 / 0.78); font-size: 13px; font-weight: 700; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.mr-rr-who { display: flex; align-items: center; gap: 9px; margin-top: 10px; }
+.mr-rr-who > div { min-width: 0; }
+.mr-rr-face { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--fma-panel); color: var(--fma-text); font-size: 12px; font-weight: 600; object-fit: cover; }
+.mr-rr-who h3 { overflow: hidden; margin: 0; font-size: 14px; font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.mr-rr-who h3 a { color: var(--fma-text); text-decoration: none; }
+/* The whole card opens the recap. */
+.mr-rr-who h3 a::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+.mr-rr-card:hover h3 a { text-decoration: underline; text-underline-offset: 3px; }
+.mr-rr-card:active .mr-rr-art { filter: brightness(0.9); }
+.mr-rr-who h3 a:focus-visible { outline: none; }
+.mr-rr-who h3 a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; }
+.mr-rr-who p { margin: 0; color: var(--fma-sub); font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 960px) { .mr-rr-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; } }
+@media (max-width: 300px) { .mr-rr-row { grid-template-columns: minmax(0, 1fr); } }
+@media (forced-colors: active) { .mr-rr-art { forced-color-adjust: none; } }

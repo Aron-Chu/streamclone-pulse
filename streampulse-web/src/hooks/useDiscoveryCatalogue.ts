@@ -36,7 +36,10 @@ export function useRankedRetention(enabled: boolean, login = '') {
   useEffect(() => {
     if (!enabled) return
     const request = new AbortController()
-    setState(previous => keepsArchive(previous, login, manualVersion) || ((!discard || previous.manualVersion === manualVersion)
+    // A background recheck of an archive that failed keeps the failure on screen until there is an answer,
+    // so what the page shows in its place (the newest recaps) stays put.
+    setState(previous => previous.leaseKey === leaseKey && previous.error ? { ...previous, key, loading: true }
+      : keepsArchive(previous, login, manualVersion) || ((!discard || previous.manualVersion === manualVersion)
       && previous.localUTCDate === localUTCDate && previous.login === login && previous.availability
       && previous.expiresAt && performance.now() < previous.expiresAt && !previous.error)
       ? { ...previous, key, leaseKey, loading: true }
@@ -113,10 +116,10 @@ export function useRankedRetention(enabled: boolean, login = '') {
     empty,
     manualVersion: current ? state.manualVersion : 0,
     loading: pending && !current, rechecking: pending && current,
-    error: enabled && state.key === key ? state.error : '',
-    notDeployed: enabled && state.key === key && state.errorKind === 'not_deployed',
+    error: enabled && state.leaseKey === leaseKey ? state.error : '',
+    notDeployed: enabled && state.leaseKey === leaseKey && state.errorKind === 'not_deployed',
     /** The archive answered that it is unavailable: switched off, or a read failed. */
-    notOpen: enabled && state.key === key && state.errorKind === 'not_open',
+    notOpen: enabled && state.leaseKey === leaseKey && state.errorKind === 'not_open',
     refresh, invalidate }
 }
 

@@ -24,35 +24,89 @@
   .analytics-console header[data-session-header] .ssl-h1-date { margin-left: 0; white-space: nowrap; }
 }
 
-/* ---------- four totals, each with its second line ---------- */
+/* ---------- the stats row (choices board 31 Dec, 2A): the busiest minute, then four totals, one joined row ---------- */
+.sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) repeat(4, minmax(0, 1fr));
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.03);
+}
+.sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row][data-no-busiest] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row] > .sc-stat-card {
+  padding: 12px 16px;
+  border: 0;
+  border-left: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 0;
+  background: none;
+}
+.sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-no-busiest] > .sc-stat-card:first-child { border-left-color: transparent; }
+.ssl-busy { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px 16px; }
+.ssl-busy-e { flex: none; width: 52px; height: 52px; object-fit: contain; }
+.ssl-busy-ini { display: grid; place-items: center; border-radius: 8px; background: rgb(255 255 255 / 0.06); font-size: 20px; font-weight: 700; color: #d4d4d8; }
+.ssl-busy-t { display: grid; flex: 1; min-width: 0; }
+.ssl-busy-l { font-size: 12px; font-weight: 600; line-height: 16px; color: #a1a1aa; }
+.ssl-busy-v { margin-top: 2px; font-size: 26px; font-weight: 800; line-height: 32px; color: #fff; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ssl-busy-s { min-height: 16px; margin-top: 2px; overflow-wrap: anywhere; font-size: 12px; line-height: 16px; color: #a1a1aa; font-variant-numeric: tabular-nums; }
+.ssl-busy-go {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #5eead4;
+  font-size: 14px;
+  color: #04211c;
+  cursor: pointer;
+}
+.ssl-busy-go:hover { background: #99f6e4; }
+.ssl-busy-go:focus-visible { outline: 2px solid #99f6e4; outline-offset: 2px; }
+.ssl-busy-go svg { width: 12px; height: 12px; fill: currentColor; }
+@media (max-width: 1199px) {
+  /* no room for five in a row: the busiest minute takes its own line over the four totals */
+  .sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ssl-busy { grid-column: 1 / -1; border-bottom: 1px solid rgb(255 255 255 / 0.1); }
+  .sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row] > .ssl-busy + .sc-stat-card { border-left-color: transparent; }
+}
 .analytics-console [data-session-stat-row] .ssl-sub {
   margin-top: 4px;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: 12px;
+  font-weight: 400;
   line-height: 16px;
   color: #a1a1aa;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  /* a long line ("of 8h 15m · first 4m 23s not tracked") takes a second one: a fact is never cut off */
+  white-space: normal;
   font-variant-numeric: tabular-nums;
   /* held empty while the figures load (StatCard subSlot), so the cards and everything under them stay put */
   min-height: 16px;
 }
 @media (max-width: 639px) {
-  /* four tiles two by two (the shipped six sit three across) */
-  .analytics-console[data-analytics-console-shell] [data-session-stat-row][data-session-stats-v2] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  /* a half-width tile has no room for one line: the second line wraps instead of cutting off */
-  .analytics-console [data-session-stat-row] .ssl-sub { white-space: normal; }
-  /* ... up to two lines, and both are held while it loads */
-  .analytics-console [data-session-stat-row] .ssl-sub {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    min-height: 32px;
-  }
+  /* the four totals two by two (the shipped six sit three across) */
+  .sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row],
+  .sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row][data-no-busiest] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row] > .sc-stat-card { padding: 10px 12px; }
+  .sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row] > .sc-stat-card:nth-last-child(-n + 2) { border-top: 1px solid rgb(255 255 255 / 0.1); }
+  .sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row] > .sc-stat-card:nth-last-child(even) { border-left-color: transparent; }
+  .ssl-busy { gap: 12px; padding: 12px; }
+  .ssl-busy-e { width: 44px; height: 44px; }
+  .ssl-busy-v { font-size: 22px; line-height: 28px; }
+  .ssl-busy-go { padding: 0 14px; }
+  /* a half-width tile often needs two lines, so both are held while it loads */
+  .analytics-console [data-session-stat-row] .ssl-sub { min-height: 32px; }
   /* so a tile beside one whose second line wraps keeps its figure under its label, not pushed down by the slack */
   .analytics-console [data-session-stats-v2] .sc-stat-card__value { margin-top: 0; }
+}
+
+/* at 400% zoom the time and the button take a line each */
+@media (max-width: 360px) {
+  .ssl-busy { flex-wrap: wrap; }
+  .ssl-busy-go { flex: 1 0 100%; justify-content: center; }
 }
 
 /* ---------- the number cards that switch the graph's lines (StatCard `line`) ---------- */
@@ -63,9 +117,10 @@
   letter-spacing: 0;
   cursor: pointer;
 }
-.sc-analytics-console .analytics-console .ssl-card:hover { border-color: rgb(255 255 255 / 0.28); background-color: rgb(255 255 255 / 0.06); }
-.sc-analytics-console .analytics-console .ssl-card:focus-visible { outline: 2px solid #99f6e4; outline-offset: 2px; }
-.sc-analytics-console .analytics-console .ssl-card[aria-pressed='true'] { border-color: #5eead4; box-shadow: inset 0 0 0 1px #5eead4; }
+.sc-analytics-console .analytics-console[data-analytics-console-shell] .ssl-stats[data-session-stat-row] > .ssl-card:hover { background: rgb(255 255 255 / 0.05); }
+/* the row clips at its own corners, so the ring sits inside the card */
+.sc-analytics-console .analytics-console .ssl-card:focus-visible { outline: 2px solid #99f6e4; outline-offset: -3px; }
+.sc-analytics-console .analytics-console .ssl-card[aria-pressed='true'] { box-shadow: inset 0 0 0 2px #5eead4; }
 .ssl-card-l { display: flex; align-items: center; gap: 7px; }
 /* a filled mark is a line on the graph; a hollow one is a line that is off */
 .ssl-card-sw { flex: none; box-sizing: border-box; width: 10px; height: 10px; border: 2px solid var(--ssl-line); border-radius: 3px; background: var(--ssl-line); }
@@ -87,17 +142,6 @@
 /* a phone's toolbar stays one row: the plot's own label already names the line */
 @media (max-width: 639px) {
   .ssl-all span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-
-@media (max-width: 639px) {
-  /* the shipped phone row has no boxes; a card you press keeps its own, and the plain one lines up with it */
-  .sc-analytics-console .analytics-console[data-analytics-console-shell] [data-session-stats-v2][data-session-stat-row] .sc-stat-card {
-    padding: 10px 12px;
-    border: 1px solid rgb(255 255 255 / 0.1);
-    background: rgb(255 255 255 / 0.03);
-  }
-  .sc-analytics-console .analytics-console[data-analytics-console-shell] [data-session-stats-v2][data-session-stat-row] .ssl-card[aria-pressed='true'] { border-color: #5eead4; }
-  .analytics-console[data-analytics-console-shell] [data-session-stat-row][data-session-stats-v2] { gap: 8px; }
 }
 
 /* ---------- streams list: the shipped row, tidied (25 Dec) ---------- */

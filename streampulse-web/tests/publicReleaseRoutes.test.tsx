@@ -111,7 +111,9 @@ describe('public release routes', () => {
   it('renders a useful 404 instead of silently redirecting', () => {
     renderRoute(<NotFound />)
     const page = screen.getByTestId('not-found')
-    expect(within(page).getByRole('heading', { name: /page not found/i })).toBeTruthy()
+    expect(within(page).getByRole('heading', { level: 1, name: 'There’s no page here' })).toBeTruthy()
+    expect(within(page).getByRole('combobox')).toBeTruthy()
     expect(within(page).getByRole('link', { name: /open the hub/i }).getAttribute('href')).toBe('/analytics')
+    expect(within(page).getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('/help')
   })
 })

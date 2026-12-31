@@ -541,6 +541,7 @@ writeFileSync(
     description: 'The requested URL is not a public StreamPulse page.',
     canonicalPath: null,
     robots: 'noindex,nofollow',
+    preloads: pagePreloads(['src/routes/public/NotFound.tsx']),
   }),
 )
 

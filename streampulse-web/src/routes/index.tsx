@@ -10,7 +10,6 @@ import '../ui/tokens.css'
 import './account/account.css'
 import './public/support.css'
 import './public/growth-guides.css'
-import NotFound from './public/NotFound'
 import { PageErrorBoundary } from '../ui/PortalErrorBoundary'
 import { PublicLayout } from '../ui/components/PublicLayout'
 import { useHashScrollHold } from '../ui/RouteScrollManager'
@@ -116,6 +115,7 @@ const SupporterThanks = onDemandPage(() => import('./public/SupporterThanks'))
 const Discord = onDemandPage(() => import('./public/Discord'))
 const Changelog = onDemandPage(() => import('./public/Changelog'))
 const BrainChat = onDemandPage(() => import('./public/BrainChat'))
+const NotFound = onDemandPage(() => import('./public/NotFound'))
 
 type LocalizedModule = typeof import('./public/localized/es')
 
@@ -207,6 +207,8 @@ function accountPage(Page: ComponentType) {
 export function preloadOpeningPage(pathname: string): Promise<void> {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
   const page = DATA_PAGES_BUILT && DATA_PAGE_PATH.test(path) ? dataPageAt(path) : OPENING_PAGES[path]
+    // An address no page has is served the 404 document, whatever it is.
+    ?? (document.querySelector('#root [data-testid="not-found"]') ? NotFound : undefined)
   return page?.preload() ?? Promise.resolve()
 }
 

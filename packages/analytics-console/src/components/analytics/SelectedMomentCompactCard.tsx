@@ -389,14 +389,16 @@ export function openedFromPlot(): boolean {
   return nowMs() - lastPlotGesture < 1000
 }
 
-/** The Play token for the locked moment, or null when the request names another moment (or none). */
+/** The Play token for the locked moment, or for a picked minute that holds none; null when the request names another. */
 function playRequestFor(
   model: SessionBarStripModel,
   request: { offsetSeconds: number; token: number } | null | undefined,
 ): number | null {
   const locked = model.lockedMoment
-  if (!request || !locked || model.vod.playAt == null) return null
-  return Math.abs(locked.offsetSec - request.offsetSeconds) < 1 ? request.token : null
+  if (!request || model.vod.playAt == null) return null
+  if (locked) return Math.abs(locked.offsetSec - request.offsetSeconds) < 1 ? request.token : null
+  const { startSec, endSec } = model.span
+  return endSec - startSec <= 60 && request.offsetSeconds > startSec - 1 && request.offsetSeconds < endSec ? request.token : null
 }
 
 /** Walk up from the strip to the chart that owns it and read its plot's top. */
