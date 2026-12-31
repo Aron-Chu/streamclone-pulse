@@ -110,7 +110,7 @@ Free, with no account needed. Live charts cover Twitch's busiest channels. Other
 
 • Compare chat and 7TV emote activity by minute. Point to the chart for the numbers.
 • Select Top Moments to see which emotes people used. Save a timestamp in My Moments.
-• Open Past Streams for the recap of a tracked broadcast. When a Twitch VOD is available, Watch plays the best minutes one after another and Jump takes you to any of them.
+• From Past Streams, open a tracked broadcast's Twitch VOD to see its recap in the panel. There, Watch plays the best minutes one after another and Jump takes you to any of them.
 • Join a stream late and Catch up plays its biggest minutes so far, then takes you back to live. It needs a replay of that stream.
 • Select a moment with a matching replay and choose Clip. A new Twitch tab opens at that time and asks Twitch to open its editor. You need to be signed in to Twitch and the channel must allow clips. You decide whether to publish.
 • Use FX to add a colour, motion or frame prefix to a chat draft. People without StreamPulse see the prefix as typed. You control when to send.
