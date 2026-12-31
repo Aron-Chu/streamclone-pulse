@@ -92,7 +92,6 @@ export interface PulseOverviewChartProps {
   emptyMessage?: string
   loading?: boolean
   isLive?: boolean
-  emoteSyncTone?: 'ok' | 'warn' | 'muted'
   /** The chat bars' top, in messages a minute, for a scale shown outside the chart (the live legend); null with no chat. */
   onChatScaleChange?: (top: number | null) => void
   overlayLines?: EmoteOverlaySeries[]

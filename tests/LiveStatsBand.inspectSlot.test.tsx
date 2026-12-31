@@ -108,6 +108,14 @@ describe('LiveStatsBand chart layout', () => {
     expect(markup.indexOf('data-chart-moment-toggle="true"')).toBeLessThan(chartIdx)
   })
 
+  it("looks the same whatever state the server's emote list is in, and never prints the server's own words", () => {
+    const band = (payload: PulsePayload) => renderToStaticMarkup(<LiveStatsBand payload={payload} backendUrl="http://localhost:8081" currentOffsetSeconds={600} />)
+    const plain = band(makePayload([]))
+    for (const state of ['ready', 'syncing', 'stale', 'unavailable', 'aggregate_only'] as const) {
+      expect(band({ ...makePayload([]), emoteSync: { state, message: 'Emotes stale — using cached set' } }), state).toBe(plain)
+    }
+  })
+
   it('keeps accessible zoom buttons beside the rail in the compact sidebar', () => {
     const markup = renderToStaticMarkup(
       <LiveStatsBand

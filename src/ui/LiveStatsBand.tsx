@@ -70,7 +70,6 @@ import {
 } from './extensionChartAdapter.ts'
 import { firstViewerOffsetSeconds, firstActiveRollupOffset, isUnrecordedMinute, minuteEmoteTotal } from './chartRollupUtils.ts'
 import { LiveMetricIcon } from './liveMetricIcons.tsx'
-import { emoteSyncStatusLabel, emoteSyncStatusTone } from './emoteSync.ts'
 import { overlayTextLinkButton } from './momentReasonStyles.ts'
 import { PulseSectionCard } from './PulseSectionCard.tsx'
 import { resolveMostReactedHeat, sortLiveHeatPoints } from './mostReacted.ts'
@@ -795,10 +794,8 @@ export function LiveStatsBand({
     setFocusedSeriesKey(current => (current === seriesKey ? null : seriesKey))
   }, [])
 
-  const emoteSyncTone = emoteSyncStatusTone(payload.emoteSync)
   // The raw minutes chat's avg · 5m reads, not the chart's merged buckets.
   const emoteAvg5m = useMemo(() => emoteAveragesFromRollups(extensionRollupsForDerivation(payload), 5), [payload])
-  const emoteSyncLabel = emoteSyncStatusLabel(payload.emoteSync)
   const selectedOffsetSeconds = selectedRollup?.offsetSeconds ?? null
 
   const chartGames = useMemo(
@@ -1287,10 +1284,10 @@ export function LiveStatsBand({
           : viewerAvailability === 'absent' && viewerLaneExpected
         ? 'Viewer data unavailable'
         : null
-  // The lane is never green (emote sync speaks only when not ready): amber when
-  // viewer samples are behind or missing, or emotes are syncing; muted otherwise.
+  // Amber when viewer samples are behind or missing, muted otherwise. The state of
+  // the server's emote list (payload.emoteSync) is not shown: nobody watching can act on it.
   const chartStatusStyle = {
-    color: (emoteSyncLabel && emoteSyncTone === 'warn') || (viewerStatusText && autoUpdate && !viewerWarming && (viewerPaused || viewerAvailability === 'absent'))
+    color: viewerStatusText && autoUpdate && !viewerWarming && (viewerPaused || viewerAvailability === 'absent')
       ? ink('#fcd34d')
       : theme.textMuted,
   }
@@ -1358,10 +1355,7 @@ export function LiveStatsBand({
         ? `Available coverage · ${formatMomentOffset(chartCoverageStartSeconds)}–${formatMomentOffset(chartRailDurationSeconds)}`
         : `Viewing ${formatMomentOffset(view.startSeconds)} – ${formatMomentOffset(view.endSeconds)}`
   }
-  const chartStatusText = [
-    emoteSyncLabel,
-    viewerStatusText,
-  ].filter(Boolean).join(' · ')
+  const chartStatusText = viewerStatusText
   // O1 coverage: one line under the chart, a dot and words. The dot is the
   // state: green while this live stream is recorded now, amber when minutes
   // or viewer samples are missing, muted once the stream has ended.
@@ -1699,7 +1693,6 @@ export function LiveStatsBand({
               emptyMessage={chartEmpty}
               loading={chartLoading}
               isLive={isLive}
-              emoteSyncTone={emoteSyncTone}
               onChatScaleChange={setChatScaleTop}
             />
           </div>
