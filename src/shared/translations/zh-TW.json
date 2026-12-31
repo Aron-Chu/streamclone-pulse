@@ -714,5 +714,9 @@
   "Your battery against a usual stream": "你的電量與一般直播時長",
   "What chat is starting to use": "聊天室開始使用的表情",
   "When they usually go live": "通常的開播時間",
-  "Show": "顯示"
+  "Show": "顯示",
+  "Pulse charts this stream’s chat. Click Chat for Twitch chat.": "Pulse 會把這場直播的聊天熱度畫成圖表。按「Chat」可回到 Twitch 聊天室。",
+  "Dismiss": "知道了",
+  "{n}× usual": "平常的 {n} 倍",
+  "Twitch VOD frame": "Twitch VOD 畫面"
 }

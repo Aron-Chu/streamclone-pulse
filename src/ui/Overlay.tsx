@@ -2404,11 +2404,11 @@ function OverlayMain({
       {/* Once, in the sidebar where the Chat tab is: what Pulse is, and the way back to chat. */}
       {firstRunShown && (sidebarBodyOnly || showSidebarTabs) && !sidebarChatOnly && !nothingToChart ? (
         <p className={`pulse-state-text${firstRunLeaving ? ' pulse-exit' : ''}`} data-pulse-first-run="true" {...(firstRunLeaving ? EXITING : null)}>
-          Pulse charts this stream’s chat. Click Chat for Twitch chat.{' '}
+          {t('Pulse charts this stream’s chat. Click Chat for Twitch chat.')}{' '}
           <button type="button" className="pulse-link-btn" onClick={() => {
             setFirstRunLine(false)
             void setFirstRunLineDismissed().catch(() => undefined)
-          }}>Dismiss</button>
+          }}>{t('Dismiss')}</button>
         </p>
       ) : null}
 
@@ -2918,7 +2918,7 @@ export function startedLead(startedAt: string, now = Date.now()): string | undef
   const seconds = Math.max(0, Math.floor((now - start) / 1000))
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
-  return `${hours ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`} · ${t('started')} ${clockTime(start)}`
+  return `${hours ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`} · ${t('started')} ${clockTime(start).replace(' ', '\u00a0')}`
 }
 
 /** Answers that retrying cannot change. */

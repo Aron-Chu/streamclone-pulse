@@ -1402,7 +1402,7 @@ export function LiveStatsBand({
     ? viewerMetricValue / usualViewers
     : null
   const viewerMetricMeta = usualRatio != null
-    ? <span className="pulse-usual" data-tone={usualTone(usualRatio)} title={`Usual: ${formatNumber(Math.round(usualViewers!))} viewers, from past streams`}>{usualRatio.toFixed(1)}× usual</span>
+    ? <span className="pulse-usual" data-tone={usualTone(usualRatio)} title={`Usual: ${formatNumber(Math.round(usualViewers!))} viewers, from past streams`}>{t('{n}× usual').replace('{n}', usualRatio.toFixed(1))}</span>
     : viewerHeadline.lastKnown != null
     ? `Last known ${formatNumber(viewerHeadline.lastKnown)} · ${formatFreshnessAge(liveMetadata?.freshnessSeconds)}`
     // No line until there is a 5m change to show: "unknown" under a count read as if the count were missing.

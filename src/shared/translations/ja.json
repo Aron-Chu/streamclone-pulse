@@ -714,5 +714,9 @@
   "Your battery against a usual stream": "バッテリーと普段の配信時間",
   "What chat is starting to use": "チャットが使い始めたエモート",
   "When they usually go live": "普段の配信日時",
-  "Show": "表示"
+  "Show": "表示",
+  "Pulse charts this stream’s chat. Click Chat for Twitch chat.": "Pulseはこの配信のチャットの動きをグラフにします。「Chat」を押すとTwitchのチャットに戻ります。",
+  "Dismiss": "閉じる",
+  "{n}× usual": "いつもの{n}倍",
+  "Twitch VOD frame": "TwitchのVODの画面"
 }

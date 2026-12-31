@@ -496,7 +496,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     if (card) {
       const url = await vodFrame(at, view.peak - (at?.vodOriginDeltaSeconds ?? 0), 360)
       const exact = url ? await loaded(url) : null
-      if (exact) return framed('Twitch VOD frame', '#22d3ee', exact)
+      if (exact) return framed(t('Twitch VOD frame'), '#22d3ee', exact)
     } else if (view.exact) void vodFrame(at, view.peak - (at?.vodOriginDeltaSeconds ?? 0), 160)
     const pictures = await asked
     const tile = pictures && vodTile(pictures, view.peak - (at?.vodOriginDeltaSeconds ?? 0))

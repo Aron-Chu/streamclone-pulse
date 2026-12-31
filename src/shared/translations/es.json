@@ -714,5 +714,9 @@
   "Your battery against a usual stream": "Tu batería frente a un directo normal",
   "What chat is starting to use": "Lo que el chat empieza a usar",
   "When they usually go live": "Cuándo suele transmitir",
-  "Show": "Mostrar"
+  "Show": "Mostrar",
+  "Pulse charts this stream’s chat. Click Chat for Twitch chat.": "Pulse muestra la actividad del chat de este directo. Pulsa Chat para ver el chat de Twitch.",
+  "Dismiss": "Cerrar aviso",
+  "{n}× usual": "{n}× lo habitual",
+  "Twitch VOD frame": "Imagen del VOD de Twitch"
 }

@@ -270,7 +270,8 @@ function ActivityFigures({ line }: { line: string }) {
         return (
           <Fragment key={index}>
             {index > 0 ? ' · ' : null}
-            {figure ? <><b className="pulse-sel-fig">{figure[1]}</b>{figure[2]}</> : part}
+            {/* A figure and its unit wrap together. */}
+            {figure ? <span style={{ whiteSpace: 'nowrap' }}><b className="pulse-sel-fig">{figure[1]}</b>{figure[2]}</span> : part}
           </Fragment>
         )
       })}

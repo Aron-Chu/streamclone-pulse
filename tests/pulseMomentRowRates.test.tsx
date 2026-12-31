@@ -56,6 +56,18 @@ describe('moment row figures', () => {
     expect(rates[1]).toBe('340 emotes/min')
   })
 
+  it('keeps the viewer figure in its own slot in another language', async () => {
+    const { uiCatalog } = await import('../src/shared/uiCatalog.ts')
+    globalThis.__pulseUiText = { language: 'pt-BR', strings: uiCatalog('pt-BR') }
+    try {
+      const { viewers, rates } = row(point)
+      expect(viewers).toMatch(/ espectadores$/)
+      expect(rates).toHaveLength(2)
+    } finally {
+      globalThis.__pulseUiText = undefined
+    }
+  })
+
   it('keeps chat/min last to drop on a chat spike, emotes/min on any other reason', () => {
     const css = panelComponentCss()
     // Other reasons: the rates run reversed, so emotes/min is the one that stays.

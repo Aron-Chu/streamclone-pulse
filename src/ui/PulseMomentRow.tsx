@@ -54,7 +54,7 @@ export function PulseMomentRow({
   // Viewers first when known, then the rates (chat/min, emotes/min).
   const counts = momentMetricsParts(point)
   // Only the viewer figure goes in the viewer slot; "No chat read" stays with the rates.
-  const viewers = counts[0]!.endsWith(' viewers') && counts.shift()
+  const viewers = counts[0]!.endsWith(` ${t('viewers')}`) && counts.shift()
   const bookmarks = useMomentBookmarks()
   const saved = !collecting && bookmarks?.canSave === true && bookmarks.savedFor({ kind: 'moment', offsetSeconds: analyticalOffset }) != null
   const ref = useRef<HTMLButtonElement>(null)
