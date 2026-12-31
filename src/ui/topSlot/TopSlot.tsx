@@ -211,12 +211,12 @@ const pairs = (rows: TubeEmote[], size: number, format = count, rise?: ReadonlyS
 const small = (icon: ReactNode, value: ReactNode, note: ReactNode, l2: string, trend?: ReactNode): Face =>
   ({ top: <>{icon}{big(value)}{note}{trend}</>, l1: <>{icon}{value}{trend}</>, l2 })
 const empty = (top: ReactNode, l2: string): Face => ({ top, l1: '—', l2 })
-// The chat rate after a figure: "/min" stays, the tail leaves a short row first; read out in words, never "/min".
+// The chat rate after a figure: "/min" stays, the tail leaves a short row after any bars; read out in words, never "/min".
 const rate = (tail: string, said: string, title?: string, bars?: ReactNode) => <><span className="pulse-top-mut pulse-top-rate" title={title} aria-hidden="true"><span>/min</span><span className="pulse-top-fit"><span>{`\u00a0· ${tail}`}</span></span>{bars}</span><span className="pulse-sr-only">{` messages a minute, ${said}`}</span></>
 /**
  * ★3B: Chat right now's last 30 s, a bar each 3 s, newest on the right, each a share of the trace's height
  * (theme.ts .pulse-top-trace sets it; a reading of 0 still draws 1 px, a second with none draws nothing).
- * On a short row "· 30 s" leaves first, then the trace's oldest bars (theme.ts .pulse-top-rate); "/min" stays.
+ * On a short row the trace's oldest bars leave first, then "· 30 s" (theme.ts .pulse-top-rate); "/min" stays.
  */
 const trace = (bars: readonly (number | null)[] = []) => {
   const most = Math.max(1, ...bars.map(n => n ?? 0))

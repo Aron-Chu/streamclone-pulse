@@ -103,7 +103,7 @@ describe('historical clip handoff', () => {
       await card(context)
       expect(clip()).toBeNull()
       expect(bookmark()).not.toBeNull()
-      expect(host.textContent).toContain('No replay')
+      expect(host.textContent).toContain('Can’t clip this moment.')
     }
     expect(open).not.toHaveBeenCalled()
   })

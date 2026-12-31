@@ -20,6 +20,7 @@ const EDGE_SECONDS = 600
  * The strongest first. Chat's busiest minute leads even where the ranking,
  * which weighs a minute against the ones around it, left it out: the stats
  * card names it. Hello and goodbye spam only counts when too little else is left.
+ * One spike runs over a few minutes, so a minute within three of a kept one is the same moment.
  */
 export function strongestPoints(ranked: readonly LiveHeatPoint[], rollups: ExtensionRollup[], count = BEST_COUNT): LiveHeatPoint[] {
   const read = ranked.filter(point => !point.missing && !point.collecting)
@@ -29,10 +30,11 @@ export function strongestPoints(ranked: readonly LiveHeatPoint[], rollups: Exten
   if (peak && inside.length >= 2 && peak.offsetSeconds >= EDGE_SECONDS && peak.offsetSeconds <= last - EDGE_SECONDS) {
     inside.unshift(minutePoint(peak, ranked))
   }
-  const seen = new Set<number>()
-  return (inside.length >= 2 ? inside : read)
-    .filter(point => !seen.has(minuteOf(point)) && seen.add(minuteOf(point)))
-    .slice(0, count)
+  const kept: LiveHeatPoint[] = []
+  for (const point of inside.length >= 2 ? inside : read) {
+    if (kept.length < count && !kept.some(other => Math.abs(minuteOf(other) - minuteOf(point)) < 3)) kept.push(point)
+  }
+  return kept
 }
 
 /** The strongest five, in the order they happened. */

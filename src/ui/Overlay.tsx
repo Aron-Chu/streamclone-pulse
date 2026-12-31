@@ -142,6 +142,7 @@ import { recapTopPoint } from './recapChartPeaks.ts'
 import { resolveRecapUiState } from './recapUiState.ts'
 import { formatPulseApiError } from './pulseApiErrors.ts'
 import { resolveJumpMomentAction, type JumpNote } from './jumpMomentAction.ts'
+import { liveOriginDelta } from './liveCards/catchUp.ts'
 import type { ChartTimelineWindow } from './chatActivityEmotes.ts'
 import type { ExtensionVodPulseResponse } from '../types/vodPulseTypes.ts'
 import { resolveVodPulseState, MAX_VOD_SECONDS } from '../vod/normalizeVodPulseFetch.ts'
@@ -2116,7 +2117,8 @@ function OverlayMain({
         context,
         payloadVodId: jumpVodId,
         payloadMode: payload?.mode === 'live_dvr' ? 'live_dvr' : payload?.mode === 'vod' ? 'vod' : undefined,
-        vodOriginDeltaSeconds: payload?.vodOriginDeltaSeconds,
+        // Live, before the server has the gap: Twitch's own uptime, as Catch up's button reads it, so both open the same second.
+        vodOriginDeltaSeconds: payload?.vodOriginDeltaSeconds ?? (payload && context.kind === 'channel' ? liveOriginDelta(payload) : undefined),
         effectiveIsLive: uiIsLive,
         payloadIsLive: payload?.isLive,
         liveCurrentOffset: payload?.currentOffsetSeconds,

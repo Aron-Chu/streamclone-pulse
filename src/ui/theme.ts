@@ -1644,12 +1644,13 @@ ${themedSelectCss}
   .pulse-top-fit > * { flex: none; line-height: 20px; }
   .pulse-top-fit:has(> .pulse-top-name) { align-content: flex-end; column-gap: 8px; flex-wrap: wrap-reverse; }
   /* Chat right now keeps the number and "/min", then the trace of its last 30 s (3 s a bar, at the row's end);
-     on a short row "· 30 s" leaves first, then the trace's oldest bars. Hidden text keeps "last 30 s" for screen readers. */
+     on a short row the trace's oldest bars leave first, then "· 30 s": Right now's rate under it covers a whole minute,
+     so two rates without it read as a mistake. Hidden text keeps "last 30 s" for screen readers. */
   .pulse-top-rate { align-items: center; display: flex; flex: 1 1 auto; }
   .pulse-top-rate > :first-child { flex: none; }
-  .pulse-top-rate .pulse-top-fit { flex-shrink: 10000; margin-right: 6px; }
+  .pulse-top-rate .pulse-top-fit { margin-right: 6px; }
   .pulse-top-rate .pulse-top-fit::before { content: ""; height: 20px; }
-  .pulse-top-trace { align-items: flex-end; display: flex; flex: 0 1 29px; gap: 1px; height: 14px; justify-content: flex-end; margin-left: auto; min-width: 0; overflow: hidden; }
+  .pulse-top-trace { align-items: flex-end; display: flex; flex: 0 10000 29px; gap: 1px; height: 14px; justify-content: flex-end; margin-left: auto; min-width: 0; overflow: hidden; }
   .pulse-top-trace i { background: ${theme.accentSoft}; border-radius: 1px; flex: none; opacity: .75; width: 2px; }
   .pulse-top-trace i[style] { min-height: 1px; }
   .pulse-top-motion { align-items: center; color: ${theme.textSecondary}; display: flex; font-size: 12px; font-weight: 600; gap: 8px; justify-content: space-between; margin-top: 8px; }

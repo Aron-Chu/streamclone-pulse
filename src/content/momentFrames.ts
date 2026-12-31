@@ -186,9 +186,10 @@ const CSS = `
 .pmf-stage[data-top] .pmf-chip{top:10px;left:8px;box-sizing:border-box;max-width:calc(100% - 47px);border-radius:8px}
 .pmf-chip::before{flex:none}
 .pulse-sel{container-type:inline-size}
+.pulse-sel .pulse-sel-activity{white-space:normal}
 @container (max-width:250px){
  .pmf-stage[data-top] .pmf-chip{font-size:11px;top:6px}
- .pulse-sel .pulse-sel-activity{white-space:normal;min-height:2lh;margin-bottom:6px}
+ .pulse-sel .pulse-sel-activity{min-height:2lh;margin-bottom:6px}
 }
 @container (max-width:180px){
  .pmf-stage[data-top] .pmf-chip{max-width:calc(100% - 40px);left:4px}

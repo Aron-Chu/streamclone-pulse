@@ -428,7 +428,7 @@ export function SelectedReplayClip({ replay, offset, about }: { replay: MomentBo
         <span className="pulse-sr-only" role="status">{t('Checking for a replay…')}</span>
       </>
         : !id || !/^[1-9]\d{0,19}$/.test(id) || !Number.isSafeInteger(seconds) || seconds < 0
-          ? <span role="status">{t('No replay for this moment.')}</span>
+          ? <span role="status">{t('Can’t clip this moment.')}</span>
           // Where it opens is in the button's name and title; the arrow says it leaves the page.
           : <button type="button" className="pulse-action-chip pulse-sel-clip" data-moment-inspector-action="clip"
               aria-label={t('Clip on Twitch') + ' · ' + hint} title={hint} aria-busy={opening} aria-disabled={opening}

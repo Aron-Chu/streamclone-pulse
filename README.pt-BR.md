@@ -27,7 +27,7 @@
   <a href="CONTRIBUTING.md">Como contribuir</a>
 </p>
 
-A versão 0.3.2 reduz o processamento ao atualizar o gráfico e o chat. Confira a versão disponível na loja do seu navegador.
+A versão 0.3.4 traz um painel preto, resumos com os melhores minutos e **Ficar por dentro** para quem chega tarde à live. Confira a versão disponível na loja do seu navegador.
 
 ![O gráfico ao vivo e um momento da gravação com seis emotes](docs/readme/live-and-replay.png)
 

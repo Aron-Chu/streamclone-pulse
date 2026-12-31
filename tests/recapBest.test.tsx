@@ -46,6 +46,10 @@ describe('the best five', () => {
     const goodbye = rollups.map((r, i) => i === 238 ? { ...r, chatCount: 5000 } : r)
     expect(strongestPoints(ranked, goodbye, 1)[0]!.offsetSeconds).toBe(17 * 60)
   })
+  it('keeps one minute of a spike that ran on, not the minute beside it too', () => {
+    const list = [point(97), point(98), point(60), point(95), point(100)]
+    expect(bestPoints(list, []).map(p => p.offsetSeconds / 60)).toEqual([60, 97, 100])
+  })
   it('names what each number counts, and never one it does not have', () => {
     expect(figureOf(strongestPoints(ranked, rollups, 1)[0]!, rollups)).toMatchObject({ value: '851', note: 'messages in the busiest minute', label: '851 messages', busiest: true })
     expect(figureOf(point(17), rollups).label).toBe('LOL ×90')

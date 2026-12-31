@@ -2206,7 +2206,7 @@ function PulseOverviewChartImpl({
             </g>
           ) : null}
           {showViewerStrip && !viewerGeometry ? (
-            <g clipPath={`url(#${svgIds.viewerClip})`} opacity={0.35}>
+            <g clipPath={`url(#${svgIds.viewerClip})`}>
               <line
                 x1={PAD_LEFT}
                 x2={width - PAD_RIGHT}
@@ -2215,16 +2215,15 @@ function PulseOverviewChartImpl({
                 stroke={CHART_THEME.viewer.color}
                 strokeWidth="1"
                 strokeDasharray="4 6"
-                opacity={0.4}
+                opacity={0.14}
               />
               <text
                 x={width / 2}
                 y={viewerBandBottom - 4}
-                fill={CHART_THEME.viewer.color}
+                fill="#acacad"
                 fontSize="11"
                 fontWeight="600"
                 textAnchor="middle"
-                opacity={0.5}
               >
                 {viewerUpdatesPaused
                   ? 'Viewer updates paused'

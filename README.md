@@ -67,13 +67,29 @@ https://github.com/user-attachments/assets/69834076-7779-465e-bdc9-0233dab14694
 
 https://github.com/user-attachments/assets/1f1bcd41-759b-44d1-9348-af862460074b
 
-<p align="center"><sub>Wallpapers behind the panel, a painted header, and emote rain when chat spikes. The rain is shown in the Settings preview. Try the looks on Twitch for 14 days in this browser.</sub></p>
+<p align="center"><sub>Wallpapers behind the panel, a painted header, and emote rain when chat spikes. The rain is shown in the Settings preview. Try the looks on Twitch free until Supporter goes on sale.</sub></p>
 
 ---
 
 ## What’s new
 
 <sub>The panel pictures show version 0.3.1 with sample data. Check your browser’s store for the version available to you.</sub>
+
+<details open>
+<summary><b>0.3.4</b> · A new look, better recaps and Catch up</summary>
+
+The panel is black, with a glass bar that floats over it. A past stream’s recap lists its best minutes, and **Watch** plays them one after another when the replay is available. **Catch up** does the same when you join a live stream late, then takes you back to live.
+
+**Settings → Chat** adds 20 frames for chat messages. **Settings → Chart** can show chat, emotes or viewers on their own. Supporter looks no longer stop after 14 days.
+
+</details>
+
+<details>
+<summary><b>0.3.3</b> · Two new wallpapers</summary>
+
+**Emote reel** and **Emote harbour** join the wallpaper library. Settings shows all 24 wallpapers as pictures, with a live preview.
+
+</details>
 
 <details>
 <summary><b>0.3.2</b> · Performance fixes</summary>
