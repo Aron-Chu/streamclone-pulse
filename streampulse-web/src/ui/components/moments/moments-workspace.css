@@ -2,6 +2,7 @@
   width: 100%;
   max-width: 1440px;
   min-width: 0;
+  min-height: 100vh; /* the footer starts below the screen, so the list arriving doesn't push it down */
   margin: 0 auto;
   padding: 28px 0;
   background: var(--fma-bg, hsl(var(--sc-background)));

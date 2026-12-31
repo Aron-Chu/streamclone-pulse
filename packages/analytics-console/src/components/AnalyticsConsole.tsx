@@ -1456,8 +1456,10 @@ export function AnalyticsConsole({
   const vodRecording = recording
   // The "Watch live" picture beside the name: the login only while
   // recording, and hides once the newest measured minute is old (LiveNowTile.tsx).
-  const liveNowLogin = recording ? channelLogin : null
-  const liveNowMinuteMs = recording ? newestMeasuredMinuteMs(detail) : null
+  // Its box is held while the stream says live and neither list has answered yet.
+  const liveNowHeld = listedStreams.length === 0 && !newestStreamQuery.isFetched && resolveChannelActuallyLive(statusMerged)
+  const liveNowLogin = recording || liveNowHeld ? channelLogin : null
+  const liveNowMinuteMs = liveNowLogin ? newestMeasuredMinuteMs(detail) : null
   const vodLinkState = useMemo(
     () =>
       resolveVodLinkState({
@@ -2322,7 +2324,7 @@ export function AnalyticsConsole({
             {statusHeading == null ? (
               <SessionChannelAvatar name={channelName} src={twitchChannel?.avatar} live={sessionIsLive} />
             ) : null}
-            {statusHeading == null && liveNowLogin ? <LiveNowTile login={liveNowLogin} lastMinuteMs={liveNowMinuteMs} /> : null}
+            {statusHeading == null && liveNowLogin ? <LiveNowTile login={liveNowLogin} lastMinuteMs={liveNowMinuteMs} held={liveNowHeld} /> : null}
             <SessionHeading
               className="ssp-h1 line-clamp-2 text-2xl font-black leading-[1.08] text-white [overflow-wrap:anywhere] lg:text-[32px]"
               title={headerTitle}
@@ -2340,7 +2342,7 @@ export function AnalyticsConsole({
                 data-session-meta
                 data-session-meta-pending={sessionReadPending || undefined}
                 data-session-meta-settling={sessionMetaSettling || sessionReadFailed || undefined}
-                data-session-meta-live={isLiveRoute || undefined}
+                data-session-meta-live={isLiveRoute || liveNowLogin != null || undefined}
                 data-session-meta-failed={sessionReadFailed || undefined}
               >
                 {sessionReadFailed ? (

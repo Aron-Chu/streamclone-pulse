@@ -223,6 +223,7 @@ describe('AnalyticsConsole stream list on a tab return (VOD-7)', () => {
 describe('AnalyticsConsole live picture while the stream list is out', () => {
   const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
   const livePicture = () => document.querySelector('[data-live-now]')
+  const heldPicture = () => document.querySelector('[data-live-now-held]')
   const row = (streamId: string, startedAt: string) => ({ streamId, login: 'xqc', title: `Broadcast ${streamId}`, startedAt })
 
   function liveSession() {
@@ -246,6 +247,20 @@ describe('AnalyticsConsole live picture while the stream list is out', () => {
     renderConsole('/analytics/xqc/500')
     await waitFor(() => expect(livePicture()).toBeTruthy())
     expect(sidebar().dataset.rows).toBe('0')
+    expect(heldPicture()).toBeNull()
+  })
+
+  it('keeps an empty box for the picture until the newest row answers, then drops it if this stream is not it', async () => {
+    liveSession()
+    let answer: (rows: unknown) => void = () => undefined
+    newestRow(() => new Promise(resolve => { answer = resolve }))
+    renderConsole('/analytics/xqc/500')
+    await waitFor(() => expect(heldPicture()).toBeTruthy())
+    expect(livePicture()).toBeNull()
+    expect(document.querySelector('[data-session-meta]')!.hasAttribute('data-session-meta-live')).toBe(true)
+    await act(async () => answer(list([row('501', minutesAgo(5))])))
+    await waitFor(() => expect(heldPicture()).toBeNull())
+    expect(livePicture()).toBeNull()
   })
 
   it.each([

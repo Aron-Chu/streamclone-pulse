@@ -92,6 +92,7 @@
    Under the picture and the name on a phone, to the left of both from 1024 px. */
 .analytics-console .ssp-live { position: relative; align-self: center; width: 120px; overflow: hidden; border-radius: 4px; background: #17171a; color: #fafafa; text-decoration: none; }
 .analytics-console .ssp-live img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.analytics-console .ssp-live-held { aspect-ratio: 16 / 9; }
 .analytics-console .ssp-live-go {
   position: absolute; inset: auto 0 0; display: flex; align-items: center; gap: 5px; padding: 18px 8px 5px;
   background: linear-gradient(transparent, rgb(0 0 0 / 0.86)); font-size: 12px; font-weight: 600; line-height: 16px;
