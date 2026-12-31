@@ -11,6 +11,7 @@ import { prefersReducedMotion } from '../ui/motion/useReducedMotion.ts'
 import { Card, minuteKey, openPanelMomentReplay, PastRow, spots, type Minute } from '../ui/myMomentsCards.tsx'
 import type { MyMomentsSnapshot } from '../shared/myMoments.ts'
 import type { SettingsHostTarget } from '../shared/messages.ts'
+import { TWITCH_SIGNIN_ENABLED } from '../shared/twitchSignIn.ts'
 import { WINDOW_FRAME_REFUSED } from '../background/windowFrameRules.ts'
 import { createMyMomentsRepository, useMomentMinutes, useSavedPictures } from '../options/myMomentsData.ts'
 import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_PARENT_ORIGIN, type FrameView } from './frameProtocol.ts'
@@ -345,11 +346,11 @@ export function FramedMoments({ view }: { view: FrameView }) {
             {watched.length ? <ul className="pulse-mm-past">{watched.flatMap((row, index) => [
               days[index] ? <li key={`day-${days[index]!.key}`} className="pulse-mm-day"><h5>{days[index]!.label}</h5></li> : null,
               <PastRow key={row.id} row={row} minute={minuteFor(row)} shot={shotFor(row)} more={more} channel={all} onOpen={openPanelMomentReplay} />,
-            ])}</ul> : <div className="pulse-mm-note"><p>{prefs?.captureHistory === false ? 'History is paused.' : all ? 'Nothing watched yet.' : 'Nothing watched on this channel yet.'}</p></div>}
+            ])}</ul> : <div className="pulse-mm-note"><p>{prefs?.captureHistory === false ? 'History is off.' : all ? 'Nothing watched yet.' : 'Nothing watched on this channel yet.'}</p></div>}
           </>}
           {prefs ? <div className="pulse-mm-keep"><div className="pulse-sw-card">
             {prefs.captureHistory ? null : <div className="pulse-sw-row">
-              <span>Watched history<span className="pulse-sw-hint">History is paused; the StreamPulse page turns it back on.</span></span>
+              <span>Watched history<span className="pulse-sw-hint">History is off. The StreamPulse page turns it on.</span></span>
               <button type="button" className="pulse-secondary-btn" data-history-on="" onClick={() => void openPage('moments-history')}>Open page<ButtonIcon to="away" /></button>
             </div>}
             <div className="pulse-sw-row">
@@ -357,7 +358,7 @@ export function FramedMoments({ view }: { view: FrameView }) {
               <fieldset className="pulse-sw-three" disabled={!prefs.captureHistory}><ChoicePicker kind="density" groupLabel="Keep history for" options={KEEP} value={String(prefs.retentionDays) as Keep} onChange={keep} /></fieldset>
             </div>
             <div className="pulse-sw-row">
-              <span>Clear history<span className="pulse-sw-hint">On the StreamPulse page, with sync and backup.</span></span>
+              <span>Clear history<span className="pulse-sw-hint">On the StreamPulse page, with {TWITCH_SIGNIN_ENABLED ? 'sync and backup' : 'backup'}.</span></span>
               <button type="button" className="pulse-secondary-btn" onClick={() => void openPage('moments-storage')}>Clear history<ButtonIcon to="away" /></button>
             </div>
           </div></div> : null}

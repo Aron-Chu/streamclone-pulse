@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CHART_THEME } from '../src/ui/chartTheme.ts'
 import { REST_LINE_OPACITY } from '../src/ui/PulseOverviewChart.tsx'
@@ -44,6 +45,20 @@ const surface = rgb(hexes(declared(card.body, 'background')!)[0]!)
 
 /** Twitch's own chat column: the panel stays darker than the page around it. */
 const TWITCH = rgb('#18181b')
+
+describe('a moment card over a white stream', () => {
+  const frames = readFileSync('src/content/momentFrames.ts', 'utf8')
+  const fade = frames.match(/;mask-image:linear-gradient\(#000 calc\(100% - (\d+)px\),rgb\(0 0 0\/([\d.]+)\) calc\(100% - (\d+)px\),transparent\)/)!
+  const [solid, share, words] = fade.slice(1).map(Number) as [number, number, number]
+  /** How much of the picture still shows, `up` px above its bottom edge. */
+  const shown = (up: number) => up <= words ? share * up / words : Math.min(1, share + (1 - share) * (up - words) / (solid - words))
+  const color = (part: string) => rgb(frames.match(new RegExp(`\\.pmf-stage\\[data-top\\][^{\\n]*\\.${part}\\{color:(#[0-9a-f]{6})`))![1]!)
+
+  // With a game line the header's words reach 43 px up the picture; the game's own line reaches 24.
+  it.each([['pulse-sel-kicker', 43], ['pulse-about', 43]] as const)('%s keeps 4.5:1', (part, up) => {
+    expect(contrast(color(part), over([255, 255, 255], shown(up), rgb('#1c1c1e')))).toBeGreaterThanOrEqual(4.5)
+  })
+})
 
 describe('panel contrast', () => {
   it('has one plain look, black for everyone; only Stream light, a choice in Settings, changes it', () => {

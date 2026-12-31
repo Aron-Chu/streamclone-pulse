@@ -155,6 +155,8 @@ function start(source: MomentFrameSource): () => void {
 // and the picture takes the stand-in's place, which stays when no picture
 // comes. A list where no moment has either opens its cards without one, since
 // a place held for a picture that may never come only pushes the rows away.
+// The words sit on the picture's last 44 px: by there it is mostly gone, so they
+// stay readable (4.5:1) over a white stream. (Kept literal: the light theme reads this string.)
 const CSS = `
 .pmf-thumb{display:none;position:relative;flex:none;align-self:center;width:48px;height:27px;border-radius:4px;overflow:hidden;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 3px,rgba(255,255,255,.02) 3px 7px)}
 [data-pmf-pictures] .pmf-thumb{display:block!important}
@@ -179,7 +181,7 @@ const CSS = `
 .pmf-pic .pmf-big{position:absolute;top:18%;left:50%;width:64px;height:64px;transform:translateX(-50%);object-fit:contain;filter:drop-shadow(0 6px 16px rgba(0,0,0,.6))}
 .pmf-stage[data-top]{position:relative;margin:-10px -12px -28px;border-radius:7px 7px 0 0;overflow:hidden}
 .pulse-sel>div:has(>.pulse-sel-game)>.pmf-stage[data-top]{margin-bottom:-46px}
-.pmf-stage[data-top] .pmf-pic{border-radius:0;-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
+.pmf-stage[data-top] .pmf-pic{border-radius:0;-webkit-mask-image:linear-gradient(#000 calc(100% - 100px),rgb(0 0 0/.28) calc(100% - 44px),transparent);mask-image:linear-gradient(#000 calc(100% - 100px),rgb(0 0 0/.28) calc(100% - 44px),transparent)}
 .pmf-stage[data-top]>.pmf-rail{position:absolute;top:4px;left:8px;right:38px;margin:0}
 .pmf-stage[data-top] .pmf-chip{top:10px;left:8px;box-sizing:border-box;max-width:calc(100% - 47px);border-radius:8px}
 .pmf-chip::before{flex:none}
@@ -206,7 +208,8 @@ const CSS = `
 .pulse-sel>div:has(>.pmf-stage[data-top])>:is(.pmf-stage,.pulse-sel-header){order:0}
 .pulse-sel>div:has(>.pmf-stage[data-top])>.pulse-sel-game{order:1;z-index:1;margin-top:1px;color:#d4d4de;text-shadow:0 1px 2px #000}
 .pmf-stage[data-top]~.pulse-sel-header{z-index:1}
-.pmf-stage[data-top]~.pulse-sel-header .pulse-sel-kicker{color:#c9c9d6;text-shadow:0 1px 2px #000}
+.pmf-stage[data-top]~.pulse-sel-header .pulse-sel-kicker{color:#fafafc;text-shadow:0 1px 2px #000}
+.pmf-stage[data-top]~.pulse-sel-header .pulse-about{color:#fafafc}
 .pmf-stage[data-top]~.pulse-sel-header .pulse-sel-offset{font-size:clamp(13px,6.3cqi,17px);text-shadow:0 1px 3px #000}
 .pmf-stage[data-top]~.pulse-sel-header .pulse-sel-close{position:absolute;top:-3px;right:-4px;display:grid;place-items:center;width:22px;height:22px;margin:0;padding:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff}
 [data-moment-reserve]:has(>.pulse-sel>div>.pmf-stage[data-top]){box-sizing:content-box;padding-top:calc(56.25% - 39px)}

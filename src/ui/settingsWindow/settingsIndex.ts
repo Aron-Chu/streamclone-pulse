@@ -74,7 +74,7 @@ export const ROWS = {
   keptData: SHARING
     ? { section: 'privacy', label: 'Kept pictures, channel cache and sharing', hint: 'Remove kept pictures, the channel cache, usage and crash reports.', terms: 'share analytics diagnostics', opens: 'privacy' }
     : { section: 'privacy', label: 'Kept pictures and channel cache', hint: 'Remove kept pictures and the channel cache.', opens: 'privacy' },
-  history: { section: null, label: 'My Moments history', hint: 'How long it’s kept, Clear, sync and backup.', terms: 'saved storage space privacy', opens: 'moments-storage' },
+  history: { section: null, label: 'My Moments history', hint: TWITCH_SIGNIN_ENABLED ? 'How long it’s kept, Clear, sync and backup.' : 'How long it’s kept, Clear and backup.', terms: 'saved storage space privacy', opens: 'moments-storage' },
   sharing: { section: 'privacy', label: 'Share usage and crash reports', terms: 'analytics diagnostics', page: true },
   version: { section: 'updates', label: 'Version', terms: 'update check now' },
   whatsNew: { section: 'updates', label: 'What’s new', terms: 'release changelog' },

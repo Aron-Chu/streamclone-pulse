@@ -322,7 +322,7 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
   function changePreferences(value: LibraryPreferences) {
     if (!snapshot) return
     if (value.retentionDays < snapshot.preferences.retentionDays) setConfirmation({ kind: 'retention', preferences: value })
-    else void library.run({ kind: 'preferences', value }, value.captureHistory ? 'Local history enabled. Cloud sync was not changed.' : 'History paused. Existing records were not deleted.')
+    else void library.run({ kind: 'preferences', value }, value.captureHistory ? `Local history enabled.${accountsOpen ? ' Cloud sync was not changed.' : ''}` : 'History paused. Existing records were not deleted.')
   }
   // Import (H4): reads the file Export makes, then adds only what this browser lacks.
   async function importFile(file: File) {

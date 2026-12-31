@@ -84,4 +84,18 @@ describe('hosted warming channel', () => {
     expect(text).not.toContain('Not charted')
     expect(text).not.toContain('isn’t reading')
   })
+
+  it.each([5, 7, 30])('after %i quiet minutes says there are no big moments, never a countdown past zero', async minutes => {
+    const quiet = {
+      ...justStarted(true),
+      startedAt: new Date(Date.now() - (minutes + 1) * 60_000).toISOString(),
+      currentOffsetSeconds: (minutes + 1) * 60,
+      rollups: Array.from({ length: minutes }, (_, i) => ({ offsetSeconds: i * 60, chatCount: 3, sevenTvEmoteCount: 0, viewerCount: 40 })),
+    } as unknown as PulsePayload
+    await settle(() => mountOverlay('fixturechan', quiet, CHANNEL, { sessionOpenedAtMs: Date.now(), coverageTier: tier('warming') }))
+    const text = panelText()
+    expect(text).toContain('No big moments yet.')
+    expect(text).not.toContain('min to go')
+    expect(text).not.toContain('Opens after')
+  })
 })

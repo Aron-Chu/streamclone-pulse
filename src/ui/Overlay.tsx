@@ -3214,6 +3214,7 @@ function WarmingState({
   coverageTier?: string
 }) {
   const viewerOnly = coverageTierStatusLabel(coverageTier, tracking) === 'Viewer counts only'
+  const left = LIVE_HEAT_MIN_COMPLETED_ROLLUPS - count
   // The minute being counted fills with the stream's real minute, then holds
   // full until the minute lands; its start is fixed for that minute.
   const fillDelay = useMemo(() => `-${offset % 60}s`, [count])
@@ -3223,12 +3224,15 @@ function WarmingState({
       title={TOP_MOMENTS_TITLE}
       titleAction={(
         <span className="pulse-wm-n" role="status">
-          {viewerOnly ? t('Viewer counts only') : t('{minutes} min to go').replace('{minutes}', String(LIVE_HEAT_MIN_COMPLETED_ROLLUPS - count))}
+          {viewerOnly ? t('Viewer counts only') : left > 0 ? t('{minutes} min to go').replace('{minutes}', String(left)) : null}
         </span>
       )}
     >
       {viewerOnly ? (
         <p className="pulse-wm-tx">Viewer counts may still update, but Pulse isn’t reading this channel’s chat, so there are no moments.</p>
+      ) : left < 1 ? (
+        // Enough minutes and still nothing stood out: a quiet channel, not a countdown.
+        <p className="pulse-wm-tx">{t('No big moments yet.')}</p>
       ) : (
         <div className="pulse-wm">
           <div className="pulse-wm-ticks" style={{ '--d': fillDelay } as CSSProperties} aria-hidden="true">
