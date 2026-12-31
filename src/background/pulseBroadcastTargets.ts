@@ -58,7 +58,7 @@ export type MessageSenderScope = 'extension-page' | 'twitch-channel' | 'twitch-c
 export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSenderScope> = {
   SUPPORTER_ACCOUNT: 'extension-page',
   // Opens the Twitch auth window and stores credentials: never from a Twitch
-  // content script, which also runs on id.twitch.tv.
+  // content script.
   TWITCH_SIGN_IN: 'extension-page',
   SUPPORTER_BILLING: 'extension-page',
   SUPPORTER_RESTORE: 'extension-page',

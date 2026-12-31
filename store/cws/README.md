@@ -194,7 +194,7 @@ May still include optional localhost hosts for local BFF debugging. That is **no
 | `storage` | Settings, short-lived caches, and device-only bookmarks, notes and watched history |
 | `scripting` | MAIN-world page inspection for live/VOD metadata; on-demand packaged files (`content/afterglow.js`, `content/wallpaper.js`, `content/glass.js`, `content/moment-frames.js`, `content/catch-me-up.js`, `content/settings-window.js`); popup avatar and panel-shown reads |
 | `https://api.streampulse.stream/*` | Hosted Pulse API |
-| `https://*.twitch.tv/*` | Content-script / scripting injection on Twitch hosts (www, m, clips, …), and the popup reading the active Twitch tab's URL. Wildcard also covers `gql.twitch.tv` for extension-origin network access, but GQL discovery runs in page MAIN world without a separate `gql.twitch.tv` host entry. |
+| `https://*.twitch.tv/*` | Script injection on Twitch channel and VOD pages, the optional follows connection (`id.twitch.tv`, `api.twitch.tv`), and the popup reading the active Twitch tab's URL. Wildcard also covers `gql.twitch.tv` for extension-origin network access, but GQL discovery runs in page MAIN world without a separate `gql.twitch.tv` host entry. |
 
 Not requested by store builds: the emote and image CDNs (`cdn.7tv.app`,
 `cdn.betterttv.net`, `cdn.frankerfacez.com`, `static-cdn.jtvnw.net`,
@@ -207,7 +207,7 @@ your data on a number of websites". The development manifest keeps the CDNs.
 
 **Must exclude from store ZIP:** `http://localhost:8081/*`, `http://127.0.0.1:8081/*`, any other local origins.
 
-Content scripts match `https://*.twitch.tv/*` only. Removed as unused: `tabs`. There is **no** separate `https://gql.twitch.tv/*` host permission entry.
+Content scripts match `https://www.twitch.tv/*` and `https://twitch.tv/*` only, so nothing loads on `id.twitch.tv` or other subdomains. Removed as unused: `tabs`. There is **no** separate `https://gql.twitch.tv/*` host permission entry.
 
 ## Zip (next candidate)
 
