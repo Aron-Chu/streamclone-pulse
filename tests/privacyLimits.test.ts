@@ -94,7 +94,7 @@ describe('turning history sync off', () => {
     expect(ROWS.history.label).toBe('My Moments history')
     const page = (path: string) => words(path).replace(/&amp;/g, '&')
     expect(page('streampulse-web/src/routes/public/Privacy.tsx')).toContain("Turn it off on the extension's settings page, under My Moments history (Privacy & data in version 0.3.3 and earlier)")
-    expect(page('streampulse-web/src/routes/public/Help.tsx')).toContain("turn off history sync on the extension's settings page, under My Moments history.")
+    expect(page('streampulse-web/src/routes/public/Help.tsx')).toContain("turn off history sync on the extension's settings page, under My Moments history (Privacy & data in version 0.3.3 and earlier).")
     expect(page('streampulse-web/src/routes/account/AccountMoments.tsx')).toContain("search the extension's settings for My Moments history, and turn on")
     expect(listing).toContain("Turn it off on the extension's settings page, under My Moments history, to stop.")
     expect(words('src/options/FirstSignInMove.tsx')).toMatch(/turn this off in My Moments/)
