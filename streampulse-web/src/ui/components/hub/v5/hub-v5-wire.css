@@ -19,8 +19,8 @@
 .hub-v5.hub-d3 .hw-wire h3 { margin: 0 10px 10px; color: var(--sp-text-2); font-size: calc(var(--hwl-f) * .93); font-weight: 600; line-height: 1.4; }
 .hub-v5.hub-d3 .hw-up + .hw-mo { margin-top: 26px; }
 @media (min-width: 1320px) {
-  /* the top bar is 56 px and stays; 16 px over and under the column */
-  .hub-v5.hub-d3 .hw-wire { position: sticky; top: 72px; height: calc(100vh - 88px); height: calc(100dvh - 88px); padding-bottom: 0; overflow: hidden; }
+  /* the top bar is 56 px and stays; 16 px over and under the column. The box ends with its list, so a tall window shows no empty foot */
+  .hub-v5.hub-d3 .hw-wire { position: sticky; top: 72px; align-self: start; max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); padding-bottom: 0; overflow: hidden; }
   .hub-v5.hub-d3 .hw-body { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; scroll-padding-block: 8px 80px; }
   .hub-v5.hub-d3 .hw-body::-webkit-scrollbar { display: none; }
   /* more below: its last lines fade out instead of stopping mid-row */
