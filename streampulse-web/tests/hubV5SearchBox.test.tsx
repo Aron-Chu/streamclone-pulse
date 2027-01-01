@@ -76,7 +76,11 @@ describe('HubV5SearchBox: one box that knows more (3A, 11-02)', () => {
     expect(document.body.textContent).not.toMatch(/any Twitch/i)
   })
 
-  it('looks a login up once typing pauses, then shows the real row', async () => {
+  it('looks a login up once typing pauses, then shows the real row', async ({ onTestFinished }) => {
+    // Keep the fixture in the same year without faking debounce timers.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => { vi.useRealTimers() })
+    vi.setSystemTime(new Date('2026-11-02T12:00:00Z'))
     const answer: ChannelLookup = {
       state: 'recorded',
       login: 'xqc',
