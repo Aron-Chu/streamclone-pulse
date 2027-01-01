@@ -3,12 +3,12 @@
  * /admin stays SPA-only.
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer, loadConfigFromFile, loadEnv } from 'vite'
 import { dataPageMetadata, dataPageSlug, emotePagePaths, filesUnder, isDocument, readDataPages, sitemapWithDataPages } from './data-pages.mjs'
 import { emotesStructuredData, readEmoteSnapshot } from './emote-snapshot.mjs'
+import { hubEarlyAsset } from './hub-early-asset.mjs'
 import { ACCOUNT_SHELLS } from './public-page-list.mjs'
 import { recordBuild, structuredDataTag } from './published-pages.mjs'
 import { readBuildPilot, readRecapPictures, recapFile, renderRecapDocument, recapRedirects, sitemapWithRecaps } from './recap-pilot.mjs'
@@ -114,9 +114,9 @@ const consolePreloads = pagePreloads(['src/routes/analytics/ChannelAnalyticsPage
   ...(manifest[consoleView]?.dynamicImports ?? [])], { styles: false })
 // The Hub's first script (scripts/hub-early.js): it asks the API for the live numbers with the document.
 const apiOrigin = buildEnv.VITE_BACKEND_URL?.trim().replace(/\/+$/, '') || 'https://api.streampulse.stream'
-const hubEarly = readFileSync(join(root, 'scripts', 'hub-early.js'), 'utf8').replace(/^\/\*[\s\S]*?\*\/\s*/, '')
-const hubEarlyPath = `/assets/hub-early-${createHash('sha256').update(hubEarly).digest('hex').slice(0, 8)}.js`
-writeFileSync(join(dist, hubEarlyPath), hubEarly)
+const hubEarly = hubEarlyAsset(root)
+const hubEarlyPath = `/assets/${hubEarly.name}`
+writeFileSync(join(dist, hubEarlyPath), hubEarly.code)
 // Hub and stream pages show Twitch and 7TV pictures; open those connections
 // with the document. No crossorigin: the pictures load as plain images.
 const imagePreconnects = ['https://static-cdn.jtvnw.net', 'https://cdn.7tv.app']

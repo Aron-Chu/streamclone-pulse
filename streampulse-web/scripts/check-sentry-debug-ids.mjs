@@ -2,15 +2,19 @@
 // The Sentry Vite plugin stamps each JS chunk with a debug ID ("sentry-dbid-…").
 // A chunk without one has frames Sentry cannot map back to source, so the
 // production deploy checks every non-empty chunk, not only the entry bundle.
-// CSS, fonts and images carry no debug ID and are not checked. The source-map
-// half runs inside the Sentry-enabled build (sentrySourceMapGatePlugin), before
+// CSS, fonts and images carry no debug ID and are not checked. Nor is the
+// Hub's first script: prerender writes it after the build, unminified, so its
+// frames already read as source. Only an exact copy of that file is left out.
+// The source-map half runs inside the Sentry-enabled build (sentrySourceMapGatePlugin), before
 // the plugin deletes the maps it uploaded.
 //
 // Usage: node scripts/check-sentry-debug-ids.mjs [dist/assets]
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { hubEarlyAsset } from './hub-early-asset.mjs'
 
+const WEB_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const JS_CHUNK = /\.(?:m|c)?js$/
 const DEBUG_ID = /sentry-dbid-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 
@@ -27,7 +31,9 @@ function listJsChunks(dir) {
 /** Every JS chunk under `assetsDir`, and the ones (relative paths) without a Sentry debug ID. */
 export function findChunksWithoutDebugIds(assetsDir) {
   if (!existsSync(assetsDir)) throw new Error(`no assets folder at ${assetsDir}`)
+  const plain = hubEarlyAsset(WEB_ROOT)
   const chunks = listJsChunks(assetsDir)
+    .filter((path) => relative(assetsDir, path) !== plain.name || readFileSync(path, 'utf8') !== plain.code)
   if (chunks.length === 0) throw new Error(`no JS chunks in ${assetsDir}`)
   const missing = chunks
     .filter((path) => {
@@ -95,7 +101,7 @@ export function sentrySourceMapGatePlugin() {
 const ranAsCli = Boolean(process.argv[1]) && existsSync(process.argv[1])
   && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
 if (ranAsCli) {
-  const assetsDir = resolve(process.argv[2] ?? join(fileURLToPath(new URL('..', import.meta.url)), 'dist', 'assets'))
+  const assetsDir = resolve(process.argv[2] ?? join(WEB_ROOT, 'dist', 'assets'))
   try {
     console.log(assertEveryChunkHasDebugId(assetsDir))
   } catch (error) {

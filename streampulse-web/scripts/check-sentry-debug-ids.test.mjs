@@ -12,6 +12,7 @@ import {
   findStampedChunksWithoutMaps,
   sentrySourceMapGatePlugin,
 } from './check-sentry-debug-ids.mjs'
+import { hubEarlyAsset } from './hub-early-asset.mjs'
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'check-sentry-debug-ids.mjs')
 const stamp = (id) => `var n=(new e.Error).stack;n&&(e._sentryDebugIdIdentifier="sentry-dbid-${id}");`
@@ -56,6 +57,17 @@ test('passes when every JS chunk has a debug ID; CSS, fonts and images need none
   const result = runCheck(assets)
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /3 of 3 JS chunks/)
+})
+
+test('leaves out the first script of the Hub, and only an exact copy of it in its own place', (t) => {
+  const { name, code } = hubEarlyAsset(join(dirname(script), '..'))
+  const stamped = { 'index-AbC123.js': `${stamp('11111111-1111-4111-8111-111111111111')}console.log(1)` }
+  const check = (files) => findChunksWithoutDebugIds(assetsFixture(t, { ...stamped, ...files }))
+  const missing = (files) => check(files).missing
+  assert.deepEqual(check({ [name]: code }), { checked: 1, missing: [] })
+  assert.deepEqual(missing({ [name]: `${code}//` }), [name])
+  assert.deepEqual(missing({ 'hub-early-00000000.js': code }), ['hub-early-00000000.js'])
+  assert.deepEqual(missing({ [`nested/${name}`]: code }), [`nested/${name}`])
 })
 
 test('does not take a bare "sentry-dbid-" without an ID for a stamp', (t) => {
