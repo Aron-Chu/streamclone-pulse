@@ -61,5 +61,4 @@ Landing and hub copy must:
 ## References
 
 - [`docs/website-portal/design.md`](design.md) — BFF sanitization, no raw chat
-- [`docs/pulse-extension/website-portal-requirements.md`](../pulse-extension/website-portal-requirements.md)
 - Trust audit: P2-021 in streamclone `issues.md`

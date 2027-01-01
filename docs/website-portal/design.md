@@ -1,14 +1,13 @@
 # StreamPulse — Public Website & Portal Technical Design
 
-> Engineering design for the StreamPulse website/portal. Translates [`../pulse-extension/website-portal-requirements.md`](../pulse-extension/website-portal-requirements.md) into concrete architecture, contracts, state machines, and component boundaries. This document does **not** restate the PRD; it makes implementation-level decisions.
+> Engineering design for the StreamPulse website/portal: concrete architecture, contracts, state machines, and component boundaries. It makes implementation-level decisions.
 
 | | |
 |---|---|
 | **Status** | Draft v1 — design for build |
 | **Owner** | Aron-Chu |
-| **Source of truth** | **streampulse-backend** (`internal/analytics/*`) + Postgres |
-| **Companion PRD** | [`website-portal-requirements.md`](../pulse-extension/website-portal-requirements.md) |
-| **Backend specs** | [`../pulse-extension/design.md`](../pulse-extension/design.md), [`../pulse-extension/requirements.md`](../pulse-extension/requirements.md) |
+| **Source of truth** | The StreamPulse API (private backend) |
+| **Extension specs** | [`../pulse-extension/design.md`](../pulse-extension/design.md), [`../pulse-extension/requirements.md`](../pulse-extension/requirements.md) |
 
 ### Naming (fixed)
 
@@ -23,11 +22,11 @@
 
 | # | Decision | Resolution |
 |---|----------|------------|
-| D-1 | **MVP watchlist storage** | Beta-key-scoped, **server-side in Postgres** (`pulse_watchlist`, keyed by `principal_id = betaKeyHash`). Not browser-only. Migrates/mirrors to D1 in V2. (§10.1) |
+| D-1 | **MVP watchlist storage** | Beta-key-scoped and stored **server-side**, not browser-only. (§10.1) |
 | D-2 | **MVP identity** | `principalId = sha256(betaKey)` truncated. V2 = `deviceId`; V3 = account `userId`. Single `principalId` abstraction everywhere. (§7.4) |
 | D-3 | **Framework** | **Vite + React + TypeScript**, static-prerendered landing, SPA dashboard, deployed on Cloudflare Pages. Reuses `@streampulse/pulse-core` / `@streampulse/pulse-charts`. (§5.1) |
 | D-4 | **Dashboard URL** | Path-based `/dashboard` (single Pages app) for MVP; `app.` subdomain deferred. (§21) |
-| D-5 | **Saved moments storage** | Stay **Postgres-only** (single source with extension `pulse_bookmarks`); never copied into D1. (§12) |
+| D-5 | **Saved moments storage** | Stored **server-side** only, one source shared with the extension; never copied into D1. (§12) |
 
 ---
 
@@ -92,9 +91,9 @@ StreamPulse is the **management, review, and setup layer** for the Streamclone P
 | Raw chat browsing | Rollup-first; raw chat not stored by default. |
 | Twitch OAuth / cookies in MVP | Privacy; not needed for read/track. |
 | Replacing the extension overlay UI | Different surface, different job. |
-| Replacing / embedding Grafana publicly | Operator-private only. |
+| Embedding operator dashboards publicly | Operator-private only. |
 | Client-side Pulse scoring | Backend peaks are source of truth. |
-| D1 for rollups/chat/corpus | Wrong store; Postgres owns it. |
+| D1 for rollups/chat | Wrong store; the backend owns it. |
 
 ---
 
@@ -296,11 +295,11 @@ For each page: purpose · components · API calls · states (loading/empty/error
         →  site stores K (localStorage: 'sp.betaKey')
         →  principalId = sha256(K).slice(0,16)   (client-derived, for UI keying only)
         →  every gated request sends header: X-Streamclone-Beta-Key: K
-backend →  pulse_hosted.go validates K against PULSE_BETA_KEYS
+backend →  validates K
         →  401 {error:"unauthorized", hint:"Set X-Streamclone-Beta-Key header"} if invalid
 ```
 
-- The **server** is the authority on validity; the client-side `principalId` is only for local cache keys and optimistic UI. Server stamps the canonical `principal_id = betaKeyHash` on writes (watchlist/bookmarks).
+- The **server** is the authority on validity; the client-side `principalId` is only for local cache keys and optimistic UI. The server sets the owner on writes (watchlist/bookmarks).
 
 ### 7.2 401 handling
 
@@ -334,8 +333,6 @@ function currentPrincipal(): Principal | null {
 }
 ```
 
-Backend mirror: `principal_id` column + a `principal_kind` enum on website-owned rows.
-
 | Phase | `principalId` source | Header |
 |-------|----------------------|--------|
 | MVP | `sha256(betaKey)` | `X-Streamclone-Beta-Key` |
@@ -344,7 +341,7 @@ Backend mirror: `principal_id` column + a `principal_kind` enum on website-owned
 
 ### 7.5 V2/V3
 
-- **V2 device token:** `POST /v1/extension/auth/device` mints an opaque token bound to a beta key; `principal_kind` flips to `device`. Migration §9.5.
+- **V2 device token:** `POST /v1/extension/auth/device` mints an opaque token bound to a beta key.
 - **V3 accounts:** email or Twitch OAuth; OAuth **only** if "your followed channels" is built. Not before.
 
 ---
@@ -387,7 +384,7 @@ apiClient(path, opts)
 | Enqueue backfill | `POST /v1/extension/pulse/channels/{login}/backfill` | yes | rate-limited; dedupe per stream |
 | Backfill status | `GET /v1/extension/pulse/backfill/{jobId}` | yes | poll 2–3s |
 | Bookmarks | `GET/POST/PATCH/DELETE /v1/pulse/bookmarks` | yes | shared with extension |
-| Watchlist (MVP) | `GET/POST/DELETE /v1/pulse/watchlist` | yes | **new**, Postgres, principal-scoped (§10) |
+| Watchlist (MVP) | `GET/POST/DELETE /v1/pulse/watchlist` | yes | **new**, server-side, per key (§10) |
 | Recap | `GET /v1/pulse/streams/{streamId}/recap` | yes | ended streams |
 | Channel streams (L2) | `GET /v1/analytics/channels/{login}/streams[/ranked]` | yes | past-streams list |
 | Stream detail (L2) | `GET /v1/analytics/streams/{streamId}` | yes | stream-page nav only |
@@ -405,7 +402,7 @@ apiClient(path, opts)
 
 ### 10.1 MVP watchlist storage
 
-The server stores watchlist rows in Postgres (`pulse_watchlist`). It derives `principal_id` from the authenticated beta key hash and scopes each read, addition and removal to that principal. Refresh the list after a successful write. Verify that a second principal cannot read or remove the first principal's entries.
+The server stores watchlist rows per beta key and scopes each read, addition and removal to that key. Refresh the list after a successful write. Verify that a second key cannot read or remove the first key's entries.
 
 ### 10.2 Status badges
 
@@ -415,7 +412,7 @@ Computed from the pulse payload (`tracking`, `isLive`, completed rollups, `cover
 |-------|-----------|
 | `LIVE` | `isLive && tracking` |
 | `Offline` | `!isLive` |
-| `Warming` | `tracking && completedRollups < 5` (`extPulseMinCompleted`) |
+| `Warming` | `tracking && completedRollups < 5` (`LIVE_HEAT_MIN_COMPLETED_ROLLUPS`) |
 | `Synced` | `coverage.hasFullStreamCoverage` |
 | `Partial` | `coverage.state ∈ {partial_tracking, missing_ranges_detected}` |
 | `Not tracked` | `!tracking` |
@@ -436,14 +433,9 @@ state == vod_unavailable (ended, no VOD)    → "Chat replay unavailable" (disab
 data already present for range              → load full-stream rollups (window=full), NO new job
 ```
 
-### 11.2 Backfill state machine (from `pulse_backfill.go`)
+### 11.2 Backfill statuses
 
-```text
-queued ─▶ resolving_vod ─▶ (waiting_for_vod) ─▶ ensuring_emotes ─▶ fetching_chat
-        ─▶ tokenizing ─▶ writing_rollups ─▶ refreshing_moments ─▶ done
-   any ─▶ failed | cancelled
-   short-circuit ─▶ already_available
-```
+The API reports one of these statuses; the stepper shows its label.
 
 | Status | Stepper label | UI |
 |--------|---------------|-----|
@@ -468,15 +460,15 @@ queued ─▶ resolving_vod ─▶ (waiting_for_vod) ─▶ ensuring_emotes ─�
 
 ### 11.4 Rate limit + dedupe
 
-- One active job per `streamId` (and per requested range): a second enqueue returns the existing job id (backend `ActiveJobForStream`).
-- Per-principal backfill bucket (`PULSE_BACKFILL_RATE_PER_HOUR`); 429 → "Too many backfills, try later."
+- One active job per `streamId` (and per requested range): a second request returns the existing job id.
+- The API rate-limits backfills; on 429 show "Too many backfills, try later."
 
 ---
 
 ## 12. Saved moments design
 
-- **Single source of truth:** `pulse_bookmarks` (Postgres), shared with the extension. No D1 copy (D-5).
-- **CRUD:** `GET/POST/PATCH/DELETE /v1/pulse/bookmarks`; principal-scoped when hosted (`principal_id`).
+- **Single source of truth:** the API, shared with the extension. No D1 copy (D-5).
+- **CRUD:** `GET/POST/PATCH/DELETE /v1/pulse/bookmarks`; scoped to the key when hosted.
 - **Search/filter:** by channel, stream, tag, date; client-side over a paged fetch (cursor on `created_at`).
 - **VOD deep-link:** `offsetSeconds` is canonical; resolve to VOD link once `vodId` exists via `pulse-core` `buildMomentJumpLink` / `buildVodDeepLink`.
 - **Copy link:** copies a StreamPulse internal link (`/dashboard/c/{login}/s/{streamId}?t={offset}`); a public `/m/{id}` share page is **V2 opt-in** (private by default).
@@ -529,7 +521,7 @@ The public portal shows analytics for viewers and creators.
 ### 13A.2 Layered endpoint usage (which call, when)
 
 ```text
-poll / cards / live          → Layer 1   GET /v1/extension/pulse/channels/{login}        (compact, 12s cache)
+poll / cards / live          → Layer 1   GET /v1/extension/pulse/channels/{login}        (compact, cached)
 explicit stream navigation   → Layer 2   GET /v1/analytics/streams/{id}                  (detail)
                                          GET /v1/analytics/streams/{id}/summary
                                          GET /v1/analytics/streams/{id}/replay-heatmap
@@ -545,7 +537,7 @@ stitching hurts (V2 only)    → Layer 3   GET /v1/portal/streams/{id}  (curated
 
 ### 13A.3 Data-source badge mapping
 
-Backend `viewerSource` (`session.go`: `live|tt|merged|restored`, else unknown) → user badge. Map server-side or in a `lib/sourceBadge.ts` helper.
+The API's `viewerSource` (`live|tt|merged|restored`, else unknown) → user badge. Map server-side or in a `lib/sourceBadge.ts` helper.
 
 | `viewerSource` | Badge | Tone |
 |----------------|-------|------|
@@ -563,7 +555,7 @@ Coverage block on every stream page (first-class):
 Chat coverage 82% · Viewer coverage 64% · 7TV/emote Ready · VOD Resolved · Sync health Partial
 ```
 
-Quality label derived from `StreamSummaryMetrics` (`model.go`) — coarse, never a fake precise number:
+Quality label derived from the stream summary — coarse, never a fake precise number:
 
 ```text
 inputs:  data_coverage_pct, sync_health_state, viewerSource, rollup count, vodId present, chat message count
@@ -578,9 +570,9 @@ Implement as a pure `analyticsQuality(summary)` in `lib/` (unit-tested); thresho
 
 ### 13A.5 Sync phase mapping (internal → user-facing)
 
-Backend `SyncPhase` (`sync_status.go`) is detailed; the portal shows simplified labels and hides GQL/scraper internals unless an **Advanced** drawer is opened.
+The API's sync phase is detailed; the portal shows simplified labels and hides the detail unless an **Advanced** drawer is opened.
 
-| Backend `SyncPhase` | User-facing label |
+| API sync phase | User-facing label |
 |---------------------|-------------------|
 | `starting` | Queued |
 | `scraping_tracker` / `parsing_tracker` | Refreshing viewer chart |
@@ -593,7 +585,7 @@ Backend `SyncPhase` (`sync_status.go`) is detailed; the portal shows simplified 
 | `completed` | Done |
 | `failed` | Failed (Retry) |
 
-Pulse backfill phases (`pulse_backfill.go`) map to the same user labels (§11) so "Load missed moments" and "Upgrade this stream" read consistently.
+Backfill statuses map to the same user labels (§11) so "Load missed moments" and "Upgrade this stream" read consistently.
 
 ### 13A.6 Sync CTA → backend mode
 
@@ -601,15 +593,14 @@ Pulse backfill phases (`pulse_backfill.go`) map to the same user labels (§11) s
 |----------|--------------|
 | Load missed moments | `POST /v1/extension/pulse/channels/{login}/backfill` |
 | Upgrade this stream | `POST /v1/analytics/streams/{streamID}/sync` |
-| Refresh viewer chart | `POST /v1/analytics/streams/{streamID}/prefetch-tracker` |
 | Sync chat and emotes | `POST .../sync` (chat+emote mode) |
 | Retry failed sync | re-`POST .../sync` when phase `failed` |
 
 ### 13A.7 Do-not-expose (operator-gate or hide)
 
-`raw sync diagnostics` · `scraper internals` · `GQL concurrency/debug` · `archive export controls` · `silver/gold corpus controls` · `Grafana/Influx` · `global stream picker` · `admin tracking snapshot` · `raw VOD chat messages`.
+Operator diagnostics, export controls, admin views and raw VOD chat messages.
 
-- The portal's sanitized `sync/status` view strips `Chat.IndexPhase`, tracker GQL fields, concurrency/cleanup phases, and export phases before render.
+- The portal's sanitized `sync/status` view strips operator-only fields before render.
 - Advanced drawer shows only a read-only, sanitized summary; operator-only fields require Cloudflare Access (§15).
 - **Defense in depth:** stripping happens **server-side** on the `/v1/portal/analytics/*` builders (task API-007); the client never receives operator-only fields, even with a valid beta key.
 
@@ -618,7 +609,7 @@ Pulse backfill phases (`pulse_backfill.go`) map to the same user labels (§11) s
 | Caller | Action label | Target |
 |--------|--------------|--------|
 | Beta user | **Open stream analytics** | `/dashboard/c/{login}/s/{streamId}?t={offset}` (stays in StreamPulse) |
-| Operator | **Open full Streamclone analytics** | `STREAMCLONE_ANALYTICS_BASE_URL` + internal route |
+| Operator | **Open full Streamclone analytics** | operator analytics app |
 
 - The "full Streamclone analytics" link is shown **only** when operator/admin context is present. Beta users never see or resolve the internal app URL. Implement via a `lib/analyticsLinks.ts` builder that takes principal kind.
 
@@ -678,7 +669,7 @@ The public status page and its advanced drawer expose only a sanitized, read-onl
 | Area | Design |
 |------|--------|
 | `/watch` exposure | Never unauthenticated public; gated by beta key in hosted mode; strict per-principal + per-IP rate limit. |
-| Backfill | Gated; per-principal hourly bucket; dedupe per stream; global concurrent cap. |
+| Backfill | Gated, rate-limited and deduplicated per stream. |
 | Rate limiting | Respect retry instructions from the server. |
 | CORS | `Access-Control-Allow-Origin: *` is fine — auth is a header, not cookies (design.md §3). If ever cookie-based, echo specific origin + credentials. |
 | CSP | `default-src 'self'; script-src 'self'; connect-src 'self' https://api.streampulse.stream; img-src 'self' https: data:; no third-party scripts.` |
@@ -686,15 +677,15 @@ The public status page and its advanced drawer expose only a sanitized, read-onl
 | Twitch auth | No cookies/OAuth in MVP. |
 | Raw chat | Not stored by default; backfill chat is transient (tokenize → rollups → discard). |
 | Public endpoints | Aggregate-only; no PII. |
-| Secrets | Beta keys/tokens never committed, never in prerendered HTML/bundle; `PULSE_BETA_KEYS` server-side only. |
+| Secrets | Beta keys/tokens never committed, never in prerendered HTML/bundle; valid keys are kept server-side only. |
 
 ### 16.1 Abuse cases + mitigations
 
 | Abuse | Mitigation |
 |-------|------------|
-| Repeated backfill spam | Per-principal hourly bucket + one-job-per-stream dedupe + global cap. |
-| Polling too fast | Server BFF cache (12s) absorbs; client honors ≥30s; edge rate limit backstop. |
-| Beta key leak | Revoke key in `/admin`; rotate `PULSE_BETA_KEYS`; per-key rate caps limit blast radius. |
+| Repeated backfill spam | Rate limits + one job per stream. |
+| Polling too fast | Server cache absorbs; client honors ≥30s; edge rate limit backstop. |
+| Beta key leak | Revoke key in `/admin`; rotate keys; per-key rate caps limit blast radius. |
 
 ---
 
@@ -704,7 +695,7 @@ The public status page and its advanced drawer expose only a sanitized, read-onl
 |-------|--------|
 | Landing | Static-prerendered; **no** live API on first paint; StatsBand lazy + hideable. |
 | Loading | Skeletons everywhere; cached payload rendered before refresh completes. |
-| BFF cache | Respect 12s TTL; never poll faster; rely on `X-Cache`. |
+| BFF cache | Respect the server cache; never poll faster; rely on `X-Cache`. |
 | Live payload | A few KB (recent ~60 rollups, ≤10 peaks); lanes precomputed 0–100 server-side. |
 | Full timeline | `window=full` only on explicit action; cached as `staleTime: Infinity` until invalidated. |
 | No client scoring | Peaks/coverage from backend; zero scoring math in the browser. |
@@ -748,7 +739,7 @@ Reuse `pulse-core` existing tests where logic is shared (coverage/backfill/forma
 | Phase | Deliverables | Backend work |
 |-------|--------------|--------------|
 | **P1 — Marketing** | Vite+React app skeleton; prerendered `/`, `/setup`, `/docs`, `/status`, `/login`; hero/stats/feature cards; install detection + health check; `apiClient` + auth/`principalId`. | none (reads health/public) |
-| **P2 — Dashboard core** | `/dashboard`, `/dashboard/watchlist`, `/dashboard/c/:login`, `/dashboard/c/:login/s/:streamId`, `/dashboard/moments`, `/dashboard/streams`, `/dashboard/connection`; load-missed-moments reuse; status badges; coverage cards. | `pulse_watchlist` table + `GET/POST/DELETE /v1/pulse/watchlist`; bookmark principal scoping |
+| **P2 — Dashboard core** | `/dashboard`, `/dashboard/watchlist`, `/dashboard/c/:login`, `/dashboard/c/:login/s/:streamId`, `/dashboard/moments`, `/dashboard/streams`, `/dashboard/connection`; load-missed-moments reuse; status badges; coverage cards. | `GET/POST/DELETE /v1/pulse/watchlist`; bookmarks scoped per key |
 | **P3 — Admin** | `/admin` health/registry/jobs/abuse; evict/cancel/revoke; Cloudflare Access. | `/v1/admin/*`; metrics surface |
 | **V2** | device auth (`/auth/device`, `/me`), D1 watchlists/settings, clip queue (`/v1/pulse/clips`), share pages (`/m/:id`). | device tokens; D1; clip candidate compute |
 
@@ -759,10 +750,10 @@ Reuse `pulse-core` existing tests where logic is shared (coverage/backfill/forma
 | # | Decision | Current direction |
 |---|----------|-------------------|
 | 1 | Website framework | **Vite + React** on Cloudflare Pages (D-3); revisit if SSR share pages needed. |
-| 2 | MVP watchlist storage | **Postgres `pulse_watchlist`**, principal-scoped (D-1); D1 in V2. |
+| 2 | MVP watchlist storage | **Server-side**, per key (D-1). |
 | 3 | Beta key vs device token timing | Beta key for MVP (already built); device tokens V2. |
 | 4 | Public status detail level | Minimal (operational/degraded/incident); no internals. |
-| 5 | Saved moments storage | **Postgres-only**, shared with extension (D-5); no D1 mirror. |
+| 5 | Saved moments storage | **Server-side only**, shared with extension (D-5); no D1 mirror. |
 | 6 | `/dashboard` path vs `app.` subdomain | **Path-based** `/dashboard` for MVP (D-4); subdomain optional later. |
 | 7 | Public `/m/:id` share pages | V2, opt-in per moment; may force SSR reconsideration (decision 1). |
 | 8 | Aggregate stats source | Public stats endpoint. |

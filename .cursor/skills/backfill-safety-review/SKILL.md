@@ -1,12 +1,12 @@
 ---
 name: backfill-safety-review
-description: Review VOD backfill jobs, rate limits, and capacity before enabling or widening backfill. Use when changing PulseBackfillManager, backfill API routes, job polling, or "Load missed moments" triggers.
+description: Route changes to VOD backfill and "Load missed moments" to the private backend review.
 ---
 
 # Backfill safety review
 
-**Canonical copy:** `../streampulse-backend/.cursor/skills/pulse/backfill-safety-review/SKILL.md`
+**Canonical copy:** private backend repo.
 
-Use the canonical skill in **streampulse-backend** for the full safety checklist, merge-block criteria, and smoke scripts.
+The full review lives with the backend.
 
 This stub exists so Cursor discovers the skill from the streamclone-pulse checkout. Always target `https://api.streampulse.stream` for smoke probes — do not use local `:8090`.

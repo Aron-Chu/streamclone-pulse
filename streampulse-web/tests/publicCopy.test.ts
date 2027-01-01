@@ -22,3 +22,21 @@ it('keeps the public guides and viewer copy in plain language', () => {
   }
   expect(hits).toEqual([])
 })
+
+// The backend is private: public guides and agent notes name what it does, not its files.
+const backendPaths = /\binternal\/[a-z0-9_]+(?:\/|\.go\b)|\b[a-z0-9_]+\.go\b|\b(?:0000\d{2}|1000\d{2})_[a-z]|\bmigrations? \d{5,6}\b/i
+
+it('keeps private backend file and migration names out of the public guides', () => {
+  const files = readdirSync(root).filter(name => /\.md$/.test(name))
+  for (const dir of ['docs', '.cursor']) {
+    for (const path of readdirSync(resolve(root, dir), { recursive: true, encoding: 'utf8' })) {
+      if (/\.mdc?$/.test(path)) files.push(`${dir}/${path}`)
+    }
+  }
+  const hits = files.flatMap(file =>
+    readFileSync(resolve(root, file), 'utf8')
+      .split('\n')
+      .flatMap((line, index) => (backendPaths.test(line) ? [`${file}:${index + 1}`] : [])),
+  )
+  expect(hits).toEqual([])
+})

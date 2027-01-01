@@ -63,7 +63,7 @@ npm run pages:deploy:prod   # requires CLOUDFLARE_API_TOKEN (and optionally CLOU
 
 `pages:deploy:prod` builds locally with `VITE_BACKEND_URL=https://api.streampulse.stream`
 (it **rejects** any non-prod backend), runs `check:backend-url` (fails the deploy if
-`localhost`/`127.0.0.1`/`laptopworker` appears in the bundle or HTML shells), then
+`localhost`, `127.0.0.1` or a dev host name appears in the bundle or HTML shells), then
 uploads the prebuilt `dist/` with `wrangler pages deploy`. The public site is
 static + the hosted API (plus the pinned account relay below), so it works with
 your local PC off and never depends on `localhost:5173`.
@@ -109,30 +109,15 @@ There is no environment override, and `ALLOW_DIRTY_PAGES_DEPLOY` never covers
 these edge checks. Changing the Worker needs a new pin and a new edge-freeze
 approval.
 
-For this prepared relay change, `approval` must be exactly
-`streampulse-sdlc@<40-lowercase-hex-commit>:docs/superpowers/specs/2026-10-01-cloudflare-edge-freeze-amendment-v2.md`.
-The gate reads immutable Git objects in the canonical sibling SDLC checkout,
-requires that commit to be an ancestor of local `origin/master`, and requires
-the same document still to be current there. Its sole `edge-approval-json`
-block must say `version: 2`, `status: "approved"`, and bind the exact Worker
-SHA-256, routes and expiry. `PENDING OWNER`, arbitrary approval text, drafts,
-unmerged commits, wrong origins, and mismatched bindings fail before any build
-or upload. The SDLC check is read-only; the operator must refresh its canonical
-remote-tracking branch during the separately approved publication workflow.
-Git repository, object, namespace and configuration environment overrides are
-rejected by variable name before any authority check; values are never read.
-Only author/committer identity variables and the disabled pager are harmless.
-The origin check reads exactly one raw local `remote.origin.url` with config
-includes disabled, so `insteadOf` rewriting cannot disguise a foreign repo.
-Local tests may use `assertEdgeFreezeStructural` to verify prepared source/build
-shape, but that function grants no deployment approval. The production command
-and the edge-check CLI always use the approval gate.
+The pin also names an owner approval, which the gate checks against a private
+record before any build or upload. Local tests may use
+`assertEdgeFreezeStructural` to verify prepared source/build shape, but that
+function grants no deployment approval. The production command and the
+edge-check CLI always use the approval gate.
 
 The Worker relays only the reviewed `/v1/account/*` and `/v1/billing/*` browser
-routes to `https://api.streampulse.stream` and signs the visitor IP (edge
-contract `pulse-edge-v1`). It needs the Pages secret binding
-`PULSE_EDGE_SECRET` (at least 32 bytes, shared with the API, no leading or
-trailing whitespace); without it every relayed request returns 503.
+routes to `https://api.streampulse.stream`. Without its secret binding, every
+relayed request returns 503.
 
 **Cloudflare Git builds:** packages resolve from in-repo `file:../packages/*`.
 A single-repo clone is enough for package resolution after `npm run build:packages`.

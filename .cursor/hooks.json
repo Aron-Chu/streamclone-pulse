@@ -7,12 +7,6 @@
         "matcher": "streampulse-web/"
       }
     ],
-    "stop": [
-      {
-        "command": "python .cursor/hooks/tasks-md-reminder.py",
-        "loop_limit": 1
-      }
-    ],
     "beforeShellExecution": [
       {
         "command": "python .cursor/hooks/secrets-scan-pre-commit.py",
