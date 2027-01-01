@@ -17,12 +17,15 @@
 /* ---------- the stage: the graph, and the wire beside it from 1200 px (under it below that) ---------- */
 .hub-v5 .hw-stage {
   grid-area: act;
+  margin-top: var(--hv5-between);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   --hw-rh: 56px;
 }
 .hub-v5 .hw-graph { position: relative; min-width: 0; }
+/* the stage already keeps the gap above */
+.hub-v5 .hw-graph .hv5-activity { margin-top: 0; }
 .hub-v5 .hw-wire {
   display: flex;
   flex-direction: column;
@@ -32,7 +35,7 @@
 }
 @media (min-width: 1200px) {
   .hub-v5 .hw-stage { grid-template-columns: minmax(0, 1fr) 372px; column-gap: 0; align-items: start; }
-  .hub-v5 .hw-wire { margin-top: 16px; border-top: 0; border-left: 1px solid var(--sp-line); }
+  .hub-v5 .hw-wire { margin-top: 0; border-top: 0; border-left: 1px solid var(--sp-line); }
 }
 
 /* ---------- the head ---------- */
@@ -246,7 +249,7 @@
 /* ---------- Emotes right now: the emote map's place once the map has its own page ---------- */
 .hub-v5 .hw-strip {
   grid-area: emo;
-  margin-top: 32px;
+  margin-top: var(--hv5-between);
   min-width: 0;
   scroll-margin-top: 72px;
   container: hwst / inline-size;

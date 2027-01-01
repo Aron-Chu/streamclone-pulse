@@ -2,8 +2,7 @@
 .app-shell .recap-posters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px 16px; max-width: none; margin: 24px 0 0; padding: 0; list-style: none; }
 .app-shell .recap-poster { position: relative; min-width: 0; max-width: none; margin: 0; }
 .recap-poster__art { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 4 / 3.4; border-radius: 10px; color: #fff; }
-.recap-poster__emote { width: 46%; height: 56%; object-fit: contain; translate: 0 -8%; }
-.recap-poster__initials { font-size: 3.5rem; font-weight: 750; letter-spacing: -0.03em; translate: 0 -8%; }
+.recap-poster__art > :is(.recap-picture__emote, .recap-picture__initials) { translate: 0 -8%; }
 .recap-poster__time { position: absolute; left: 12px; bottom: 9px; font-size: 1.5rem; font-weight: 750; line-height: 1.25; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .recap-poster__who { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .recap-poster__who > div { min-width: 0; }

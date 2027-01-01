@@ -9,6 +9,10 @@
     "xqc": "https://static-cdn.jtvnw.net/jtv_user_pictures/xqc-profile_image-9298dca608632101-300x300.jpeg",
     "zackrawrr": "https://static-cdn.jtvnw.net/jtv_user_pictures/a9ce83ba-c0bd-49cc-83bd-9d17647a211a-profile_image-300x300.png"
   },
+  "recordings": {
+    "321937270112": "2960869986",
+    "316340117586": "2960248154"
+  },
   "frames": {
     "2956741889": {
       "1607": {
@@ -50,6 +54,18 @@
       "4961": {
         "sheet": "https://d2vi6trrdongqn.cloudfront.net/af8da0e08257145b1866_caseoh__321705377372_1797476599/storyboards/2960941087-high-1.jpg",
         "tile": 16
+      }
+    },
+    "2960869986": {
+      "5243": {
+        "sheet": "https://d2vi6trrdongqn.cloudfront.net/44cd1222a80c30d15840_xqc_321937270112_1797471037/storyboards/2960869986-high-0.jpg",
+        "tile": 35
+      }
+    },
+    "2960248154": {
+      "4445": {
+        "sheet": "https://dgeft87wbj63p.cloudfront.net/7db6a6f2569a77bed730_caedrel_316340117586_1797417235/storyboards/2960248154-high-0.jpg",
+        "tile": 38
       }
     }
   }

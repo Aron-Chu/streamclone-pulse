@@ -298,6 +298,8 @@ export interface HubLiveChannel {
   platform?: 'kick'
   /** Kick only: some of the window's messages may be missing (a webhook gap), so its counts may be low (board pick 3A). */
   partlyCounted?: boolean
+  /** Kick only: Kick's own live picture of the channel. The server doesn't send it yet (1 Jan); a tile draws it once it does. */
+  livePictureUrl?: string
 }
 
 export type HubMomentKind =
@@ -819,6 +821,12 @@ export function sanitizeHubProfileImageUrl(value: unknown): string | undefined {
   }
 }
 
+/** A Kick picture is used only from the two addresses Kick serves them at; anything else counts as not sent. */
+const KICK_FACE_RE = /^https:\/\/files\.kick\.com\/images\/user\/[\w./-]{1,300}$/
+const KICK_LIVE_PICTURE_RE = /^https:\/\/web\.kick\.com\/api\/v1\/channels\/\d{1,20}\/thumbnail\.(?:jpe?g|webp)$/
+const kickPicture = (value: unknown, allowed: RegExp): string | undefined =>
+  typeof value === 'string' && allowed.test(value) && !value.includes('..') ? value : undefined
+
 function absolutizeEmotes(emotes: HubEmote[] | undefined): HubEmote[] {
   if (!emotes) return []
   return emotes.map((emote) => ({ ...emote, imageUrl: absoluteAssetUrl(emote.imageUrl) }))
@@ -866,7 +874,8 @@ function absolutizeLiveChannels(channels: HubLiveChannel[] | undefined): HubLive
     const platform = livePlatform(input)
     if (!platform) return []
     // Only a Kick row keeps a platform; a Twitch row comes out as it always has.
-    const { platform: _platform, partlyCounted, ...channel } = input as HubLiveChannel & { platform?: unknown; partlyCounted?: unknown }
+    const { platform: _platform, partlyCounted, livePictureUrl, ...channel } = input as HubLiveChannel & { platform?: unknown; partlyCounted?: unknown; livePictureUrl?: unknown }
+    const livePicture = platform === 'kick' ? kickPicture(livePictureUrl, KICK_LIVE_PICTURE_RE) : undefined
     const screener = normalizeHubChannelScreenerFields(channel.screener)
     // The wire carries v1 under `screener`; an already-normalized row (cache
     // hydrate) carries it under `screenerV1`. Both go through the same checks.
@@ -875,11 +884,12 @@ function absolutizeLiveChannels(channels: HubLiveChannel[] | undefined): HubLive
     return [{
       ...clearWrongTypedText(channel, ['displayName', 'title', 'category', 'streamId', 'hostLogin']),
       startedAt: measurementTimeIso(channel.startedAt),
-      profileImageUrl: sanitizeHubProfileImageUrl(channel.profileImageUrl),
+      profileImageUrl: platform === 'kick' ? kickPicture(channel.profileImageUrl, KICK_FACE_RE) : sanitizeHubProfileImageUrl(channel.profileImageUrl),
       screener: screener ?? undefined,
       ...(screenerV1 ? { screenerV1 } : {}),
       ...(platform === 'kick' ? { platform } : {}),
       ...(platform === 'kick' && partlyCounted === true ? { partlyCounted: true } : {}),
+      ...(livePicture ? { livePictureUrl: livePicture } : {}),
     }]
   })
 }

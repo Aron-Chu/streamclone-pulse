@@ -737,6 +737,26 @@ test('a /recaps cover is an emote its top minute used, with the picture we check
   assert.equal(pictured({ emotes: { someoneelse: { TopMinute: url } } }).cover, undefined)
 })
 
+test('a recap card shows the stream only while there is a recording to take it from', () => {
+  const top = { sheet: 'https://example.cloudfront.net/a_1/storyboards/456-high-0.jpg', tile: 7 }
+  const card = (overrides, pictures) => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ broadcastStats, summary: RECAP_WORDS, ...overrides })] }, { now }), pictures)[0]
+  const offset = card({}, {}).moments[0].offsetSeconds
+  const frames = { 456: { [offset]: top } }
+  assert.deepEqual(card({}, { frames }).frame, top)
+  // No checked replay: nothing to show, unless the stream's own recording is named. That adds a picture, never a link.
+  assert.equal(card({ replay: undefined }, { frames }).frame, undefined)
+  const named = card({ replay: undefined }, { frames, recordings: { [fixture().streamId]: '456' } })
+  assert.deepEqual([named.frame, named.replay], [top, undefined])
+  assert.equal(card({}, {}).frame, undefined)
+})
+
+test('every recording named for a card belongs to a recap that shows it', () => {
+  const pictures = readRecapPictures(fileURLToPath(new URL('..', import.meta.url)))
+  const pages = validatePilot(JSON.parse(readFileSync(new URL('../content/recap-pilot.json', import.meta.url), 'utf8')), { now: new Date() })
+  const index = recapIndex(pages, pictures)
+  for (const vodId of Object.values(pictures.recordings)) assert.ok(index.some(entry => entry.frame?.sheet.includes(`/${vodId}-`)), vodId)
+})
+
 test('every kept emote picture is the emote service\'s own', () => {
   const pictures = readRecapPictures(fileURLToPath(new URL('..', import.meta.url)))
   assert.ok(Object.keys(pictures.emotes).length && Object.keys(pictures.faces).length)

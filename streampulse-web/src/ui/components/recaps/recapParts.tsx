@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import list from '../../../generated/recap-page-list.json'
 import { twitchProfileImageRendition } from '../../../lib/twitchProfileImage'
+import './recap-picture.css'
 
 /** One reviewed page, as scripts/recap-pilot.mjs recapIndex writes it at build time. */
 export type RecapEntry = {
@@ -12,6 +13,8 @@ export type RecapEntry = {
   avatarUrl?: string
   /** The emote on its poster: from the minute that stood out most, or from the whole stream where that is all we kept. */
   cover?: { code: string; imageUrl: string; of: 'minute' | 'stream' }
+  /** The stream at that minute: which of the 50 frames on Twitch's preview sheet. Gone once the recording is. */
+  frame?: { sheet: string; tile: number }
   replay?: { url: string; vodSeconds: number }
 }
 
@@ -37,4 +40,25 @@ export function Face({ name, src, className }: { name: string; src?: string; cla
   return src && failed !== src
     ? <img className={className} src={twitchProfileImageRendition(src, 70)} alt="" width="36" height="36" decoding="async" onError={() => setFailed(src)} />
     : <span className={className} aria-hidden="true">{initials(name)}</span>
+}
+
+/**
+ * What a recap's card shows: the stream at its top minute with the emote in the corner. Twitch drops the picture with
+ * the recording, so a card without one shows the emote alone, and a card without either shows the streamer's initials.
+ */
+export function RecapPicture({ recap, name }: { recap: RecapEntry; name: string }) {
+  const [frameFailed, setFrameFailed] = useState(false)
+  const [emoteFailed, setEmoteFailed] = useState(false)
+  const frame = frameFailed ? undefined : recap.frame
+  const emote = recap.cover && !emoteFailed
+    ? <img className={frame ? 'recap-picture__badge' : 'recap-picture__emote'} loading="lazy" decoding="async" src={recap.cover.imageUrl} alt={`${recap.cover.code} emote`} width="112" height="112" onError={() => setEmoteFailed(true)} />
+    : null
+  if (!frame) return emote ?? <span className="recap-picture__initials" aria-hidden="true">{initials(name)}</span>
+  return <>
+    <span className="recap-picture__frame">
+      {/* Five frames across, ten down. */}
+      <img loading="lazy" decoding="async" src={frame.sheet} alt="" style={{ left: `${(frame.tile % 5) * -100}%`, top: `${Math.floor(frame.tile / 5) * -100}%` }} onError={() => setFrameFailed(true)} />
+    </span>
+    {emote}
+  </>
 }

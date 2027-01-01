@@ -581,6 +581,28 @@ describe('SelectedMomentCompactCard ★C2 (session motion, 11 Dec)', () => {
     expect(container.querySelector('.c2-ld')).toBeNull()
   })
 
+  it('names the stream’s busiest minute when no moment is in it, and no other minute (31 Dec, pick 9A)', async () => {
+    const props = {
+      layoutV2: true, rollup: ROWS[0]!,
+      barSpan: { startMs: START_MS + 2994_000, endMs: START_MS + 3054_000, levelMinutes: 1 },
+      barMoments: [],
+      nearestMoment: { rank: 8, moment: moment(2274, 48), gapSec: 720, side: 'before' as const },
+      lockedMomentOffsetSeconds: null, onLockMoment: vi.fn(),
+    }
+    const line = (view: ReturnType<typeof renderStrip>) => view.container.querySelector('.c2-near')?.textContent
+    const view = renderStrip({ ...props, busiestOffsetSeconds: 2994 })
+    await act(async () => {})
+    expect(line(view)).toBe('Busiest minute of the stream · Nearest: #8, 12 min earlier')
+    expect(view.container.textContent).toContain('Busiest minute of the stream. Nearest: moment #8, 12 min earlier.')
+    view.unmount()
+    // a stream still on can have a busier minute yet
+    const live = renderStrip({ ...props, busiestOffsetSeconds: 2994, vodRecording: true })
+    await act(async () => {})
+    expect(line(live)).toBe('Busiest minute of the stream so far · Nearest: #8, 12 min earlier')
+    live.unmount()
+    expect(line(renderStrip({ ...props, busiestOffsetSeconds: 3054 }))).toBe('No moment in this minute · Nearest: #8, 12 min earlier')
+  })
+
   it('shows one plain line when the minute names no emotes, and never borrows the nearest moment’s', async () => {
     const counted = minute(2994, { emotes: {} })
     const borrowed = { ...moment(2274, 48), topEmotes: [{ code: 'OMEGALUL', count: 90 }] } as PulseRecapMoment

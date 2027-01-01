@@ -121,13 +121,13 @@ describe.skipIf(!fresh)('prerendered documents (dist/)', () => {
     expect(root(html)).not.toContain('sl-fx')
   })
 
-  // 11-23: a band added after JavaScript started moved the front page. The Geist swap is held still by the size-matched
-  // stand-in instead of a preload: preloaded, Geist landed before the app mounted and the app's headline became a
+  // 11-23: a band added after JavaScript started moved the front page. The font's swap is held still by the size-matched
+  // stand-in instead of a preload: preloaded, the font landed before the app mounted and the app's headline became a
   // second, later largest paint.
   it('no page preloads the page font', () => {
     const font = /<link rel="preload"[^>]*as="font"/
     for (const path of ['index.html', 'help.html', 'status.html', 'analytics.html']) {
-      expect(head(read(path)), `${path} leaves Geist to its stylesheet`).not.toMatch(font)
+      expect(head(read(path)), `${path} leaves the font to its stylesheet`).not.toMatch(font)
     }
   })
 

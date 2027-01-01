@@ -677,6 +677,7 @@ export default function AnalyticsHubV5Page() {
               windowKey={answerWindow}
               art={gameArt}
               climbing={climbMarks}
+              placeKey={visit}
             />
 
             <nav className="hp-guides" aria-label="Guides">

@@ -83,7 +83,7 @@ export function MomentVodPreview({ href, artwork, actions }: { href: string; art
           <span className="moment-vod-preview__eyebrow">TWITCH VOD · {formatStreamOffset(Number(seconds))}</span>
           <Play className="moment-vod-preview__play" size={28} aria-hidden="true" />
           <strong>Load Twitch preview</strong><span>Review the source at this moment</span>
-          <span className="moment-vod-preview__footnote">Nothing is requested from Twitch until you load it · no autoplay</span>
+          <span className="moment-vod-preview__footnote">Twitch's player loads only when you ask for it · no autoplay</span>
         </button>
         : <><iframe key={href} title="Selected moment Twitch VOD preview" data-vod-player-mounted="true" src={`https://player.twitch.tv/?${query}`} allow="fullscreen" allowFullScreen onError={() => setFailedHref(href)} />
           <button ref={closeButton} type="button" onClick={() => { pendingFocus.current = 'load'; setOpenedHref(null) }}>Close preview</button></>}

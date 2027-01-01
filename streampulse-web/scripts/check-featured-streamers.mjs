@@ -17,7 +17,7 @@ const LIST = resolve(dirname(fileURLToPath(import.meta.url)), '../src/ui/compone
 /** The logins in the component's own list, so there is no second copy to forget. */
 export function featuredLogins(source = readFileSync(LIST, 'utf8')) {
   const list = source.match(/const STREAMERS[^=]*= \[([\s\S]*?)\n\]/)?.[1] ?? ''
-  return [...list.matchAll(/login: '([a-z0-9_]+)'/g)].map((m) => m[1])
+  return [...list.matchAll(/login: ['"]([a-z0-9_]+)['"]/g)].map((m) => m[1])
 }
 
 /** `empty` has no recording; `unknown` could not be checked, which is not the same thing. */

@@ -1,6 +1,6 @@
 /**
  * Privacy's Twitch item says when the session page loads Twitch's player (11-22): paused once a minute is picked on a
- * larger screen with a mouse or trackpad, unless data saver is on; otherwise only on Play
+ * larger screen with a mouse or trackpad, or a link to a minute is opened there, unless data saver is on; otherwise only when asked
  * (MomentVodPanel `vodAutoPreviewAllowed`).
  */
 import { render, screen } from '@testing-library/react'
@@ -12,10 +12,11 @@ describe('Privacy: Twitch player on session pages', () => {
   it('says when the player loads from Twitch', () => {
     render(<MemoryRouter><Privacy /></MemoryRouter>)
     const twitch = (screen.getByTestId('privacy-third-party-twitch').textContent ?? '').replace(/\s+/g, ' ')
-    expect(twitch).toContain(
-      "On a session page, picking a minute on a larger screen with a mouse or trackpad loads Twitch's player from Twitch, paused, unless data saver is on. Otherwise it loads only when you press Play.",
+    const website = (screen.getByTestId('privacy-third-party-twitch-website').textContent ?? '').replace(/\s+/g, ' ')
+    expect(website).toContain(
+      "on a session page, picking a minute, or opening a link to one, on a larger screen with a mouse or trackpad loads Twitch's player from Twitch, paused, unless data saver is on. Otherwise it loads only when you ask for it.",
     )
-    // the follows sentence before it is unchanged
+    // the follows sentence, in the item before it, is unchanged
     expect(twitch).toContain("StreamPulse's servers are not involved.")
   })
 

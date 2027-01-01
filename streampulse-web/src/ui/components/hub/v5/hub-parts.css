@@ -23,8 +23,20 @@
   .hub-v5.hub-d3 .hv5-mast.hp-mast > .hv5-promo { grid-template-columns: minmax(0, 1fr); padding: 14px 20px; }
 }
 
+/* The title and search grow with the window, so they don't look lost on a wide screen (Aron, 1 Jan 2027). */
+@media (min-width: 720px) {
+  .hub-v5.hub-d3 .hp-mast { padding-top: 36px; --hp-top: clamp(760px, 46vw, 1120px); }
+  .hub-v5.hub-d3 .hv5-mast.hp-mast .hv5-hero-h { font-size: clamp(32px, 1.2vw + 23px, 54px); line-height: 1.15; }
+  .hub-v5.hub-d3 .hv5-mast.hp-mast .hv5-hero-sub { font-size: clamp(15px, .35vw + 10px, 19px); line-height: 1.5; }
+  .hub-v5.hub-d3 .hp-mast .hv5-hero-field { width: 100%; max-width: var(--hp-top); }
+  .hub-v5.hub-d3 .hp-mast .hv5-search .hv5-field { height: clamp(60px, 1vw + 46px, 72px); border-radius: 16px; }
+  .hub-v5.hub-d3 .hp-mast .hv5-search .hv5-field input { font-size: clamp(17px, .3vw + 13px, 20px); }
+  .hub-v5.hub-d3 .hp-mast .hv5-search .hv5-hero-go { height: calc(100% - 14px); }
+  .hub-v5.hub-d3 .hv5-mast.hp-mast > .hv5-promo { max-width: var(--hp-top); }
+}
+
 /* ---- guides row ---- */
-.hub-v5.hub-d3 .hp-guides { grid-area: guides; display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--sp-line-strong); font-size: 13px; }
+.hub-v5.hub-d3 .hp-guides { grid-area: guides; display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: var(--hv5-between); padding-top: 16px; border-top: 1px solid var(--sp-line-strong); font-size: 13px; }
 .hub-v5.hub-d3 .hp-guides b { font-weight: 600; }
 .hub-v5.hub-d3 .hp-guides a { color: var(--sp-text-2); text-decoration: underline; text-underline-offset: 3px; }
 
@@ -42,7 +54,7 @@
 .hub-v5.hub-d3 .hp-pic .hv5-bzv-prev { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hub-v5.hub-d3 .hp-pic .hv5-bzv-fa { --fa: 27cqi; top: 50%; left: 50%; right: auto; translate: -50% -50%; margin: 0; }
 .hub-v5.hub-d3 .hp-watch { position: absolute; left: 6px; bottom: 6px; padding: 0 6px; border-radius: 4px; background: rgb(0 0 0 / .78); color: #fff; font: 600 12px/18px var(--sp-font); }
-.hub-v5.hub-d3 .hp-cap { --face: 36px; display: grid; grid-template-columns: var(--face) minmax(0, 1fr); column-gap: 10px; align-items: start; margin-top: 9px; font-size: 13px; line-height: 18px; }
+.hub-v5.hub-d3 .hp-cap { --face: 36px; display: grid; grid-template-columns: var(--face) minmax(0, 1fr); column-gap: 10px; align-content: start; align-items: start; margin-top: 9px; font-size: 13px; line-height: 18px; }
 .hub-v5.hub-d3 .hp-cap > * { grid-column: 2; }
 .hub-v5.hub-d3 .hp-cap > .hp-face { grid-column: 1; grid-row: 1 / span 3; }
 .hub-v5.hub-d3 .hp-cap .hv5-bzv-avw { display: inline-flex; }
@@ -55,8 +67,15 @@
 .hub-v5.hub-d3 .hp-n { color: var(--sp-text-2); }
 .hub-v5.hub-d3 .hp-n b { color: #b79bff; font-weight: 700; font-size: 14px; }
 .hub-v5.hub-d3 .hp-n em { margin-left: 6px; font-style: normal; font-weight: 600; color: #34d399; }
-.hub-v5.hub-d3 .hp-tile[data-kick] { padding: 12px; background: var(--sp-panel); }
-.hub-v5.hub-d3 .hp-tile[data-kick] .hp-cap { margin: 0; }
+/* Kick sent without pictures: one line of names and numbers, clipped at the line so its height never moves */
+.hub-v5.hub-d3 .hp-line { display: flex; flex-wrap: wrap; gap: 6px 22px; height: 24px; margin: 0; padding: 2px 0 0; overflow: hidden; list-style: none; font-size: 14px; line-height: 22px; color: var(--sp-text-3); }
+.hub-v5.hub-d3 .hp-line > li { display: flex; min-width: 0; max-width: 100%; white-space: nowrap; }
+.hub-v5.hub-d3 .hp-line:not([data-all]) > li:nth-child(n+7) { display: none; }
+.hub-v5.hub-d3 .hp-line-r { flex: none; margin-right: 7px; }
+.hub-v5.hub-d3 .hp-line b { flex: none; margin: 0 4px 0 8px; color: #b79bff; font-weight: 700; }
+.hub-v5.hub-d3 .hp-line-u { flex: none; }
+.hub-v5.hub-d3 .hp-line[data-all] { display: grid; grid-template-columns: repeat(auto-fill, minmax(264px, 1fr)); height: auto; }
+.hub-v5.hub-d3 .hp-line[data-all] .hp-line-r { min-width: 2ch; }
 /* what stands in before the cards arrive is as tall as they are */
 .hub-v5.hub-d3 .hp-busy :is(.hv5-bzs-wait, .hv5-bzs-held) { height: calc((100cqw - (var(--per) - 1) * var(--gap)) / var(--per) * 9 / 16 + 63px); }
 @container (max-width: 1130px) {
@@ -65,7 +84,6 @@
   .hub-v5.hub-d3 .hp-n b { font-size: 13px; }
   /* "2.7× usual" gets its own line, kept for every card so the row's height never moves */
   .hub-v5.hub-d3 .hp-cap { min-height: 72px; }
-  .hub-v5.hub-d3 .hp-tile[data-kick] .hp-cap { min-height: 0; }
   .hub-v5.hub-d3 .hp-n em { display: block; margin-left: 0; }
   .hub-v5.hub-d3 .hp-busy :is(.hv5-bzs-wait, .hv5-bzs-held) { height: calc((100cqw - (var(--per) - 1) * var(--gap)) / var(--per) * 9 / 16 + 81px); }
 }
@@ -91,7 +109,7 @@
 .hub-v5.hub-d3 .hp-emo .hv5-end { position: absolute; right: 0; bottom: 0; }
 .hub-v5.hub-d3 .hp-emo .hw-st-meta { display: none; }
 .hub-v5.hub-d3 .hp-emo .hw-st-key { order: 9; margin-top: auto; padding-top: 14px; }
-.hub-v5.hub-d3 .hp-emo ol.hw-st-rows { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 136px; gap: 8px; min-height: 0; margin-top: 12px; }
+.hub-v5.hub-d3 .hp-emo ol.hw-st-rows { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 136px; gap: 12px; min-height: 0; margin-top: 12px; }
 .hub-v5.hub-d3 .hp-emo ol.hw-st-rows > li { border: 0; margin: 0; }
 .hub-v5.hub-d3 .hp-emo ol.hw-st-rows > li:first-child { grid-column: span 2; grid-row: span 2; }
 .hub-v5.hub-d3 .hp-emo ol.hw-st-rows > li:nth-child(n+8) { display: none; }
@@ -110,7 +128,7 @@
 .hub-v5.hub-d3 .hp-rise { position: absolute; right: 10px; top: 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: #34d399; }
 
 /* ---- where chat is: tiles as wide as their share ---- */
-.hub-v5.hub-d3 .hp-games .hv5-gr-list { display: flex; flex: none; flex-flow: row wrap; gap: 8px; height: auto; min-height: 0; max-height: none; margin-top: 12px; overflow: visible; }
+.hub-v5.hub-d3 .hp-games .hv5-gr-list { display: flex; flex: none; flex-flow: row wrap; gap: 12px; height: auto; min-height: 0; max-height: none; margin-top: 12px; overflow: visible; }
 .hub-v5.hub-d3 .hp-games .hv5-gr-list > li { flex: var(--w) 1 calc(var(--w) * 1.15%); min-width: 104px; max-height: none; height: 124px; border: 0; margin: 0; }
 .hub-v5.hub-d3 .hp-games .hv5-gr-list > li:nth-child(-n+3) { flex-basis: 30%; height: 148px; }
 .hub-v5.hub-d3 .hp-games .hv5-gr { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; justify-items: start; gap: 0; width: 100%; height: 100%; padding: 10px 12px; border: 0; border-radius: 10px; overflow: hidden; isolation: isolate; text-align: left; background: var(--sp-panel); }
@@ -168,6 +186,9 @@
   .hub-v5.hub-d3 .hv5-mast.hp-mast .hv5-pr-sub { font-size: 12px; line-height: 16px; }
   .hub-v5.hub-d3 .hp-busy .hv5-bzc-pg { display: none; }
   .hub-v5.hub-d3 .hp-tools { width: 100%; margin: 0; }
+  .hub-v5.hub-d3 :is(.hp-line, .hp-line[data-all]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; height: auto; padding-top: 4px; }
+  .hub-v5.hub-d3 .hp-line:not([data-all]) > li:nth-child(n+5) { display: none; }
+  .hub-v5.hub-d3 .hp-line-u { display: none; }
   .hub-v5.hub-d3 .hp-busy :is(.hv5-bzc-track, .hv5-bzs-wait, .hv5-bzs-held) { --per: 1.7; }
   .hub-v5.hub-d3 .hub-act .lr button.slot { padding: 4px 6px; margin: 0; }
   .hub-v5.hub-d3 .hp-emo ol.hw-st-rows { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 118px; }

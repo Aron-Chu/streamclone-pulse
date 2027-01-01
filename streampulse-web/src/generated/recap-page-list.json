@@ -17,6 +17,10 @@
       "imageUrl": "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_6a090bbefd0044a3a1eff01ce41cd966/default/dark/3.0",
       "of": "minute"
     },
+    "frame": {
+      "sheet": "https://d2vi6trrdongqn.cloudfront.net/af8da0e08257145b1866_caseoh__321705377372_1797476599/storyboards/2960941087-high-0.jpg",
+      "tile": 11
+    },
     "coverage": "partial",
     "measuredMinutes": 247,
     "messages": 119443,
@@ -113,6 +117,10 @@
       "imageUrl": "https://cdn.7tv.app/emote/01JBZXQGFKS1C06WD5NV35XHRE/4x.webp",
       "of": "stream"
     },
+    "frame": {
+      "sheet": "https://d2vi6trrdongqn.cloudfront.net/44cd1222a80c30d15840_xqc_321937270112_1797471037/storyboards/2960869986-high-0.jpg",
+      "tile": 35
+    },
     "coverage": "partial",
     "measuredMinutes": 491,
     "messages": 157306,
@@ -163,6 +171,10 @@
       "code": "DinoDance",
       "imageUrl": "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_dcd06b30a5c24f6eb871e8f5edbd44f7/default/dark/3.0",
       "of": "minute"
+    },
+    "frame": {
+      "sheet": "https://d2nvs31859zcd8.cloudfront.net/f503badc67b77bb2661a_hasanabi_320291849815_1797451718/storyboards/2960619075-high-0.jpg",
+      "tile": 4
     },
     "coverage": "partial",
     "measuredMinutes": 371,
@@ -260,6 +272,10 @@
       "imageUrl": "https://cdn.7tv.app/emote/01K6HFRN2B0CJ5NGWHW0SHDPV9/4x.webp",
       "of": "stream"
     },
+    "frame": {
+      "sheet": "https://dgeft87wbj63p.cloudfront.net/7db6a6f2569a77bed730_caedrel_316340117586_1797417235/storyboards/2960248154-high-0.jpg",
+      "tile": 38
+    },
     "coverage": "partial",
     "measuredMinutes": 387,
     "messages": 39962,
@@ -310,6 +326,10 @@
       "code": "SON",
       "imageUrl": "https://cdn.7tv.app/emote/01KAAPA2Y8JX2VNBM7K2ZPW2NG/4x.webp",
       "of": "minute"
+    },
+    "frame": {
+      "sheet": "https://d2vi6trrdongqn.cloudfront.net/50c844e3b26585a77558_kaicenat_321870914400_1797093673/storyboards/2956741889-high-3.jpg",
+      "tile": 21
     },
     "coverage": "partial",
     "measuredMinutes": 161,

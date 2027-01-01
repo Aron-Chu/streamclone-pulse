@@ -1,8 +1,9 @@
 /**
  * Channels (R5-7, mockup hub-r4.js trow / renderChannels): one short table of
- * the live pool. Channel, Game, Viewers, Chat/min, vs own avg; 10 rows and
- * "Show 10 more"; a filter field and the game chip from Where chat is. A dash
- * means not measured, with the reason for screen readers and on hover.
+ * the live pool. Channel, Game, Viewers, Chat/min, vs own avg; 25 rows a page
+ * with page numbers under them (31 Dec, pick 6A); a filter field and the game
+ * chip from Where chat is. A dash means not measured, with the reason for
+ * screen readers and on hover.
  *
  * Livelier rows (11-21): the game's small cover beside its name (as Picking up
  * and Where chat is show it), chat/min with Where chat is's purple bar against
@@ -36,6 +37,7 @@ import { feedPct, type FeedClimbRow } from './hubV5FeedModel'
 import {
   HUB_CHANNEL_CHIPS,
   HUB_CHANNEL_SORTS,
+  HUB_CHANNELS_PER_PAGE as PER,
   HUB_TREND_COVERS,
   channelChat,
   channelChatWhy,
@@ -51,6 +53,7 @@ import {
   formatHubMultiplier,
   formatHubRate,
   formatHubTrend,
+  hubChannelPages,
   hubChatBasis,
   hubSavedAt,
   hubTrendWords,
@@ -61,7 +64,6 @@ import {
   type HubChatBasis,
 } from './hubV5Model'
 
-const PER = 10
 /** Every column, the Game one included when it is hidden: the empty line spans them all. */
 const COLUMNS = 2 + HUB_CHANNEL_SORTS.length
 /**
@@ -129,7 +131,13 @@ export interface HubV5ChannelsProps {
   art?: ReadonlyMap<string, string>
   /** The backend's climbing picks on screen (the rail's Climbing list); each shows "+93%" beside its name. */
   climbing?: readonly FeedClimbRow[]
+  /** The history entry the Hub is on: Back to it opens the page, sort and filter the reader left. */
+  placeKey?: string
 }
+
+/** What the reader had on screen, kept for each Hub history entry: Back from a stream page opens the same page of the list. */
+interface ChannelsPlace { page: number; q: string; game: string | null; sort: HubChannelSort; dir: 1 | -1 }
+const places = new Map<string, ChannelsPlace>()
 
 const climbWords = (pct: number) => `, ${Math.round(pct)}% busier than the 5 minutes before`
 
@@ -152,16 +160,18 @@ interface ShownRows {
   figs: Map<string, readonly [string, string]>
 }
 
-export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(function HubV5Channels({ live, poolSize, unavailable = false, loading = false, savedAt = null, staleAt, nowMs, game, onClearGame, sortRequest, windowKey, art, climbing }, ref) {
-  const [q, setQ] = useState('')
-  const [sort, setSort] = useState<HubChannelSort>('viewers')
-  const [dir, setDir] = useState<1 | -1>(-1)
-  const [n, setN] = useState(PER)
+export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(function HubV5Channels({ live, poolSize, unavailable = false, loading = false, savedAt = null, staleAt, nowMs, game, onClearGame, sortRequest, windowKey, art, climbing, placeKey }, ref) {
+  const [was] = useState(() => (placeKey ? places.get(placeKey) : undefined))
+  const [q, setQ] = useState(was?.q ?? '')
+  const [sort, setSort] = useState<HubChannelSort>(was?.sort ?? 'viewers')
+  const [dir, setDir] = useState<1 | -1>(was?.dir ?? -1)
+  const [page, setPage] = useState(was && was.game === game ? was.page : 1)
+  // said after a page change; the count beside the numbers moves with every read, so it is not announced
+  const [pageSaid, setPageSaid] = useState('')
   const [focusSort, setFocusSort] = useState<HubChannelSort | null>(null)
   const sectionRef = useRef<HTMLElement | null>(null)
   const filterRef = useRef<HTMLInputElement>(null)
-  const moreRef = useRef<HTMLDivElement>(null)
-  const pendingMoreFocus = useRef<'1' | '0' | null>(null)
+  const headRef = useRef<HTMLHeadingElement>(null)
   // C1: the open row (one channel or none) and its one read of the stream's minutes, numbered per open.
   const [open, setOpen] = useState<{ login: string; streamId: string | null; n: number } | null>(null)
   const [read, setRead] = useState<{ n: number; state: ChannelMinutesState } | null>(null)
@@ -193,20 +203,35 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
     else setOpen({ login: c.login, streamId: c.streamId?.trim() || null, n: ++opens.current })
   }
 
-  // A new game (or none) starts again at 10 rows.
-  useEffect(() => { setN(PER) }, [game])
+  // A new game (or none) starts again at the first page.
+  const pagedGame = useRef(game)
+  useEffect(() => {
+    if (pagedGame.current === game) return
+    pagedGame.current = game
+    setPage(1)
+  }, [game])
+
+  useEffect(() => {
+    if (!placeKey) return
+    places.delete(placeKey)
+    places.set(placeKey, { page, q, game, sort, dir })
+    if (places.size > 40) places.delete(places.keys().next().value!)
+  }, [placeKey, page, q, game, sort, dir])
 
   useEffect(() => {
     if (!sortRequest) return
     setSort(sortRequest.sort)
     setDir(sortRequest.dir)
-    setN(PER)
+    setPage(1)
   }, [sortRequest])
 
   const basis = useMemo(() => hubChatBasis(live, windowKey), [live, windowKey])
   const rows = useMemo(() => channelRows(live, { q, game, sort, dir, basis }), [live, q, game, sort, dir, basis])
-  const visible = rows.slice(0, n)
-  const left = rows.length - visible.length
+  const pages = Math.max(1, Math.ceil(rows.length / PER))
+  // a shorter list ends on its own last page
+  const at = Math.min(page, pages)
+  const first = (at - 1) * PER
+  const visible = rows.slice(first, first + PER)
   // the bars measure against the highest chat/min in the list as filtered, so they keep their lengths while paging
   const chatMax = useMemo(() => rows.reduce((max, c) => Math.max(max, channelChat(c, basis) ?? 0), 0), [rows, basis])
   // Emotes/min leaves the table while no live channel has a count for it, unless it is the sort on screen.
@@ -219,7 +244,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
   // never reads as a move.
   const tbodyRef = useRef<HTMLTableSectionElement>(null)
   const shownRef = useRef<ShownRows | null>(null)
-  const view = `${q}|${game ?? ''}|${sort}|${dir}|${basis}|${windowKey ?? ''}`
+  const view = `${q}|${game ?? ''}|${sort}|${dir}|${basis}|${windowKey ?? ''}|${at}`
   useLayoutEffect(() => {
     const figs = new Map(visible.map((c) => {
       const chat = channelChat(c, basis)
@@ -258,22 +283,13 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
     setFocusSort(null)
   }, [focusSort])
 
-  useEffect(() => {
-    const want = pendingMoreFocus.current
-    if (!want) return
-    pendingMoreFocus.current = null
-    const box = moreRef.current
-    const next = box?.querySelector<HTMLButtonElement>(`[data-more="${want}"]`) ?? box?.querySelector<HTMLButtonElement>('[data-more]')
-    next?.focus({ preventScroll: true })
-  }, [n])
-
   const onSort = (key: HubChannelSort) => {
     if (sort === key) setDir((d) => (d === -1 ? 1 : -1))
     else {
       setSort(key)
       setDir(-1)
     }
-    setN(PER)
+    setPage(1)
     setFocusSort(key)
   }
 
@@ -284,7 +300,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
     if (body && !calm()) slideFrom.current = new Map(Array.from(body.querySelectorAll<HTMLTableRowElement>('tr[data-slide]')).map((tr) => [tr.dataset.slide ?? '', tr.offsetTop]))
     setSort(key)
     setDir(-1)
-    setN(PER)
+    setPage(1)
   }
   useLayoutEffect(() => {
     const from = slideFrom.current
@@ -302,16 +318,19 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
     })
   }, [sort, dir])
 
-  const onMore = (more: boolean) => {
-    pendingMoreFocus.current = more ? '1' : '0'
-    setN((value) => (more ? value + PER : PER))
-    if (!more) sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' })
+  // A new page is read from its first row: the keyboard moves to the heading over the rows, and the heading comes into view.
+  const onPage = (next: number) => {
+    if (next < 1 || next > pages || next === at) return
+    setPage(next)
+    setPageSaid(`Page ${next} of ${pages}`)
+    headRef.current?.focus({ preventScroll: true })
+    sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' })
   }
 
   // The empty table's way out: the filter text and the game both go, and typing can start again.
   const onClearFilter = () => {
     setQ('')
-    setN(PER)
+    setPage(1)
     if (game) onClearGame()
     filterRef.current?.focus()
   }
@@ -334,7 +353,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
       }}
     >
       <div className="hv5-rh">
-        <h2 id="hv5-cn-h">Channels</h2>
+        <h2 id="hv5-cn-h" ref={headRef} tabIndex={-1}>Channels</h2>
         <span className="hv5-meta" data-hv5-channel-count="">{countLabel}</span>
         {/* the recent average says so (candidate, 10-30) */}
         {basis === 'avg_35' ? <span className="hv5-meta" data-hv5-chat-basis="">Chat/min and Emotes/min = recent average</span> : null}
@@ -367,14 +386,14 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
               value={q}
               onChange={(event) => {
                 setQ(event.target.value.trim() ? event.target.value : '')
-                setN(PER)
+                setPage(1)
               }}
               // Escape clears a filter, like the clear button beside a search
               onKeyDown={(event) => {
                 if (event.key !== 'Escape' || !q) return
                 event.preventDefault()
                 setQ('')
-                setN(PER)
+                setPage(1)
               }}
             />
           </label>
@@ -498,11 +517,19 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
           )}
         </tbody>
       </table>
-      <div className="hv5-ch5-more" ref={moreRef}>
-        {left > 0 ? <button className="hv5-btn" type="button" data-more="1" onClick={() => onMore(true)}>Show {Math.min(PER, left)} more</button> : null}
-        {visible.length > PER ? <button className="hv5-qb" type="button" data-more="0" onClick={() => onMore(false)}>Show fewer</button> : null}
-        {rows.length > PER ? <span className="hv5-ch5-of">{formatHubInt(visible.length)} of {formatHubInt(rows.length)}</span> : null}
-      </div>
+      {pages > 1 ? (
+        <nav className="hv5-ch5-pg" aria-label="Channel pages">
+          <span className="hv5-ch5-of">{formatHubInt(first + 1)}–{formatHubInt(first + visible.length)} of {formatHubInt(rows.length)}</span>
+          <span className="hv5-ch5-ps">
+            <button className="hv5-ib" type="button" aria-label="Previous page" aria-disabled={at === 1 || undefined} onClick={() => onPage(at - 1)}><HubV5Icon name="left" /></button>
+            {hubChannelPages(at, pages).map((p, i) => (p == null
+              ? <span key={`gap${i}`} className="hv5-ch5-gap" aria-hidden="true">…</span>
+              : <button key={p} className="hv5-ch5-p" type="button" aria-label={`Page ${p}`} aria-current={p === at ? 'page' : undefined} onClick={() => onPage(p)}>{p}</button>))}
+            <button className="hv5-ib" type="button" aria-label="Next page" aria-disabled={at === pages || undefined} onClick={() => onPage(at + 1)}><HubV5Icon name="right" /></button>
+          </span>
+        </nav>
+      ) : null}
+      <span className="hv5-vh" role="status">{pageSaid}</span>
     </section>
   )
 })

@@ -7,6 +7,7 @@ import { gzipSync } from 'node:zlib'
 import { rewriteReactRouterLocalhostPlugin } from './src/plugins/rewriteReactRouterLocalhost'
 import { assertBuildOnlyAuditRuntimeBoundary } from '../scripts/ci-portal-npm-audit-disposition.mjs'
 import { hasDataPages } from './scripts/data-pages.mjs'
+import { waitingForSearch } from './scripts/search-schedule.mjs'
 import { sentrySourceMapGatePlugin } from './scripts/check-sentry-debug-ids.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -173,7 +174,7 @@ if (uploadSourceMaps) {
 
 export default defineConfig({
   plugins,
-  define: { __DATA_PAGES__: JSON.stringify(hasDataPages(__dirname)) },
+  define: { __DATA_PAGES__: JSON.stringify(hasDataPages(__dirname)), __WAITING_FOR_SEARCH__: JSON.stringify(waitingForSearch()) },
   server: {
     proxy: {
       '/v1': {

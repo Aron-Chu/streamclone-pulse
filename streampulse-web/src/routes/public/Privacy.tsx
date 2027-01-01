@@ -57,7 +57,7 @@ export default function Privacy() {
         <header>
           <h1>Privacy Policy</h1>
           <p className="doc__meta">
-            Last updated: December 31, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
+            Last updated: January 1, 2027 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
           </p>
         </header>
 
@@ -111,8 +111,8 @@ export default function Privacy() {
               without a Twitch identity or email address, and starts no payment.
             </li>
             <li>
-              No advertising or tracking cookies. Optional website analytics stay off unless you turn
-              them on.
+              StreamPulse uses no advertising or tracking cookies. Optional website analytics stay off
+              unless you turn them on.
             </li>
             <li>Supporter payments, once sign-ups open: card details go to Stripe, never to StreamPulse.</li>
             <li>If you show your Twitch follows, the list is read in your browser and never reaches StreamPulse&rsquo;s servers.</li>
@@ -372,7 +372,7 @@ export default function Privacy() {
             the apex, so these host-only cookies belong to streampulse.stream rather than
             to the API host. The extension never uses them; it holds a device credential. */}
         <p>
-          Three cookies exist, all strictly necessary. They are set when you use the account pages
+          StreamPulse uses three cookies, all strictly necessary. They are set when you use the account pages
           on <code>https://streampulse.stream</code>, which pass your requests to the StreamPulse
           API, and all carry the <code>__Host-</code> prefix, which locks each one to that exact
           HTTPS origin:
@@ -398,8 +398,10 @@ export default function Privacy() {
           </li>
         </ul>
         <p>
-          Signing out clears all three. No cookie is set for browsing the public site, the analytics
-          hub, or the documentation.
+          Signing out clears all three. StreamPulse sets no cookie for browsing the public site, the
+          analytics hub, or the documentation. Content from other companies can set its own, such as
+          Twitch's player and Kick's live pictures, described under{' '}
+          <a href="#services">External services</a>.
         </p>
 
         <h2 id="website-analytics">Optional website analytics</h2>
@@ -808,14 +810,35 @@ export default function Privacy() {
             StreamPulse a notification with your Twitch user ID, which StreamPulse uses only to sign
             that account out everywhere and does not store. Show my Twitch follows sends your browser
             to Twitch's sign-in page and reads your follows from Twitch's API with the token Twitch
-            gave the tab; StreamPulse's servers are not involved. On a session page, picking a minute
-            on a larger screen with a mouse or trackpad loads Twitch's player from Twitch, paused,
-            unless data saver is on. Otherwise it loads only when you press Play.
+            gave the tab; StreamPulse's servers are not involved.
             {supporterChatBadgesEnabled() ? <> {PRIVACY_TWITCH_THIRD_PARTY_SEEN_IN_CHAT}</> : null}
           </li>
-          <li>
+          <li data-testid="privacy-third-party-twitch-website">
+            <strong>Twitch's player and pictures on this website</strong> — on a session page, picking a
+            minute, or opening a link to one, on a larger screen with a mouse or trackpad loads Twitch's
+            player from Twitch, paused, unless data saver is on. Otherwise it loads only when you ask for
+            it. The player tells Twitch which video and minute it opens, and can set and read its own
+            cookies, which StreamPulse cannot see. Stream, channel and game pictures load straight from
+            Twitch, or from the Amazon network that serves Twitch's video previews. They see your IP
+            address, your browser details and which pictures loaded, as with any web request. They may also
+            see that the request came from this site, but not the address of the page you are on.
+          </li>
+          {/* Busiest now's <img> tags: no Referer, no crossorigin (Kick refuses it), so Kick's own cookies go both ways.
+              1 Jan 2027: its live pictures set two of Cloudflare's (__cf_bm, _cfuvid), its channel pictures none. */}
+          <li data-testid="privacy-third-party-kick">
+            <strong>Kick</strong> — when the Hub shows pictures of Kick channels under Busiest now, your
+            browser loads them straight from Kick. Kick sees your IP address, your browser details and
+            which pictures loaded, as with any web request, but not the address of the page you are on.
+            Kick's live pictures can also set cookies that Kick's network uses to tell people from bots
+            and to limit traffic, and your browser may send Kick any cookies it already holds for Kick.
+            StreamPulse cannot read those cookies, and its servers send Kick nothing about your visit.
+          </li>
+          <li data-testid="privacy-third-party-emotes">
             <strong>Emote CDNs</strong> — image assets from providers such as 7TV, Twitch CDN, BetterTTV,
-            and FrankerFaceZ when the overlay displays emote art in the browser.
+            and FrankerFaceZ when the overlay or this website displays emote art in the browser. The
+            provider sees your IP address, your browser details and which emotes loaded, as with any web
+            request. On this website it may also see that the request came from this site, but not the
+            address of the page you are on.
           </li>
           <li>
             <strong>PostHog (optional website analytics)</strong> — receives the minimal public website

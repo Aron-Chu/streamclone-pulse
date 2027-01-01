@@ -52,13 +52,13 @@ describe('withCriticalCss', () => {
   it('keeps a stand-in font the page does not have yet, and no face that downloads', () => {
     const sheet = `@font-face{font-family:'Inter';src:url(/inter.woff2)}
       @font-face{font-family:'Inter Fallback';font-weight:700;src:local('Arial Bold');size-adjust:102%}
-      @font-face{font-family:'Geist Fallback';src:local('Arial')}
+      @font-face{font-family:'Page Fallback';src:local('Arial')}
       h1{font-family:Inter,'Inter Fallback'}`
     const read = () => sheet
-    const page = `<html><head><style>@font-face{font-family:'Geist Fallback';src:local('Arial')}</style><link rel="stylesheet" href="/a.css"><link rel="stylesheet" href="/b.css"></head><body><h1>Hi</h1></body></html>`
+    const page = `<html><head><style>@font-face{font-family:'Page Fallback';src:local('Arial')}</style><link rel="stylesheet" href="/a.css"><link rel="stylesheet" href="/b.css"></head><body><h1>Hi</h1></body></html>`
     const first = /<style data-first-screen>([\s\S]*?)<\/style>/.exec(withCriticalCss(page, read))![1]!
     expect(first).not.toContain('url(')
-    expect(first).not.toContain('Geist Fallback')
+    expect(first).not.toContain('Page Fallback')
     expect(first.match(/@font-face/g)).toHaveLength(1)
   })
 })

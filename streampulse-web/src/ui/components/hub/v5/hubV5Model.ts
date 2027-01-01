@@ -206,14 +206,14 @@ export const KICK_AVERAGE_TIP = 'Kick: each channel’s average chat per minute,
 /** First in the (i) while Twitch's strip counts 5 minutes. */
 export const KICK_AND_TWITCH_APART = 'Twitch and Kick cover different times here, so don’t compare their numbers.'
 
-/** `livePicture`: the tile shows Twitch's live picture (checked), not the face tile. */
+/** `livePicture`: the tile shows the platform's live picture, not the face tile. */
 export function busiestAria(row: HubBusiestRow, total: number, livePicture = false): string {
   // the recent average says so, with no fixed span (candidate, 10-30)
   // Kick's names its limit, as its strip does
   const basis = row.basis !== 'avg_35' ? '' : row.platform === 'kick' ? ', recent average, up to 35 minutes' : ', recent average'
-  // Kick rows come without a category or a picture: leave out what was never sent (their tile shows an initial)
+  // Kick rows can come without a category or a picture: leave out what was never sent (their tile shows an initial)
   const kick = row.platform === 'kick'
-  const picture = livePicture ? ' Twitch’s live picture, can be a few minutes old.' : kick && !row.avatar ? '' : ' Profile picture.'
+  const picture = livePicture ? ` ${kick ? 'Kick' : 'Twitch'}’s live picture, can be a few minutes old.` : kick && !row.avatar ? '' : ' Profile picture.'
   const category = row.category || (kick ? '' : 'No category')
   const figure = row.viewersOnly ? `${row.fig} ${row.viewers === 1 ? 'viewer' : 'viewers'}, no chat count` : `${row.fig} chat messages per minute${basis}`
   // a Kick row with a webhook gap says its count may be low (board pick 3A)
@@ -497,6 +497,23 @@ export interface HubChannelQuery {
   dir: 1 | -1
   /** 'avg_35': Chat/min is the row's recent average (up to 35 min) (candidate, 10-30). */
   basis?: HubChatBasis
+}
+
+/** Rows on one page of Channels (small ideas board, 31 Dec, pick 6A). */
+export const HUB_CHANNELS_PER_PAGE = 25
+
+/**
+ * The page numbers to draw: the first and last page, this page with one either side, and the first four at the start
+ * (the last four at the end). Null is a gap; a gap that would hide one number shows that number.
+ */
+export function hubChannelPages(page: number, pages: number): (number | null)[] {
+  const from = page >= pages - 2 ? pages - 3 : page - 1
+  const to = page <= 3 ? 4 : page + 1
+  const keep = Array.from({ length: pages }, (_, i) => i + 1).filter((p) => p === 1 || p === pages || (p >= from && p <= to))
+  return keep.flatMap((p, i) => {
+    const hidden = i ? p - keep[i - 1]! - 1 : 0
+    return hidden === 1 ? [p - 1, p] : hidden > 1 ? [null, p] : [p]
+  })
 }
 
 export function channelRows(live: readonly HubLiveChannel[], query: HubChannelQuery): HubLiveChannel[] {
