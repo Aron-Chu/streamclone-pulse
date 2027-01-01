@@ -440,7 +440,7 @@ test.describe('CWS extension-on-Twitch screenshots', () => {
     const page = extension.page
     const root = await openStoreLive(page, prepare)
     const heading = root.getByText(/^Top moments$/i).first()
-    const rows = root.locator('.pulse-moment-row-button')
+    const rows = root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)')
     await expect(rows).toHaveCount(LIVE_SPIKES.length)
     await scrollPanelTo(heading)
     await writeStoreFrame(page, FILES[1], { from: heading, to: rows.last() }, {
@@ -453,7 +453,7 @@ test.describe('CWS extension-on-Twitch screenshots', () => {
     const page = extension.page
     const root = await openStoreVod(page, prepare)
     await scrollPanelTo(root.getByText(/^Top moments$/i).first())
-    await root.locator('.pulse-moment-row-button').first().click()
+    await root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)').first().click()
     const card = root.locator('.pulse-moment-selection-card').first()
     const jump = card.locator('[data-moment-inspector-action="jump"]')
     await expect(jump).toContainText('Jump')
@@ -476,15 +476,13 @@ test.describe('CWS extension-on-Twitch screenshots', () => {
     const page = extension.page
     const root = await openStoreVod(page, prepare)
     await expect(root.getByText(/^Stream recap$/i).first()).toBeVisible()
-    // The top of the panel: the replay's header, the recap's summary and the
-    // games played. The chart below does not fit, and since the top slot came
-    // in above the recap, neither do Twitch's Chat and Pulse tabs.
-    const header = root.locator('header.pulse-personal-banner')
-    const games = root.locator('[data-games-played]').first()
-    // A short pad below, or the chart's buttons under the games peek in.
-    await writeStoreFrame(page, FILES[3], { from: header, to: games, padBottom: 4 }, {
+    // The best minutes and the recap's numbers under them. The header above
+    // and the chart below do not fit in one frame.
+    const best = root.locator('[data-recap-cover]')
+    const numbers = root.locator('.pulse-section-card').filter({ has: page.getByText('Stream recap', { exact: true }) }).first()
+    await writeStoreFrame(page, FILES[3], { from: best, to: numbers, padTop: 5, padBottom: 5 }, {
       title: 'A recap of every stream',
-      body: 'Length, messages, games played and the chat peak of a past stream.',
+      body: 'The best minutes to watch again, then peak viewers, peak chat and messages.',
     })
   })
 

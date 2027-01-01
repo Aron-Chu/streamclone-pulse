@@ -17,6 +17,7 @@ import {
 import { formatMomentOffset } from '@streampulse/pulse-core'
 import { type SpCaption, type SpChartData, type SpSpanMs } from '@streampulse/pulse-charts/spchart'
 import type { AnalyticsMinuteRollup, AnalyticsStreamDetail } from '../../api.ts'
+import { untrackedLeadSeconds, untrackedRanges } from '../../utils/untrackedRanges.ts'
 
 const MINUTE_MS = 60_000
 /** At most a day of untracked minutes is drawn before the first measured one. */
@@ -39,6 +40,8 @@ export interface SessionChartModel {
    * zoom or a finer bar level never relights bars. Null without emotes.
    */
   emoteSpike: number | null
+  /** The same for chat: a minute over it draws at its real height, where the trend line averages it down. */
+  chatSpike: number | null
   gaps: SpSpanMs[]
   /** Seconds at the stream start that were not tracked, when the backend says so. */
   untrackedLeadSeconds: number | null
@@ -145,16 +148,14 @@ export function buildSessionChartModel(args: {
 
   const data: SpChartData = { startMs, stepMs, chat, emotes, viewers, coverage, overlay: null }
 
-  const gaps: SpSpanMs[] = []
-  const cover = args.coverageStartOffsetSeconds
-  if (fin(streamMs) && cover != null && fin(cover) && cover > 0) gaps.push({ startMs: streamMs, endMs: streamMs + cover * 1000 })
-  for (const r of args.availability?.missingRanges ?? []) {
-    if (fin(streamMs) && fin(r.fromOffsetSeconds) && fin(r.toOffsetSeconds) && r.toOffsetSeconds > r.fromOffsetSeconds) {
-      gaps.push({ startMs: streamMs + r.fromOffsetSeconds * 1000, endMs: streamMs + r.toOffsetSeconds * 1000 })
-    }
+  const untracked = {
+    coverageStartOffsetSeconds: args.coverageStartOffsetSeconds,
+    missingRanges: args.availability?.missingRanges,
+    measuredOffsets: fin(streamMs) ? rows.filter(rollupHasMinuteData).map(row => Math.round((minuteMs(row) - streamMs) / 1000)) : [],
   }
-  const leadRange = (args.availability?.missingRanges ?? []).find(r => r.fromOffsetSeconds <= 0 && r.toOffsetSeconds > 0)
-  const untrackedLeadSeconds = leadRange ? leadRange.toOffsetSeconds : cover != null && cover > 0 ? cover : null
+  const gaps: SpSpanMs[] = fin(streamMs)
+    ? untrackedRanges(untracked).map(range => ({ startMs: streamMs + range.fromSec * 1000, endMs: streamMs + range.toSec * 1000 }))
+    : []
 
   return {
     data,
@@ -168,8 +169,9 @@ export function buildSessionChartModel(args: {
       viewers: caption(viewers, coverage, 'viewers'),
     },
     emoteSpike: spikeThreshold(emotes, coverage),
+    chatSpike: spikeThreshold(chat, coverage),
     gaps,
-    untrackedLeadSeconds,
+    untrackedLeadSeconds: untrackedLeadSeconds(untracked),
     overlays,
   }
 }
@@ -234,6 +236,41 @@ export function presetRange(n: number, stepMs: number, seconds: number): { start
   if (!seconds) return { startIndex: 0, endIndex: n - 1 }
   const span = Math.max(1, Math.round((seconds * 1000) / stepMs))
   return { startIndex: Math.max(0, n - 1 - span), endIndex: n - 1 }
+}
+
+/**
+ * The session layout v2: a preset's samples centred on the picked sample (clamped to the stream, keeping the
+ * span), so a zoom keeps the pick in view; Full and a missing pick are the end-anchored presetRange.
+ */
+export function presetRangeAround(
+  n: number,
+  stepMs: number,
+  seconds: number,
+  centerIndex: number | null | undefined,
+): { startIndex: number; endIndex: number } {
+  if (!seconds || centerIndex == null || !Number.isFinite(centerIndex)) return presetRange(n, stepMs, seconds)
+  const span = Math.max(1, Math.round((seconds * 1000) / stepMs))
+  if (span >= n - 1) return { startIndex: 0, endIndex: n - 1 }
+  const center = Math.min(n - 1, Math.max(0, Math.round(centerIndex)))
+  const startIndex = Math.min(n - 1 - span, Math.max(0, center - Math.floor(span / 2)))
+  return { startIndex, endIndex: startIndex + span }
+}
+
+/** presetPressed for presetRangeAround: the span within 2% and the view where the preset put it (±1 sample). */
+export function presetPressedAround(
+  preset: SessionRangePreset,
+  view: { startIndex: number; endIndex: number },
+  n: number,
+  stepMs: number,
+  centerIndex: number | null | undefined,
+): boolean {
+  if (!preset.seconds || centerIndex == null || !Number.isFinite(centerIndex)) return presetPressed(preset, view, n, stepMs)
+  const full = view.startIndex <= 0 && view.endIndex >= n - 1
+  if (full) return false
+  const spanS = ((view.endIndex - view.startIndex) * stepMs) / 1000
+  if (Math.abs(spanS - preset.seconds) >= preset.seconds * 0.02) return false
+  const want = presetRangeAround(n, stepMs, preset.seconds, centerIndex)
+  return Math.abs(view.startIndex - want.startIndex) <= 1 || presetPressed(preset, view, n, stepMs)
 }
 
 /** Whether a preset is the view (session.js syncPreset: within 2% and ending at the end). */

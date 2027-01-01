@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ACCOUNT_FOLLOWS_COPY, AccountFollows, FIRST_SIGN_IN_COPY, FirstSignInMove } from '../src/options/FirstSignInMove.tsx'
+import { FIRST_SIGN_IN_COPY, FirstSignInMove } from '../src/options/FirstSignInMove.tsx'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -165,45 +165,5 @@ describe('first Twitch sign-in on this browser', () => {
       expect(view.sent()).toEqual(['mutate:import-device-saves', 'first-sign-in:move'])
       expect(view.onDone).toHaveBeenCalledWith('Moved 12 saves.')
     } finally { view.cleanup() }
-  })
-})
-
-describe('what follows the account', () => {
-  function rows(props: Parameters<typeof AccountFollows>[0]) {
-    const host = document.createElement('div')
-    document.body.append(host)
-    const root = createRoot(host)
-    act(() => root.render(<dl className="pulse-supporter-rows"><AccountFollows {...props} /></dl>))
-    const row = (name: string) => host.querySelector(`[data-row="${name}"]`)
-    return { host, row, cleanup: () => { act(() => root.unmount()); host.remove() } }
-  }
-
-  it('account card lists what follows the account', () => {
-    const view = rows({ saves: 12, historySync: 'on', supporter: { line: 'Active · Renews on Dec 5' } })
-    try {
-      expect(view.row('saves')?.textContent).toBe('Saves12 · on every browser you sign in toOpen')
-      expect(view.row('saves')?.querySelector('a')?.getAttribute('href')).toBe('#moments')
-      expect(view.row('watched-history')?.textContent).toBe('Watched historySyncing · up to 1,000 momentsChange')
-      // The history switch lives on My Moments, Storage & privacy.
-      expect(view.row('watched-history')?.querySelector('a')?.getAttribute('href')).toBe('#moments-storage')
-      expect(view.row('supporter')?.textContent).toBe('SupporterActive · Renews on Dec 5Details')
-      expect(view.row('notes')?.textContent).toBe('NotesThis browser only, until you sign out')
-      // The rows' words live in one exported const, like ACCOUNT_COPY and LINKED_COPY.
-      expect(ACCOUNT_FOLLOWS_COPY.supporterActive('Renews on Dec 5')).toBe('Active · Renews on Dec 5')
-      expect(ACCOUNT_FOLLOWS_COPY.supporterActive(null)).toBe('Active')
-      expect(ACCOUNT_FOLLOWS_COPY.supporterGrace).toBe('Active · last payment didn’t go through')
-      expect([...view.host.querySelectorAll('[data-row]')].map(row => row.getAttribute('data-row'))).toEqual(['saves', 'watched-history', 'supporter', 'notes'])
-    } finally { view.cleanup() }
-  })
-
-  it('says when history stays on this browser, and leaves out what this account does not have', () => {
-    const view = rows({ saves: null, historySync: 'off', supporter: null })
-    try {
-      expect(view.row('saves')?.textContent).toBe('SavesOn every browser you sign in toOpen')
-      expect(view.row('watched-history')?.textContent).toBe('Watched historyOff · this browser onlyChange')
-      expect(view.row('supporter')).toBeNull()
-    } finally { view.cleanup() }
-    const unavailable = rows({ saves: 3, historySync: 'unavailable', supporter: null })
-    try { expect(unavailable.row('watched-history')).toBeNull() } finally { unavailable.cleanup() }
   })
 })

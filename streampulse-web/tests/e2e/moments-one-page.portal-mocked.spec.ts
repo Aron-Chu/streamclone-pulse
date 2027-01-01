@@ -56,11 +56,11 @@ test.describe('one Moments page', () => {
     await expect.poll(() => shown(page).then(logins => logins.sort())).toEqual(['caseoh_', 'kaicenat', 'supertf'])
 
     const covers = page.getByRole('list', { name: 'Games, busiest first' })
-    await expect(covers.getByRole('button', { name: /^All games: 3 moments/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(covers.getByRole('button', { name: /^All games\. / })).toHaveAttribute('aria-pressed', 'true')
     await covers.getByRole('button', { name: /^Elden Ring: 1 moment\./ }).click()
     await expect(page).toHaveURL(/[?&]category=Elden(\+|%20)Ring/)
     await expect.poll(() => shown(page)).toEqual(['supertf'])
-    await covers.getByRole('button', { name: /^All games: / }).click()
+    await covers.getByRole('button', { name: /^All games\. / }).click()
     await expect.poll(() => shown(page).then(logins => logins.length)).toBe(3)
   })
 
@@ -86,7 +86,7 @@ test.describe('one Moments page', () => {
   test('a clip address is a 404 page while clips are off, never a channel named "clips"', async ({ page }) => {
     await installHubUxMock(page)
     await page.goto('/analytics/clips/abc123')
-    await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'There’s no page here', exact: true })).toBeVisible()
     await expect(page).toHaveTitle('Page not found — StreamPulse')
   })
 })

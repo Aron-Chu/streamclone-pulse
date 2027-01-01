@@ -26,12 +26,11 @@ describe('display language', () => {
     for (const language of [undefined, null, 'en', 'auto', 'pt', 'zh', 'unknown']) expect(parseBackgroundRequest({ type: 'UI_COPY', language })).toBeNull()
   })
 
-  it('ships the same complete, non-empty settings index and trial disclosures in every catalog', () => {
+  it('ships the same complete, non-empty settings index and free-looks line in every catalog', () => {
     const expected = Object.keys(uiCatalog('es')).sort()
     const required = [
-      'Browser default', 'Search settings', 'Right now', 'Stream recap', 'Clip', 'Start 14-day trial',
-      'Try these looks on Twitch for 14 days in this browser. No card or automatic renewal.', 'No renewal.',
-      'Your 14-day trial ended. You can still preview looks here.', 'Try the looks', 'Looks trial ends',
+      'Browser default', 'Search settings', 'Right now', 'Stream recap', 'Clip',
+      'Free until Supporter goes on sale.', 'Try the looks',
       ...SECTIONS.flatMap(s => [s.name, s.intro, s.pageIntro]),
       ...Object.values(ROWS).flatMap(r => [r.label, 'hint' in r && r.hint]),
     ].filter((value): value is string => !!value && value !== 'GitHub' && value !== 'Discord')

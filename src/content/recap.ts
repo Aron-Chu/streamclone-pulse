@@ -1,4 +1,5 @@
 import { PastVodsSection } from '../ui/PastVodsSection.tsx'
+import '../shared/recapBestContract.ts'
 import { StreamRecapSection } from '../ui/StreamRecapSection.tsx'
 
 /**

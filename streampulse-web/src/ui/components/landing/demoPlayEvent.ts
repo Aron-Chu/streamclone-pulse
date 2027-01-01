@@ -1,6 +1,6 @@
 /**
  * The cue under the front page's hero (LandingScrollCue) sends this window event when it takes the visitor to the
- * demo; the demo (besideChat/LandingBesideChat) plays from the top when it hears it. Kept apart so the cue does not
+ * demo; the demo (LandingDemoFilm) plays from the top when it hears it. Kept apart so the cue does not
  * load the demo's code.
  */
 export const DEMO_PLAY_EVENT = 'sl-demo-play'

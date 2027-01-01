@@ -152,13 +152,20 @@
 .broadcast-return a { color: var(--fma-accent-text, #a7dfd2); text-decoration: none; min-height: 38px; display: inline-flex; align-items: center; }
 .broadcast-return a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .broadcast-return span { color: var(--fma-muted, #a1a1aa); }
-/* A reviewed recap's summary, placed under the back link, keeps the back link's base gap above the console.
-   On a channel stats page, where it comes first, it keeps the same gap under the site header. */
+/* With no return path: from 1280 px the list is beside the chart, so the link goes back to the Hub. Below that the list
+   sits under the chart, so "All streams" jumps down to it (14 Dec, call 5A) and the row it lands on is ringed a moment. */
+.broadcast-return .broadcast-return-list { display: none; }
+.broadcast-return a .broadcast-return-down { margin-left: 0.35em; color: inherit; }
+@media (max-width: 1279px) {
+  .broadcast-return .broadcast-return-hub { display: none; }
+  .broadcast-return .broadcast-return-list { display: inline-flex; }
+}
+.sc-analytics-console [data-return-ring] { outline: 2px solid var(--fma-accent, #5eead4); outline-offset: -2px; animation: broadcast-return-ring 2400ms ease-out forwards; }
+@keyframes broadcast-return-ring { 0%, 70% { outline-color: var(--fma-accent, #5eead4); } 100% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .sc-analytics-console [data-return-ring] { animation: none; } }
+/* A reviewed recap's summary, opens the page (recap-show.css sets a recap's own gaps; these are for a "usual times" draft). */
 .hub-sec--console > [data-reviewed-recap-mounted] { margin: 0 0 16px; }
 .hub-sec--console > [data-reviewed-recap-mounted]:first-child { margin-top: 16px; }
-/* The placed summary keeps the document font it was first painted in (Geist), not the hub's Inter: Inter is not
-   loaded yet at that moment, and the wider stand-in made this copy a new, larger paint (a later LCP). */
-.hub-sec--console > [data-reviewed-recap-mounted] { font-family: var(--font); }
 
 .broadcast-save { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 12px 12px; font-size: 13px; }
 .broadcast-save button { min-height: 38px; padding: 8px 14px; border: 1px solid var(--fma-border, #3f3f46); border-radius: 5px; background: var(--sp-popover, #18181b); color: var(--fma-text, #f4f4f5); }

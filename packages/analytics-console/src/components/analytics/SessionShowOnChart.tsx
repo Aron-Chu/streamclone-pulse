@@ -18,7 +18,7 @@ export interface SessionMarkers {
 export const SESSION_MARKERS_OFF: Readonly<SessionMarkers> = Object.freeze({ moments: false, avg: false, live: false })
 
 const ROWS: readonly { key: keyof SessionMarkers; label: string; sub: string }[] = [
-  { key: 'moments', label: 'Moments', sub: 'pins and leader lines' },
+  { key: 'moments', label: 'Moments', sub: 'moment markers' },
   { key: 'avg', label: 'Averages', sub: 'dotted line per lane' },
   { key: 'live', label: 'Live edge', sub: 'the newest measured minute' },
 ]

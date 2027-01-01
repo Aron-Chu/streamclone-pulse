@@ -14,6 +14,7 @@ import { ChangelogCard, WhatsNewCard } from '../src/ui/ChangelogCard.tsx'
  * which versions the Chrome Web Store published.
  */
 type Entry = { version: string; status: string; releasedAt: string | null; title: string; summary: string; preview?: string[]; new?: string[]; changed?: string[]; improved?: string[]; fixed?: string[]; knownIssues?: string[] }
+const allNotes = releaseNotes
 const releases = releaseNotes.releases as Entry[]
 const entry = (version: string) => releases.find(release => release.version === version)!
 const text = (release: Entry) => [release.title, release.summary, ...(release.preview ?? []), ...(release.new ?? []), ...(release.changed ?? []), ...(release.improved ?? []), ...(release.fixed ?? []), ...(release.knownIssues ?? [])].join('\n')
@@ -114,7 +115,7 @@ describe('changelog labels', () => {
     expect(releaseLifecycleLabel({ status: 'released' }, false)).toBeNull()
     expect(releaseLifecycleLabel({ status: 'unreleased' }, false)).toBe('Not published')
     expect(releaseLifecycleLabel({ status: 'unreleased' }, true)).toBe('Installed')
-    // Only the original private preview remains unpublished.
+    // Only the next version, until its owner dates it, and the original private preview are unpublished.
     expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.1.0'])
   })
 
@@ -159,7 +160,7 @@ describe('0.2.8 Firefox release notes', () => {
     const rendered = renderToStaticMarkup(createElement(ChangelogCard, { variant: 'history', startCollapsed: true }))
     const document = new JSDOM(rendered).window.document
     expect([...document.querySelectorAll('.pulse-changelog-release .pulse-changelog-version')].map(node => node.textContent))
-      .toEqual(['v0.3.3', 'v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+      .toEqual(['v0.3.4', 'v0.3.3', 'v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
     expect(document.querySelector('.pulse-changelog-lifecycle')?.textContent).toBe('Installed')
     const whatsNew = renderToStaticMarkup(createElement(WhatsNewCard, { onSeeAll: () => {} }))
     expect(new JSDOM(whatsNew).window.document.querySelector('[data-whatsnew] .pulse-changelog-version')).toBeNull()
@@ -168,18 +169,44 @@ describe('0.2.8 Firefox release notes', () => {
   })
 })
 
-describe('0.3.3 release notes', () => {
+describe('0.3.4 release notes', () => {
   it('matches every browser target and root package, including the locked workspace root', () => {
     const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
-    expect(releaseNotes.currentVersion).toBe('0.3.3')
+    expect(releaseNotes.currentVersion).toBe('0.3.4')
     for (const path of ['manifest.json', 'manifests/cws.json', 'manifests/edge.json', 'manifests/firefox.json', 'manifests/development.json', 'package.json', 'package-lock.json']) {
       expect(read(path).version, path).toBe(releaseNotes.currentVersion)
     }
     expect(read('package-lock.json').packages[''].version).toBe(releaseNotes.currentVersion)
   })
 
-  it('accepts the dated release and still rejects an undated draft', () => {
+  it('are dated no later than today and pass the store gate, which still refuses a half-dated entry', () => {
     const version = releaseNotes.currentVersion
+    expect(entry(version).status).toBe('released')
+    expect(entry(version).releasedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(entry(version).releasedAt! <= new Date().toISOString().slice(0, 10)).toBe(true)
+    expect(evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: true }))
+      .toMatchObject({ failures: [], uploadable: true, publishable: true })
+    for (const change of [{ status: 'unreleased', releasedAt: null }, { status: 'unreleased' }, { releasedAt: null }]) {
+      const half = { ...releaseNotes, releases: releases.map(r => r.version === version ? { ...r, ...change } : r) }
+      const store = evaluateReleaseNotesGate({ notes: half, version, storeTarget: true })
+      expect(store, JSON.stringify(change)).toMatchObject({ uploadable: false, publishable: false })
+      expect(store.failures.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('says only what a store build shows: no Following, no sign-in, nothing on sale', () => {
+    const notes = text(entry('0.3.4'))
+    expect(notes).not.toMatch(/follow|sign[- ]in|sign out|account|buy|14-day trial/i)
+    expect(entry('0.3.4').knownIssues).toContain("Supporter isn't on sale yet.")
+    expect(notes).toContain('no longer stop after 14 days')
+    expect(notes).not.toContain('\u2014')
+  })
+})
+
+describe('0.3.3 release notes', () => {
+  it('accepts the dated release and still rejects an undated draft', () => {
+    const version = '0.3.3'
+    const releaseNotes = { ...allNotes, currentVersion: version }
     expect(entry('0.3.2')).toMatchObject({ status: 'released', releasedAt: '2026-12-21' })
     expect(entry(version)).toMatchObject({ status: 'released', releasedAt: '2026-12-23' })
     expect(entry('0.3.1')).toMatchObject({ status: 'released', releasedAt: '2026-12-16' })
@@ -195,7 +222,7 @@ describe('0.3.3 release notes', () => {
     expect(store.uploadable).toBe(false)
     expect(store.publishable).toBe(false)
     expect(visibleReleases(releases, version, true).map(release => release.version)).toEqual([
-      '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1',
+      '0.3.4', '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1',
     ])
   })
 })
@@ -211,7 +238,7 @@ describe('0.3.0 release notes', () => {
   })
 
   it('keeps the shipped history as it was', () => {
-    expect(releases.map(release => release.version)).toEqual(['0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1', '0.1.0'])
+    expect(releases.map(release => release.version)).toEqual(['0.3.4', '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1', '0.1.0'])
     expect(entry('0.2.8').title).toBe('Firefox desktop compatibility')
   })
 

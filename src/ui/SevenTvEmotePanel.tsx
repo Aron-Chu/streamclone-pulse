@@ -144,10 +144,10 @@ export function SevenTvEmotePanel({
             className={reducedMotion ? 'pulse-seven-tv-chevron pulse-seven-tv-still' : 'pulse-seven-tv-chevron'}
             data-emote-picker-chevron
             data-expanded={expanded ? 'true' : 'false'}
-            style={{ transform: expanded ? 'rotate(0deg)' : 'rotate(-90deg)' }}
+            style={{ transform: expanded ? 'rotate(90deg)' : 'none' }}
             aria-hidden="true"
           >
-            ▾
+            ›
           </span>
         </button>
         {selectedCount > 0 ? (

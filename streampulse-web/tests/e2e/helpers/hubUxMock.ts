@@ -125,6 +125,8 @@ export type HubUxMockOptions = {
   featuredSession?: unknown
   /** Serves the 24h activity without the buckets this returns false for (index from the oldest): a window the collector missed. */
   keepActivityBucket?: (index: number) => boolean
+  /** How old the served snapshot says it is. Without it the page cannot tell, and shows no age. */
+  snapshotAgeSeconds?: number
   /** Each 24h bucket names its top three emotes and certifies its provider counts (default: counts only, no names). */
   bucketEmoteDetail?: boolean
   /** Adds four live Kick rows (one partly counted) and a Kick pool of 25, so the hub splits Busiest into a Twitch and a Kick strip. */
@@ -332,8 +334,10 @@ export async function installHubUxMock(page: Page, options: HubUxMockOptions = {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
+      headers: options.snapshotAgeSeconds == null ? undefined : { 'cache-control': 'no-store', 'access-control-allow-origin': '*' },
       body: JSON.stringify({
         generatedAt: new Date(now).toISOString(),
+        ...(options.snapshotAgeSeconds == null ? {} : { snapshot: { ageSeconds: options.snapshotAgeSeconds } }),
         poolSize: mode === 'empty' ? 0 : 96,
         ...(kickChannels.length ? { kickPoolSize: 25 } : {}),
         corpus: {

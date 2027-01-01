@@ -6,11 +6,7 @@ import { extensionResolve, isStoreBuild, sharedOutput } from './vite.shared.ts'
 const root = fileURLToPath(new URL('.', import.meta.url))
 
 /**
- * content/clip-press.js presses the player control supplied by the live bar
- * or the replay handoff and centers a new editor. Keeping that logic here
- * lets the two paths use the same isolated presser. The worker injects it
- * into a Twitch tab with chrome.scripting when the
- * pointer or focus first reaches that button (src/background/injectChunk.ts).
+ * Only the worker injects this helper, for one chosen moment on its matched replay.
  * Framework-free and self-contained: one IIFE, no shared chunks.
  */
 export default defineConfig({

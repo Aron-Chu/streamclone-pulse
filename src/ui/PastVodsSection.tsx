@@ -1,3 +1,4 @@
+import { twitchLivePreviewUrl } from '../shared/twitchPreview.ts'
 import { useEffect, useId, useState } from 'react'
 import { t } from './uiText.ts'
 import type { PastVodRow } from '../shared/messages.ts'
@@ -135,17 +136,6 @@ export function PastVodsSection({
   )
 }
 
-/**
- * Twitch's live preview for a channel. A stream Twitch is still recording has
- * no VOD picture yet (or a "processing" one on a host we do not load), so the
- * live row shows this instead. 160x90 stays crisp at the 72 px thumb.
- */
-export function twitchLivePreviewUrl(login: string, width = 160, height = 90): string | undefined {
-  const name = login.trim().toLowerCase()
-  if (!/^[a-z0-9_]{1,25}$/.test(name)) return undefined
-  return `https://static-cdn.jtvnw.net/previews-ttv/live_user_${name}-${width}x${height}.jpg`
-}
-
 export function pastVodThumbSrc(row: PastVodRow, login: string, backendUrl: string): string | undefined {
   const vodThumb = safeImageUrl(vodThumbnailUrl(row.thumbnailUrl, 80, 45), backendUrl)
   if (vodThumb) return vodThumb
@@ -207,7 +197,7 @@ function PastVodRowCard({
           <strong className="pulse-past-vod-title pulse-pv-title">{row.title}</strong>
           <span className="pulse-pv-meta" data-live={live || undefined}>{meta}</span>
         </span>
-        <span className="pulse-tm-chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span className="pulse-tm-chevron" aria-hidden="true">›</span>
       </button>
       {/* Always drawn so it can unfold; closed, it is hidden from focus and screen readers. */}
       <div id={id} className="pulse-pv-reveal">

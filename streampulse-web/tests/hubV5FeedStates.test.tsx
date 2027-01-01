@@ -340,7 +340,7 @@ describe('a saved copy on screen (S1, Q1, N1, 10-28)', () => {
     expect(railEl().querySelector('.hv5-tm-q')!.textContent).toMatch(/^Nothing was picking up as of 10:50\sAM\.$/)
     fireEvent.click(tops().getByRole('button', { name: 'About Top moments today' }))
     const tip = document.querySelector('[data-hub-toggletip-pop]')!.textContent!
-    expect(tip).toMatch(/on streams that were live at 10:50\sAM: /)
+    expect(tip).toMatch(/on streams that were live at 10:50\sAM\. /)
     expect(tip).not.toContain('live now')
     // its rows stay as saved: the tip doesn't say ended streams drop out
     expect(tip).not.toContain('drop out')
@@ -383,7 +383,7 @@ describe('a saved copy on screen (S1, Q1, N1, 10-28)', () => {
     const { unmount } = render(page())
     expect(topsEl()!.querySelector('.hv5-fd-quiet')!.textContent).toMatch(/^No standout moments as of yesterday, 11:30\sPM\.$/)
     fireEvent.click(tops().getByRole('button', { name: 'About Top moments today' }))
-    expect(document.querySelector('[data-hub-toggletip-pop]')!.textContent).toMatch(/ on streams that were live yesterday, 11:30\sPM: /)
+    expect(document.querySelector('[data-hub-toggletip-pop]')!.textContent).toMatch(/ on streams that were live yesterday, 11:30\sPM\. /)
     unmount()
     setHub({ data: answered(late), loadSource: 'cache', cachedAt: late, lastUpdated: late, hubReadPending: false })
     render(page())
@@ -402,10 +402,10 @@ describe('a saved copy on screen (S1, Q1, N1, 10-28)', () => {
     const notice = container.querySelector<HTMLElement>('.figma-hub-fallback-banner--info')!
     expect(notice.getAttribute('role')).toBe('status')
     const originalNotice = notice.textContent
-    expect(screen.getByTestId('hub-data-age').textContent).toBe('Data from about 20m ago')
+    expect(screen.getByTestId('hub-data-age').textContent).toBe('Updated 20m ago')
     act(() => vi.advanceTimersByTime(MIN))
     expect(notice.textContent).toBe(originalNotice)
-    expect(screen.getByTestId('hub-data-age').textContent).toBe('Data from about 21m ago')
+    expect(screen.getByTestId('hub-data-age').textContent).toBe('Updated 21m ago')
     hidden.mockRestore()
   })
 })
@@ -467,5 +467,31 @@ describe('a chat counts outage on a fresh answer (H1, 11-19)', () => {
     setHub({ data: { ...week, topEmotes: [] } as PublicHub, loadSource: 'full', hubReadPending: false, lastUpdated: NOW })
     rerender(<MemoryRouter initialEntries={['/analytics?window=7d']}><AnalyticsHubV5Page /></MemoryRouter>)
     expect(emotesRow().querySelector('.hv5-emr-q')!.textContent).toBe('No emotes counted in the recent window yet.')
+  })
+})
+
+describe('gaps in the activity', () => {
+  const T0 = NOW - 60 * MIN
+  const withActivity = (skip: (i: number) => boolean): PublicHub => {
+    const hub = answered()
+    return { ...hub, activity: { ...hub.activity, windowMinutes: 1440, requestedWindowMinutes: 1440, servedWindowMinutes: 1440, availableWindowMinutes: 1440, state: 'ready', bucketMinutes: 6,
+      points: Array.from({ length: 240 }, (_, i) => ({ t: Math.floor(T0 / (6 * MIN)) * 6 * MIN - (239 - i) * 6 * MIN, chat: 900, seventv: 90, viewers: 5000, bucketComplete: true }))
+        .filter((_, i) => !skip(i)) } } as PublicHub
+  }
+  const note = () => document.querySelector('[data-testid="hub-gap-note"]')
+
+  it('are said once, under the chart, and never above the search', () => {
+    setHub({ data: withActivity(i => i > 99 && i < 106), loadSource: 'full' })
+    const { container } = render(page())
+    expect(note()!.textContent).toBe('This chart has 1 gap where no counts were saved. Chat may still have been active then.')
+    expect(note()!.closest('#activity')).toBeTruthy()
+    expect(container.textContent!.match(/may still have been active/g)).toHaveLength(1)
+    expect(container.querySelector('.hx-health-banner')?.textContent ?? '').not.toMatch(/gap/)
+  })
+
+  it('say nothing when no minutes are missing', () => {
+    setHub({ data: withActivity(() => false), loadSource: 'full' })
+    render(page())
+    expect(note()).toBeNull()
   })
 })

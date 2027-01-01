@@ -13,6 +13,7 @@ import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
  * window or while the account is held.
  */
 const f = vi.hoisted(() => ({ account: { state: 'signed_out' } as Record<string, unknown>, enabled: true, pictures: new Map<string, unknown>() }))
+vi.mock('../src/background/privateExtensionStorage.ts', () => import('./helpers/privateRecords.ts'))
 vi.mock('../src/background/supporterAccountRuntime.ts', () => ({ bindAccountDataForget: () => undefined,
   supporterAccount: { isInstallationIdentity: async () => false, localAccountId: async () => null, run: async () => f.account } }))
 vi.mock('../src/background/api.ts', () => ({ fetchPulseBookmarks: vi.fn(), createPulseBookmark: vi.fn(), deletePulseBookmark: vi.fn() }))

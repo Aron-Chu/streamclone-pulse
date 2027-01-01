@@ -19,7 +19,6 @@ import {
 import type { ExtensionGameSegment, ExtensionPeak, ExtensionRollup } from '../shared/messages.ts'
 import { activityAxisBoundsFromZero, overlaySeriesAxisMax } from './chatActivityEmotes.ts'
 import type { EmoteOverlaySeries } from './chatActivityEmotes.ts'
-import { recapPinHeads } from './recapPins.ts'
 import { CHART_BAR_ALPHA, CHART_INTERACTION, CHART_THEME, hexToRgba } from './chartTheme.ts'
 import { areaPath, chartLookCss, useChartLook } from './chartLook.ts'
 import {
@@ -55,6 +54,7 @@ import {
   MAX_CHART_MOMENT_MARKERS,
   selectVisibleChartMomentPeaks,
 } from './chartMomentMarkers.ts'
+import { LiveMetricIcon } from './liveMetricIcons.tsx'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
 
 export interface PulseOverviewChartProps {
@@ -92,19 +92,12 @@ export interface PulseOverviewChartProps {
   emptyMessage?: string
   loading?: boolean
   isLive?: boolean
-  emoteSyncTone?: 'ok' | 'warn' | 'muted'
   /** The chat bars' top, in messages a minute, for a scale shown outside the chart (the live legend); null with no chat. */
   onChatScaleChange?: (top: number | null) => void
   overlayLines?: EmoteOverlaySeries[]
   /** Backend-authored top moments; the owning surface controls visibility. */
   peakMarkers?: readonly ExtensionPeak[]
   showPeakMarkers?: boolean
-  /**
-   * A replay's top moments, best first, by their peaks' offsets. Every marker
-   * then shows, as a pin on the chart's top edge: numbered 1–3 for these, a
-   * small dot for the rest (recapPins.ts).
-   */
-  pinOffsets?: readonly number[]
   normalizeOverlaySeries?: boolean
   reducedMotion?: boolean
   focusedSeriesKey?: string | null
@@ -163,6 +156,8 @@ const RESTING_TREND_STROKE = 2
 /** The viewer line under the chat bars: 1.25 px at 88%, readable on the dark well (29 Nov fix board, C2). */
 const VIEWER_LINE_STROKE = 1.25
 const VIEWER_LINE_OPACITY = 0.88
+/** Chat, emote and picked-emote lines at rest, at every range: at least 3:1 on the card (tests/panelContrast.test.ts). */
+export const REST_LINE_OPACITY = 0.66
 /** A wheel tick eases to its zoom over this long (Z1). Reduced motion stays instant. */
 const WHEEL_EASE_MS = 180
 /** What a wheel zoom moves by transform while it eases: the marks drawn along the time axis. */
@@ -222,13 +217,13 @@ const CHART_MOMENT_MARKER_COLORS = {
   emotes: '#34d399',
   viewers: '#67e8f9',
 } as const
-const CHART_SELECTION_PIN_WASH = 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.18)'
-const CHART_SELECTION_PREVIEW_WASH = 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.09)'
+const CHART_SELECTION_PIN_WASH = 'rgba(var(--pulse-accent-rgb, 255, 255, 255), 0.18)'
+const CHART_SELECTION_PREVIEW_WASH = 'rgba(var(--pulse-accent-rgb, 255, 255, 255), 0.09)'
 const CHART_SELECTION_PREVIEW_MIN_WIDTH = 6
 const CHART_SELECTION_PIN_MIN_WIDTH = 8
-/** An emote spike's face and the panel-coloured tile behind it (a 2 px ring). */
-const SPIKE_FACE_SIZE = 14
-const SPIKE_FACE_TILE = 18
+/** A spike's emote and the panel-coloured tile behind it (a 2 px ring). */
+const SPIKE_FACE_SIZE = 18
+const SPIKE_FACE_TILE = 22
 /** An unpicked emote line stays this long to fade out (`.pulse-chart-trace-leave`). */
 const TRACE_LEAVE_MS = 150
 // Hover chrome fades in/out with one short ease-out; plotted data geometry is
@@ -571,7 +566,6 @@ function PulseOverviewChartImpl({
   overlayLines = [],
   peakMarkers = [],
   showPeakMarkers = false,
-  pinOffsets,
   normalizeOverlaySeries = false,
   reducedMotion = false,
   isLive = false,
@@ -655,6 +649,7 @@ function PulseOverviewChartImpl({
   const svgRef = useRef<SVGSVGElement | null>(null)
   const pendingHoverTargetRef = useRef<{ clientX: number; clientY: number } | null>(null)
   const hoverFrameRef = useRef<number | null>(null)
+  const lastPointerRef = useRef<{ clientX: number; clientY: number } | null>(null)
   const captureBoundsRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null)
   const scrubberRef = useRef<SVGRectElement | null>(null)
   const plotDragRef = useRef<{
@@ -1273,7 +1268,7 @@ function PulseOverviewChartImpl({
     if (!showPeakMarkers || peakMarkers.length === 0 || n === 0) return []
     const firstOffset = visibleRollups[0]?.offsetSeconds ?? internalViewport.startSeconds
     const lastOffset = visibleRollups[n - 1]?.offsetSeconds ?? internalViewport.endSeconds
-    const selectedPeaks = selectVisibleChartMomentPeaks(peakMarkers, firstOffset, lastOffset, pinOffsets ? Infinity : MAX_CHART_MOMENT_MARKERS)
+    const selectedPeaks = selectVisibleChartMomentPeaks(peakMarkers, firstOffset, lastOffset)
     const markers = selectedPeaks.visible
       .map((peak, rank) => {
         const offsetSeconds = reactionAnalyticalOffset(peak)
@@ -1303,6 +1298,8 @@ function PulseOverviewChartImpl({
           : signal === 'emotes'
             ? emoteAxisMax
             : chatTrendAxisMax
+        const x = interpolatePlotXForOffset(offsetSeconds, visibleRollups, plotWidth)
+        const y = chartMomentMarkerY({ value, axisMin, axisMax, band })
         return {
           peak,
           rank,
@@ -1311,15 +1308,21 @@ function PulseOverviewChartImpl({
           sourceIndex,
           fullIndex,
           pinned: selectedIndex === fullIndex || selectedIndex === near,
-          x: interpolatePlotXForOffset(offsetSeconds, visibleRollups, plotWidth),
-          y: chartMomentMarkerY({ value, axisMin, axisMax, band }),
+          x,
           signal,
           color: CHART_MOMENT_MARKER_COLORS[signal],
-          // An emote spike shows the face of the emote that led it.
-          face: signal === 'emotes' ? chartSpikeLeadEmote(peak, sourceRollups[fullIndex]) : null,
+          // Every spike shows the busiest emote of its minute, just above its
+          // point and inside the chart.
+          face: chartSpikeLeadEmote(peak, sourceRollups[fullIndex]),
+          faceX: clampNumber(x, SPIKE_FACE_TILE / 2, width - SPIKE_FACE_TILE / 2),
+          faceY: Math.max(PAD_TOP + SPIKE_FACE_TILE / 2, y - SPIKE_FACE_TILE / 2),
         }
       })
       .filter((marker): marker is NonNullable<typeof marker> => marker !== null)
+      // The picked spike first, then by rank: none covers another. A zoom shows the rest.
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned))
+      .filter((marker, at, all) => all.findIndex(other =>
+        Math.abs(other.faceX - marker.faceX) < SPIKE_FACE_TILE && Math.abs(other.faceY - marker.faceY) < SPIKE_FACE_TILE) === at)
     // A spike keeps its key through a live rescore or rank shift, so its mark
     // updates in place (no replayed pop) and keeps its hover or focus. Two
     // spikes on one minute and signal fall back to the score-rank key.
@@ -1343,7 +1346,6 @@ function PulseOverviewChartImpl({
     internalViewport.startSeconds,
     n,
     peakMarkers,
-    pinOffsets,
     plotWidth,
     selectedIndex,
     showPeakMarkers,
@@ -1357,16 +1359,10 @@ function PulseOverviewChartImpl({
     visibleRollups,
   ])
 
-  const pinHeads = pinOffsets
-    ? recapPinHeads(visibleMomentMarkers, pinOffsets, 8, width - 8)
-    : null
-  // Dots paint first and pin 1 last, so a numbered pin is never under a dot.
-  const paintedMomentMarkers = visibleMomentMarkers.map((marker, index) => ({ marker, pin: pinHeads?.[index] }))
-  if (pinHeads) paintedMomentMarkers.sort((a, b) => (b.pin!.n || 9) - (a.pin!.n || 9))
-  // Spikes off: the dots leave as they were last drawn rather than vanish.
+  // Spikes off: the emotes leave as they were last drawn rather than vanish.
   const [markersShown, markersClosing] = useExitPresence(showPeakMarkers)
-  const lastPaintedMarkers = useRef(paintedMomentMarkers)
-  if (!markersClosing) lastPaintedMarkers.current = paintedMomentMarkers
+  const lastPaintedMarkers = useRef(visibleMomentMarkers)
+  if (!markersClosing) lastPaintedMarkers.current = visibleMomentMarkers
   const shownMomentMarkers = markersShown ? lastPaintedMarkers.current : []
 
   useEffect(() => {
@@ -1411,8 +1407,8 @@ function PulseOverviewChartImpl({
     : detailPresentationState === 'preview'
       ? 0.86
       : 0
-  // Full-stream overview: attenuate resting signal strength so the dense full-range
-  // timeline stays calm; zoomed ranges keep full strength.
+  // Full-stream overview: the fills under the lines rest quieter. The lines themselves
+  // stay readable (REST_LINE_OPACITY); at 0.3 they were 1.7:1 on the card.
   const viewportSpan = internalViewport.endSeconds - internalViewport.startSeconds
   const overviewRange =
     externalViewport != null &&
@@ -1891,6 +1887,7 @@ function PulseOverviewChartImpl({
       captureBoundsRef.current = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
     }
     pendingHoverTargetRef.current = { clientX, clientY }
+    lastPointerRef.current = { clientX, clientY }
     if (hoverFrameRef.current != null) return
     hoverFrameRef.current = requestAnimationFrame(flushHoverIndex)
   }
@@ -1968,7 +1965,11 @@ function PulseOverviewChartImpl({
     event.stopPropagation()
     const rect = event.currentTarget.getBoundingClientRect()
     captureBoundsRef.current = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
-    const index = indexForPointer(event.clientX, event.clientY, captureBoundsRef.current)
+    // Chrome rounds a click to whole pixels but not the pointer, so on a long stream
+    // the click could land one minute beside the one being previewed.
+    const pointer = lastPointerRef.current
+    const at = pointer && Math.abs(pointer.clientX - event.clientX) < 1 && Math.abs(pointer.clientY - event.clientY) < 1 ? pointer : event
+    const index = indexForPointer(at.clientX, at.clientY, captureBoundsRef.current)
     const clickedFullIndex = index == null ? null : (fullIndexFromVisible(index) ?? index)
     if (clickedFullIndex == null) return
     pendingHoverTargetRef.current = null
@@ -2035,6 +2036,7 @@ function PulseOverviewChartImpl({
         data-chart-point-cap={EXTENSION_CHART_MAX_POINTS}
         data-chart-viewport-start={internalViewport.startSeconds}
         data-chart-viewport-end={internalViewport.endSeconds}
+        data-chart-live={isLive && liveEdge ? '' : undefined}
         data-chart-viewer-axis-min={showViewerStrip ? viewerAxisMin : undefined}
         data-chart-viewer-axis-max={showViewerStrip ? viewerAxisMax : undefined}
         data-chart-viewer-lane={showViewerStrip ? 'true' : 'false'}
@@ -2204,7 +2206,7 @@ function PulseOverviewChartImpl({
             </g>
           ) : null}
           {showViewerStrip && !viewerGeometry ? (
-            <g clipPath={`url(#${svgIds.viewerClip})`} opacity={0.35}>
+            <g clipPath={`url(#${svgIds.viewerClip})`}>
               <line
                 x1={PAD_LEFT}
                 x2={width - PAD_RIGHT}
@@ -2213,16 +2215,15 @@ function PulseOverviewChartImpl({
                 stroke={CHART_THEME.viewer.color}
                 strokeWidth="1"
                 strokeDasharray="4 6"
-                opacity={0.4}
+                opacity={0.14}
               />
               <text
                 x={width / 2}
                 y={viewerBandBottom - 4}
-                fill={CHART_THEME.viewer.color}
+                fill="#acacad"
                 fontSize="11"
                 fontWeight="600"
                 textAnchor="middle"
-                opacity={0.5}
               >
                 {viewerUpdatesPaused
                   ? 'Viewer updates paused'
@@ -2341,7 +2342,7 @@ function PulseOverviewChartImpl({
                   opacity={seriesFocusOpacity(
                     focusedSeriesKey,
                     'emotes',
-                    overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58),
+                    overviewPresentationOpacity * REST_LINE_OPACITY,
                   )}
                 pointerEvents="none"
               />
@@ -2398,7 +2399,7 @@ function PulseOverviewChartImpl({
                   opacity={seriesFocusOpacity(
                     focusedSeriesKey,
                     'chat',
-                    overviewPresentationOpacity * (overviewRange ? 0.3 : 0.58),
+                    overviewPresentationOpacity * REST_LINE_OPACITY,
                   )}
                 pointerEvents="none"
               />
@@ -2444,7 +2445,7 @@ function PulseOverviewChartImpl({
                      opacity={seriesFocusOpacity(
                        focusedSeriesKey,
                        series.key,
-                       overviewPresentationOpacity * (overviewRange ? 0.25 : 0.58),
+                       overviewPresentationOpacity * REST_LINE_OPACITY,
                      )}
                    />
                    <path
@@ -2473,7 +2474,7 @@ function PulseOverviewChartImpl({
         </g>
 
         {look.dim ? (
-          <rect ref={dimRef} data-chart-hover-dim="" display="none" opacity={0.55} pointerEvents="none" style={{ fill: 'var(--pulse-chart-bg, #0d0d12)' }} />
+          <rect ref={dimRef} data-chart-hover-dim="" display="none" opacity={0.55} pointerEvents="none" style={{ fill: 'var(--pulse-chart-bg, #0d0d0e)' }} />
         ) : null}
 
         <g
@@ -2670,7 +2671,7 @@ function PulseOverviewChartImpl({
           </g>
         ) : null}
 
-        {/* Paint after the transparent scrubber so opted-in moment dots are
+        {/* Paint after the transparent scrubber so opted-in spike emotes are
             actual interactive targets instead of being covered by the plot. */}
         {shownMomentMarkers.length > 0 ? (
           <g
@@ -2679,17 +2680,11 @@ function PulseOverviewChartImpl({
             className={markersClosing ? 'pulse-exit' : undefined}
             aria-hidden={markersClosing || undefined}
           >
-            {shownMomentMarkers.map(({ marker, pin }) => {
+            {shownMomentMarkers.map(marker => {
               const active = marker.pinned || activeMomentMarkerKey === marker.key
               const presentation = chartMomentMarkerPresentation(active)
               const accessibleClock = formatMomentClock(marker.peak)
-              // A pin's head sits on the top edge, a guide down to its minute.
-              const head = pin ? { x: pin.x, y: 8 } : marker
-              const tint = pin?.n ? '#ff4f8b' : '#a78bfa'
-              // The face tile sits just above its spike and stays inside the chart.
-              const face = pin ? null : marker.face
-              const faceX = clampNumber(marker.x, SPIKE_FACE_TILE / 2, width - SPIKE_FACE_TILE / 2)
-              const faceY = Math.max(PAD_TOP + SPIKE_FACE_TILE / 2, marker.y - SPIKE_FACE_TILE / 2)
+              const { face, faceX, faceY } = marker
               const reason = marker.peak.reasonLabel ?? marker.signal
               const leader = face ? ` · top emote ${face.name}` : ''
               const score = ` · score ${Math.round(marker.peak.score)}`
@@ -2699,18 +2694,18 @@ function PulseOverviewChartImpl({
                   opacity={seriesFocusOpacity(focusedSeriesKey, marker.signal, 1)}
                   pointerEvents="none"
                 >
-                  {pin || presentation.showGuide ? (
+                  {presentation.showGuide ? (
                     <line
                       data-chart-moment-marker-guide="true"
                       data-chart-moment-marker-guide-state={active ? 'active' : 'resting'}
                       x1={marker.x}
                       x2={marker.x}
-                      y1={pin ? 15 : crosshairTop}
+                      y1={crosshairTop}
                       y2={crosshairBottom}
-                      stroke={pin ? tint : marker.color}
+                      stroke={marker.color}
                       strokeWidth="1"
-                      strokeDasharray={pin ? '2 2' : presentation.guideDasharray}
-                      opacity={pin && !active ? 0.5 : presentation.guideOpacity}
+                      strokeDasharray={presentation.guideDasharray}
+                      opacity={presentation.guideOpacity}
                       pointerEvents="none"
                     />
                   ) : null}
@@ -2719,10 +2714,9 @@ function PulseOverviewChartImpl({
                   data-chart-moment-marker-offset={marker.offsetSeconds}
                   data-chart-moment-marker-precision={marker.peak.precisionSeconds ?? undefined}
                   data-chart-moment-marker-state={active ? 'active' : 'resting'}
-                  data-chart-pin={pin?.n || undefined}
                   role={onSelectIndex || onSelectMoment ? 'button' : undefined}
                   tabIndex={onSelectIndex || onSelectMoment ? 0 : undefined}
-                  aria-label={`${pin?.n ? `#${pin.n} moment, ` : ''}${accessibleClock} ${reason}${leader}${score}`}
+                  aria-label={`${accessibleClock} ${reason}${leader}${score}`}
                   pointerEvents={onSelectIndex || onSelectMoment ? 'all' : 'none'}
                   style={{ cursor: onSelectIndex || onSelectMoment ? 'pointer' : 'default' }}
                   onMouseEnter={() => setActiveMomentMarkerKey(marker.key)}
@@ -2741,72 +2735,34 @@ function PulseOverviewChartImpl({
                   }}
                 >
                   <title>{`${accessibleClock} · ${reason}${leader}${score}`}</title>
-                  {pin ? (
-                    <>
-                      {head.x === marker.x ? null : <line x1={head.x} y1="12" x2={marker.x} y2="15" stroke={tint} />}
-                      <circle cx={head.x} cy="8" r={pin.n ? 7 : active ? 4.5 : 3.5} fill={tint} stroke={active ? '#fff' : '#18181b'} strokeWidth="1.5" />
-                      {pin.n ? <text x={head.x} y="10.8" fill="#fff" fontSize="8" fontWeight="800" textAnchor="middle">{pin.n}</text> : null}
-                    </>
-                  ) : presentation.haloRadius > 0 ? (
-                      <circle
-                        cx={marker.x}
-                        cy={marker.y}
-                        r={presentation.haloRadius}
-                        fill={marker.color}
-                        opacity={presentation.haloOpacity}
-                        pointerEvents="none"
-                      />
-                  ) : null}
-                  <circle
-                    cx={face ? faceX : head.x}
-                    cy={face ? faceY : head.y}
-                    r={face ? 11 : 9}
-                    fill="transparent"
-                    pointerEvents="all"
-                  />
-                  {pin ? null : face ? (
-                    <g
-                      className="pulse-chart-spike-mark"
-                      data-spike-symbol="face"
-                      data-spike-emote={face.name}
-                      pointerEvents="none"
-                    >
-                      <rect
-                        x={faceX - SPIKE_FACE_TILE / 2}
-                        y={faceY - SPIKE_FACE_TILE / 2}
-                        width={SPIKE_FACE_TILE}
-                        height={SPIKE_FACE_TILE}
-                        rx={6}
-                        fill={CHART_THEME.background}
-                      />
-                      <foreignObject
-                        x={faceX - SPIKE_FACE_SIZE / 2}
-                        y={faceY - SPIKE_FACE_SIZE / 2}
-                        width={SPIKE_FACE_SIZE}
-                        height={SPIKE_FACE_SIZE}
-                      >
-                        <PulseEmoteImg
-                          emote={face}
-                          backendUrl={backendUrl}
-                          width={SPIKE_FACE_SIZE}
-                          height={SPIKE_FACE_SIZE}
-                          eager
-                        />
-                      </foreignObject>
-                    </g>
-                  ) : (
-                    <circle
-                      className="pulse-chart-spike-mark"
-                      data-spike-symbol="ring"
-                      cx={marker.x}
-                      cy={marker.y}
-                      r={3.5}
+                  <g
+                    className="pulse-chart-spike-mark"
+                    data-spike-symbol={face ? 'face' : 'icon'}
+                    data-spike-emote={face?.name}
+                    pointerEvents="none"
+                  >
+                    <rect
+                      x={faceX - SPIKE_FACE_TILE / 2}
+                      y={faceY - SPIKE_FACE_TILE / 2}
+                      width={SPIKE_FACE_TILE}
+                      height={SPIKE_FACE_TILE}
+                      rx={7}
                       fill={CHART_THEME.background}
-                      stroke={marker.color}
-                      strokeWidth={1.75}
-                      pointerEvents="none"
                     />
-                  )}
+                    <foreignObject
+                      x={faceX - SPIKE_FACE_SIZE / 2}
+                      y={faceY - SPIKE_FACE_SIZE / 2}
+                      width={SPIKE_FACE_SIZE}
+                      height={SPIKE_FACE_SIZE}
+                    >
+                      {/* No emote recorded that minute: the spike's own line icon. */}
+                      {face
+                        ? <PulseEmoteImg emote={face} backendUrl={backendUrl} width={SPIKE_FACE_SIZE} height={SPIKE_FACE_SIZE} eager />
+                        : <LiveMetricIcon kind={marker.signal} size={SPIKE_FACE_SIZE} style={{ display: 'block' }} />}
+                    </foreignObject>
+                  </g>
+                  {/* The hit area: 24 px, over the tile. */}
+                  <rect x={faceX - 12} y={faceY - 12} width={24} height={24} fill="transparent" pointerEvents="all" />
                 </g>
               </g>
               )

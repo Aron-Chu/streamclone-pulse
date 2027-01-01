@@ -7,7 +7,7 @@ import { CrestIcon } from './SupporterCard.tsx'
 
 /**
  * The full-settings Supporter ad. While sales are closed, or not known to be
- * open, it draws nothing: the rail's Account & Supporter item is the only way
+ * open, it draws nothing: the rail's Supporter item is the only way
  * in. Once the server confirms sales are open to this Twitch account and this
  * build has Twitch sign-in, it is one quiet row under the section's last card: the crest in the
  * accent, the name and the price. Original art only, and nothing moves. A

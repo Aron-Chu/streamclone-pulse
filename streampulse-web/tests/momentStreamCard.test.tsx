@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -102,6 +104,12 @@ afterEach(() => {
 })
 
 describe('moment stream card', () => {
+  it('holds its line’s unseen words inside the clip, so a long name never scrolls the page sideways', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/ui/components/moments/moment-stream-cards.css'), 'utf8')
+    // an absolutely placed .sr-only is clipped only by a positioned box
+    expect(css).toMatch(/\n\.moments-stream-card p\.msc-sub \{[^}]*position: relative;[^}]*overflow: hidden;/)
+  })
+
   it('with no picture, draws the line over the game’s cover and says one × in its headline', async () => {
     const { container } = show(base)
     await shown(container, 'line')
@@ -111,6 +119,9 @@ describe('moment stream card', () => {
     expect(container.querySelector('.msc-surge')).not.toBeNull()
     expect(container.querySelectorAll('.msc-bars rect').length).toBeGreaterThan(0)
     expect(picture(container).getAttribute('title')).toBe('Line: chat per minute. Bars: emotes per minute. Dashes: this stream’s earlier average.')
+    expect(container.querySelector('.msc-key')!.textContent).toBe('Line: chat a minute, bars: emotes a minute')
+    // On the picture, so the key adds no height to a card.
+    expect(container.querySelector('.msc-picture .msc-chips .msc-key')).not.toBeNull()
     // One headline, one ×: the comparison's, with the surge's length.
     expect(container.querySelector('h3.msc-title button')?.textContent).toBe('5.0× more chat · 5 min surge')
     expect(container.textContent?.match(/×/g)).toHaveLength(1)
@@ -199,6 +210,8 @@ describe('moment stream card', () => {
     minutes.load.mockResolvedValue(null)
     const { container } = show(base)
     await shown(container, 'emotes')
+    // No graph, no words about one, and no empty row where they would be.
+    expect(container.querySelector('.msc-key')).toBeNull()
     expect(container.querySelector('.msc-emotes img')).not.toBeNull()
     // Over the same blurred cover the line would have had.
     expect(container.querySelector('.msc-wash')).not.toBeNull()
@@ -236,6 +249,7 @@ describe('moment stream card', () => {
     const { container } = show({ ...base, reactionSignal: 'emotes' })
     await shown(container, 'line')
     expect(picture(container).getAttribute('title')).toMatch(/^Line: emotes per minute/)
+    expect(container.querySelector('.msc-key')!.textContent).toBe('Line: emotes a minute, bars: chat a minute')
     // Emotes ran above twice their usual only in the moment's own minute: no surge to name.
     expect(container.querySelector('h3.msc-title button')?.textContent).toBe('5.7× more emotes')
   })
@@ -276,7 +290,7 @@ describe('moment stream card', () => {
     expect(screen.getByRole('link', { name: /Stream analytics for Creator/ }).className).toBe('msc-go')
     unmount()
     show({ ...base, vodId: '2345678901' })
-    const replay = screen.getByRole('link', { name: /Open Twitch at/ })
+    const replay = screen.getByRole('link', { name: /Open Twitch 30 sec before/ })
     expect(replay.getAttribute('href')).toContain('2345678901')
     expect(replay.getAttribute('href')).toContain('t=7170s')
     expect(replay.getAttribute('target')).toBe('_blank')

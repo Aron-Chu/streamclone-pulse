@@ -17,6 +17,7 @@ test-results/
 playwright-report/
 playwright/.cache/
 *.webm
+!streampulse-web/src/demo/film/beside-chat-1280.webm
 **/trace.zip
 
 _overlay*.tsx*

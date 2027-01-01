@@ -138,6 +138,26 @@ test.describe('the extras with real figures (round 2)', () => {
     await extension.serviceWorker.evaluate(() => chrome.storage.local.set({ panelLayout: { order: ['now', 'chart', 'usual', 'range', 'rising', 'moments', 'clips', 'streams'], removed: [] } }))
   })
 
+  test('past streams that fail to load are asked for again, and fill in without reopening the panel', async ({ extension }) => {
+    const page = extension.page
+    await serve(page, () => payload())
+    let refused = 0
+    // Every read fails until the panel is seen waiting, however long it took to open.
+    let busy = true
+    await page.context().route(/\/v1\/(analytics\/)?channels\/[^/?]+\/streams(\/history)?(\?.*)?$/, route => {
+      if (busy) { refused += 1; return route.fulfill({ status: 503, json: { error: 'busy' } }) }
+      return route.fallback()
+    })
+    const root = await openIslands(page)
+    const usual = root.locator('.pulse-usual-island')
+    await expect(usual).toContainText('Loading past streams…')
+    await expect.poll(() => refused).toBeGreaterThan(0)
+    await expect(usual).toContainText('Loading past streams…')
+    busy = false
+    await expect(usual).toContainText('9 past streams', { timeout: 25_000 })
+    await expect(root).not.toContainText("Past streams didn't load")
+  })
+
   test('zero saves still opens My Moments and charging uses a single header in a narrow panel', async ({ extension }, info) => {
     const page = extension.page
     await extension.serviceWorker.evaluate(() => chrome.storage.local.set({

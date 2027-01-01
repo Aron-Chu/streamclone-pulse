@@ -51,6 +51,7 @@ export function StreamPulseTitleBlock({
   statusTone = 'idle',
   lead,
   channel,
+  hubHref,
 }: {
   title?: string
   finish?: SupporterFinishId | null
@@ -60,6 +61,7 @@ export function StreamPulseTitleBlock({
   early?: boolean
   /** How the paint moves; the finish is its colour. */
   paint?: SupporterPaintStyle
+  /** The New button: at the right of the line under the title, which wraps beside it; beside the status without one. */
   news?: React.ReactNode
   statusLabel: string
   statusTone?: StreamPulseStatusTone
@@ -67,20 +69,34 @@ export function StreamPulseTitleBlock({
   lead?: string
   /** The channel the panel is open on (D1): its name opens that channel's page on streampulse.stream, then the lead. */
   channel?: { name: string; href: string }
+  /** The logo and the title open the Hub, in the panel. */
+  hubHref?: string
 }) {
+  const brand = (
+    <>
+      {/* Chorus by default. Keep the earned crest for Supporters. Drawn by the stylesheet. */}
+      {tenure || (finish && !early) ? <i className="pulse-mark pulse-crest" data-tenure={tenure ?? 'new'} aria-hidden="true" style={styles.mark} /> : <i className="pulse-mark" aria-hidden="true" style={styles.mark} />}
+      {finish
+        ? <h2 className="pulse-paint" data-finish={finish} data-wave={paint?.wave} data-sheen={paint?.sheen} data-text={title} style={styles.paintedTitle}>{title}</h2>
+        : <h2 style={styles.plainTitle}>{title}</h2>}
+    </>
+  )
   return (
     <>
       <div style={styles.titleRow}>
-        {/* Chorus by default. Keep the earned crest for Supporters. Drawn by the stylesheet. */}
-        {tenure || (finish && !early) ? <i className="pulse-mark pulse-crest" data-tenure={tenure ?? 'new'} aria-hidden="true" style={styles.mark} /> : <i className="pulse-mark" aria-hidden="true" style={styles.mark} />}
-        {finish
-          ? <h2 className="pulse-paint" data-finish={finish} data-wave={paint?.wave} data-sheen={paint?.sheen} data-text={title} style={styles.paintedTitle}>{title}</h2>
-          : <h2 style={styles.plainTitle}>{title}</h2>}
+        {hubHref ? (
+          <a className="pulse-brand-link" data-pulse-hub-cta="true" href={hubHref} target="_blank" rel="noopener noreferrer" title={t('Open the Hub')}>
+            {brand}
+            <span className="pulse-sr-only">{t('Open the Hub')}</span>
+            <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4 2h6v6M10 2 3 9" /></svg>
+          </a>
+        ) : brand}
         <span style={styles[`${statusTone}Pill`]} aria-label={t(statusLabel)}>{t(statusLabel)}</span>
-        {news}
+        {channel || lead ? null : news}
       </div>
       {channel || lead ? (
         <p style={styles.lead}>
+          {news}
           {channel ? <a className="pulse-channel-link" href={channel.href} target="_blank" rel="noopener noreferrer">{channel.name}</a> : null}
           {channel && lead ? ' · ' : null}
           {lead}
@@ -112,28 +128,28 @@ const styles: Record<string, CSSProperties> = {
   lead: { color: theme.textSecondary, fontSize: 12, fontWeight: 500, fontVariantNumeric: 'tabular-nums', lineHeight: 1.4, margin: '3px 0 0', paddingLeft: 24 },
   livePill: {
     ...pillBase,
-    background: 'rgba(34, 197, 94, 0.14)',
-    border: '1px solid rgba(34, 197, 94, 0.35)',
+    background: 'rgba(34, 197, 94, 0.2)',
+    border: '1px solid transparent',
     color: ink('rgba(187, 247, 208, 0.95)'),
   },
   /** Offline, Not charted, Unavailable, Stream changed: as quiet as a replay. */
   idlePill: {
     ...pillBase,
-    background: 'transparent',
-    border: `1px solid ${theme.border}`,
+    background: 'rgba(128, 128, 134, 0.2)',
+    border: '1px solid transparent',
     color: theme.textSecondary,
   },
-  /** A quiet outline: a replay is the calm state, so only Live and Local carry colour. */
+  /** A quiet grey: a replay is the calm state, so only Live and Local carry colour. */
   replayPill: {
     ...pillBase,
-    background: 'transparent',
-    border: `1px solid ${theme.border}`,
+    background: 'rgba(128, 128, 134, 0.2)',
+    border: '1px solid transparent',
     color: theme.textSecondary,
   },
   localPill: {
     ...pillBase,
     background: 'rgba(245, 158, 11, 0.14)',
-    border: '1px solid rgba(245, 158, 11, 0.4)',
+    border: '1px solid transparent',
     color: ink('rgba(253, 230, 138, 0.95)'),
   },
 }

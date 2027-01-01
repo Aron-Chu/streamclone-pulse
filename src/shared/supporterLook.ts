@@ -114,45 +114,11 @@ export function sameLook(a: SupporterLook, b: SupporterLook): boolean {
 }
 
 /**
- * Ready-made looks anyone can try, each with its wallpaper (call 7 ★B, 11 Dec);
- * Quiet wears none. Each wallpaper is its default pattern and shade (seed 1,
- * scrim 40), and none of the four moves, so Motion leaves them as they are.
- * Written out as plain objects (no helper call), so a bundle that never shows
- * the starters drops them whole (twitch.js gets no bytes from them).
- */
-export const STARTER_LOOKS: ReadonlyArray<{ name: string; look: SupporterLook }> = [
-  { name: 'Gold leaf', look: { finish: 'etched', motion: 'drift', backdrop: true, intensity: 40, style: 'afterglow', wallpaper: { key: 'sunrise', seed: 1, scrim: 40 } } },
-  { name: 'Signal', look: { finish: 'glass', motion: 'shimmer', backdrop: true, intensity: 35, style: 'afterglow', wallpaper: { key: 'aurora', seed: 1, scrim: 40 } } },
-  { name: 'Bloom', look: { finish: 'halo', motion: 'still', backdrop: true, intensity: 30, style: 'afterglow', wallpaper: { key: 'terrazzo', seed: 1, scrim: 40 } } },
-  { name: 'Quiet', look: { finish: null, motion: 'still', backdrop: false, intensity: 35, wallpaper: { key: null, seed: 1, scrim: 40 } } },
-]
-/**
  * The look a visitor starts on: the Supporter card's own header, Afterglow at
  * the panel's default strength with the default paint and motion, so the card
  * and the try-on show the same thing.
  */
 export const SAMPLE_LOOK: SupporterLook = { finish: null, motion: 'shimmer', backdrop: true, intensity: 35, style: 'afterglow' }
-
-const FINISH_LABELS = { glass: 'Glass', etched: 'Etched', halo: 'Halo' } as const
-
-/** A starter's name, or undefined for a look of your own. */
-export function starterName(look: SupporterLook): string | undefined {
-  return STARTER_LOOKS.find(option => sameLook(option.look, look))?.name
-}
-
-/**
- * A starter's name, or the look described by its paint, motion and backdrop.
- * Two looks that differ anywhere get different names, so the shelf, its
- * Remove buttons and the notices can tell them apart.
- */
-export function lookName(look: SupporterLook): string {
-  const starter = starterName(look)
-  if (starter) return starter
-  const motion = SUPPORTER_MOTIONS.find(option => option.id === look.motion)?.label ?? 'Calm'
-  // An older saved look names no style; its name stays the one it was saved under.
-  const style = LOOK_STYLES.find(option => option.value === look.style)?.label ?? 'backdrop'
-  return `${look.finish ? FINISH_LABELS[look.finish] : 'Default'} · ${motion} · ${look.backdrop ? `${style} ${look.intensity}%` : 'no backdrop'}`
-}
 
 export const SUPPORTER_LOOKS_KEY = 'supporterLooks'
 export const MAX_SAVED_LOOKS = 4
@@ -175,8 +141,7 @@ export function normalizeSupporterLooks(value: unknown, wallpaper?: (value: unkn
     const style = backdrop ? lookStyleIn(item.style) : undefined
     const base: SupporterLook = style ? { finish, motion, backdrop, intensity, style } : { finish, motion, backdrop, intensity }
     const look: SupporterLook = wallpaper && item.wallpaper && typeof item.wallpaper === 'object' ? { ...base, wallpaper: wallpaper(item.wallpaper) } : base
-    // A starter is always on the shelf already.
-    if (!looks.some(existing => sameLook(existing, look)) && !STARTER_LOOKS.some(option => sameLook(option.look, look))) looks.push(look)
+    if (!looks.some(existing => sameLook(existing, look))) looks.push(look)
     if (looks.length === MAX_SAVED_LOOKS) break
   }
   return looks

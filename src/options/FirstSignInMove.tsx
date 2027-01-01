@@ -11,7 +11,7 @@ const named = (name: string | null) => name ?? 'this account'
 
 /** The one-time move ask's words, and the notice each answer leaves on the page. */
 export const FIRST_SIGN_IN_COPY = {
-  // The same words as the Account row's (ACCOUNT_COPY.signedInWithTwitch).
+  // The same words as the Account page's (ACCOUNT_COPY.signedInWithTwitch).
   signedIn: (name: string | null) => name ? `Signed in with Twitch as ${name}` : 'Signed in with Twitch',
   moveHeading: (n: number) => `Move this browser’s ${saves(n)} to your account?`,
   moveBody: 'They’ll follow you to every browser where you sign in. Notes stay on this browser, and signing out removes them.',
@@ -30,23 +30,6 @@ export const FIRST_SIGN_IN_COPY = {
   syncOn: ' History sync is on.',
   syncOnHistoryStays: ' History sync is on. This browser’s earlier history stays here.',
   syncOff: ' History sync didn’t turn on. You can turn it on in My Moments.',
-} as const
-
-/** The Account card's rows for what follows the account, and what stays here. */
-export const ACCOUNT_FOLLOWS_COPY = {
-  saves: 'Saves',
-  savesValue: (n: number | null) => n === null ? 'On every browser you sign in to' : `${n.toLocaleString('en-US')} · on every browser you sign in to`,
-  open: 'Open',
-  history: 'Watched history',
-  historyOn: 'Syncing · up to 1,000 moments',
-  historyOff: 'Off · this browser only',
-  change: 'Change',
-  supporter: 'Supporter',
-  supporterActive: (renewal: string | null) => `Active${renewal ? ` · ${renewal}` : ''}`,
-  supporterGrace: 'Active · last payment didn’t go through',
-  details: 'Details',
-  notes: 'Notes',
-  notesValue: 'This browser only, until you sign out',
 } as const
 
 type Mutation = { kind: 'import-device-saves' } | { kind: 'history-sync'; enabled: true } | { kind: 'import-device-history' }
@@ -135,45 +118,4 @@ export function FirstSignInMove({ scope, deviceSaves, deviceHistory, accountName
       <div className="pulse-supporter-account-status">{failure ? <p className="pulse-journey-notice" role="alert">{failure}</p> : null}</div>
     </PulseSectionCard>
   )
-}
-
-/**
- * The Account card's rows for what follows a Twitch account to every browser
- * it signs in on, and what stays on this one. Rendered inside its `dl`.
- */
-export function AccountFollows({ saves: saved, historySync, supporter }: {
-  /** The account's saves; null while they cannot be read. */
-  saves: number | null
-  historySync: 'on' | 'off' | 'unavailable'
-  /** The membership line, for a Supporter only. */
-  supporter: { line: string } | null
-}) {
-  return <>
-    <div data-row="saves">
-      <dt>{ACCOUNT_FOLLOWS_COPY.saves}</dt>
-      <dd>{ACCOUNT_FOLLOWS_COPY.savesValue(saved)}</dd>
-      <dd className="pulse-account-link-actions"><a href="#moments">{ACCOUNT_FOLLOWS_COPY.open}</a></dd>
-    </div>
-    {historySync === 'unavailable' ? null : <div data-row="watched-history">
-      <dt>{ACCOUNT_FOLLOWS_COPY.history}</dt>
-      <dd>{historySync === 'on' ? ACCOUNT_FOLLOWS_COPY.historyOn : ACCOUNT_FOLLOWS_COPY.historyOff}</dd>
-      <dd className="pulse-account-link-actions"><a href="#moments-storage">{ACCOUNT_FOLLOWS_COPY.change}</a></dd>
-    </div>}
-    {supporter ? <div data-row="supporter">
-      <dt>{ACCOUNT_FOLLOWS_COPY.supporter}</dt>
-      <dd>{supporter.line}</dd>
-      {/* The membership card is above on this page: Details goes back to it. */}
-      <dd className="pulse-account-link-actions"><a href="#supporter" onClick={event => {
-        const card = document.querySelector('[data-journey-state]')
-        if (!card) return
-        event.preventDefault()
-        card.scrollIntoView({ block: 'start' })
-      }}>{ACCOUNT_FOLLOWS_COPY.details}</a></dd>
-    </div> : null}
-    <div data-row="notes">
-      <dt>{ACCOUNT_FOLLOWS_COPY.notes}</dt>
-      <dd>{ACCOUNT_FOLLOWS_COPY.notesValue}</dd>
-      <dd />
-    </div>
-  </>
 }

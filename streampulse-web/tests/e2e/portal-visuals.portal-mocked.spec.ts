@@ -18,6 +18,7 @@ import {
   PORTAL_STARTED_AT,
   SIX_SESSION_EMOTE_KEYS,
 } from './helpers/portalAcceptanceHarness'
+import { switchOn } from './helpers/momentWatchMock'
 
 const ENDED_AT = '2026-07-26T04:00:00.000Z'
 const ENDED_VOD_DURATION_SECONDS = Math.floor(
@@ -76,6 +77,8 @@ async function assertScenarioRegionScreenshot(region: Locator, name: string) {
 }
 
 test.describe('portal responsive visuals (mocked)', () => {
+  // The committed pictures are the shipped layout, as CI builds it. Layout v2 is checked by session-layout-v2.
+  test.skip(switchOn('VITE_PUBLIC_SESSION_LAYOUT'), 'the committed pictures are of the layout with the switch off')
   for (const viewport of [
     { name: 'desktop', width: 1440, height: 900 },
     { name: 'narrow', width: 390, height: 844 },

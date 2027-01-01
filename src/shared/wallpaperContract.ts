@@ -81,6 +81,8 @@ export type WallpaperApi = {
    * calls it when the worker injects it, extension pages at once. Until then Emote City draws its sky alone.
    */
   city?: (make: (...parts: never[]) => unknown) => void
+  /** The same for the six redrawn wallpapers (src/supporter/wallpaper/scenes.ts), from content/wallpaper-scenes.js. */
+  scenes?: (make: (...parts: never[]) => unknown) => void
   /** The painted wallpaper as the panel's glass islands read it for their frost (src/ui/panelFrost.ts), or null when it can't be read. */
   grid?: (canvas: HTMLCanvasElement) => WallpaperGrid | null
 }

@@ -15,7 +15,7 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   await extension.context.route('https://api.streampulse.stream/v1/pulse/bookmarks**', route => route.fulfill({ status: 200, json: { items: [] } }))
 
   // The account's side, as /v1/account/history/* behaves: newest jump wins, off deletes.
-  const server = { settings: { syncEnabled: false, retentionDays: 30 }, rows: new Map<string, Row>(), cleared: false, calls: [] as Array<{ path: string; body: Record<string, unknown> }> }
+  const server = { settings: { syncEnabled: false, retentionDays: 30 }, rows: new Map<string, Row>(), cleared: false, busy: false, calls: [] as Array<{ path: string; body: Record<string, unknown> }> }
   await extension.context.route('https://api.streampulse.stream/v1/account/history/**', async route => {
     const path = new URL(route.request().url()).pathname.replace('/v1/account/history/', '')
     const body = route.request().postDataJSON() as Record<string, unknown>
@@ -24,6 +24,7 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
     server.calls.push({ path, body })
     if (path === 'settings') {
       expect(Object.keys(body).every(k => k === 'syncEnabled' || k === 'retentionDays')).toBe(true)
+      if (server.busy) { await route.fulfill({ status: 429, headers: { 'Retry-After': '600' }, json: { error: 'try_later' } }); return }
       Object.assign(server.settings, body)
       if (body.syncEnabled === false) server.rows.clear()
       await route.fulfill({ status: 200, json: server.settings }); return
@@ -50,8 +51,8 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   await expect.poll(async () => (await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_ACCOUNT', action: 'poll' }))).account.state,
     { timeout: 15000, intervals: [1000] }).toBe('linked')
 
-  // History sync sits with My Moments' other storage controls in Privacy & data.
-  await page.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
+  // History sync sits with the other history controls at the foot of My Moments.
+  await page.getByRole('tab', { name: 'My Moments', exact: true }).click()
   await expect(page.getByText('Sync with your account', { exact: true })).toBeVisible()
   const sync = page.getByRole('checkbox', { name: /Sync watched history to your account/ })
   await expect(sync).not.toBeChecked()
@@ -63,7 +64,7 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   await sync.click()
   await expect(page.getByText(/History sync is on\./)).toBeVisible()
   await expect(sync).toBeChecked()
-  // History's on/off switch lives on My Moments' History tab only (★H1); Privacy & data has no copy of it.
+  // History's on/off switch is the one on its list (★H1); the controls below have no copy of it.
   await expect(page.getByRole('checkbox', { name: /Remember watched moments/ })).toHaveCount(0)
   await expect(page.getByText('Synced just now.', { exact: false })).toBeVisible()
   expect(server.settings).toEqual({ syncEnabled: true, retentionDays: 30 })
@@ -71,7 +72,7 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   // A real confirmed jump on Twitch is queued, then sent on the next sync.
   const twitch = await extension.context.newPage()
   await openTwitchChannel(twitch)
-  const recorded = await extension.serviceWorker.evaluate(async () => {
+  const record = () => extension.serviceWorker.evaluate(async () => {
     const tab = (await chrome.tabs.query({ url: 'https://www.twitch.tv/*' }))[0]
     const [response] = await chrome.scripting.executeScript({ target: { tabId: tab.id! }, world: 'ISOLATED', func: async () => {
       const status = await chrome.runtime.sendMessage({ type: 'MOMENT_CAPTURE', action: 'status' })
@@ -80,7 +81,7 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
     } })
     return response.result
   })
-  expect(recorded).toEqual({ ok: true })
+  expect(await record()).toEqual({ ok: true })
   await page.bringToFront()
   await page.reload()
   await expect.poll(() => server.rows.has('fixturechan:123456789:100')).toBe(true)
@@ -94,7 +95,6 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   // ★M1: History rows show no title; each one's ··· names it.
   await expect(historyRows(page).getByRole('button', { name: 'More for Seen on my laptop', exact: true })).toBeVisible()
   await expect(historyRows(page).getByRole('button', { name: 'More for Clutch round', exact: true })).toBeVisible()
-  await page.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -111,6 +111,28 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   expect(server.calls.some(c => c.path === 'clear')).toBe(true)
   expect(server.rows.size).toBe(0)
 
+  // The account cannot take the off yet: it is off here at once, and the page
+  // does not claim the account's copy is gone.
+  server.busy = true
+  await sync.click()
+  await page.getByRole('button', { name: 'Confirm change' }).click()
+  await expect(page.getByText('History sync is off on this device, which kept its history. Your account’s copy is not deleted yet.', { exact: true })).toBeVisible()
+  await expect(sync).not.toBeChecked()
+  const waiting = page.getByText(/StreamPulse has not confirmed deleting your account’s copy yet/)
+  await expect(waiting).toBeVisible()
+  expect(server.settings.syncEnabled).toBe(true)
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await waiting.scrollIntoViewIfNeeded()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await settled()
+    await page.screenshot({ path: testInfo.outputPath(`history-sync-off-waiting-${width}.png`), fullPage: true })
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  server.busy = false
+  await sync.click()
+  await expect(sync).toBeChecked()
+
   // Off deletes the account's copy only.
   await sync.click()
   await expect(page.getByRole('heading', { name: 'Stop syncing history?' })).toBeVisible()
@@ -118,6 +140,26 @@ test('packaged history sync joins the account, sends real jumps, pulls other bro
   await expect(page.getByText(/History sync is off\./)).toBeVisible()
   await expect(sync).not.toBeChecked()
   expect(server.settings.syncEnabled).toBe(false)
+  // Opt back in, then switch it off elsewhere. No My Moments refresh before
+  // capturing: the scheduled push itself must discover the change, without
+  // first giving a watch to the stub (even if it would reject that watch).
+  await sync.click()
+  await expect(sync).toBeChecked()
+  await expect(page.getByText(/History sync is on\./)).toBeVisible()
+  await page.close()
+  server.settings.syncEnabled = false
+  server.rows.clear()
+  const since = server.calls.length
+  expect(await record()).toEqual({ ok: true })
+  // The worker batches a viewing session for 20 seconds before pushing.
+  await expect.poll(() => server.calls.slice(since).some(c => c.path === 'settings'), { timeout: 30_000 }).toBe(true)
+  const library = await extension.context.newPage()
+  await library.goto(`chrome-extension://${extension.extensionId}/options/index.html#moments`)
+  const view = await library.evaluate(() => chrome.runtime.sendMessage({ type: 'MY_MOMENTS', action: 'load' }))
+  expect(view.snapshot.historySync.state).toBe('off')
+  expect(view.snapshot.moments.some((m: { title: string }) => m.title === 'Clutch round')).toBe(true)
+  expect(server.calls.slice(since).filter(c => c.path === 'settings').every(c => !Object.keys(c.body).length)).toBe(true)
+  expect(server.calls.slice(since).filter(c => (c.body.entries as Row[] | undefined)?.length)).toEqual([])
   const publicStorage = await extension.serviceWorker.evaluate(() => chrome.storage.local.get(null))
   expect(JSON.stringify(publicStorage)).not.toContain(bearer)
 })

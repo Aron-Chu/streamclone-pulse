@@ -12,7 +12,8 @@ describe('toolbar popup ownership', () => {
     expect(source).not.toMatch(/discord/i)
     expect(source).toContain('Open settings')
     expect(source).toContain("section: 'pulse'")
-    expect(source).toContain('installedExtensionVersion')
+    // The version lives in Settings; a line shows here only when something is wrong.
+    expect(source).not.toMatch(/installedExtensionVersion|'Connected'/)
     expect(source).not.toContain('getChatClosedPulseDockEnabled')
     expect(source).not.toContain('setChatClosedPulseDockEnabled')
     expect(source).not.toContain('Settings live in the Pulse sidebar')

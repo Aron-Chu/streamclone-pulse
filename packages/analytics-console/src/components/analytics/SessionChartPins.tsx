@@ -9,8 +9,8 @@
  * it), and it follows every frame with transform writes only.
  */
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { formatMomentClock, formatMomentOffset, recapMomentAnalyticalOffset, type StreamEdges } from '@streampulse/pulse-core'
-import { momentRowEdgeLabel } from '../../utils/momentRowDisplay.ts'
+import { formatMomentClock, formatMomentOffset, momentClockDisplay, recapMomentAnalyticalOffset, type StreamEdges } from '@streampulse/pulse-core'
+import { minuteFormClock, momentRowEdgeLabel } from '../../utils/momentRowDisplay.ts'
 import { clusterPins, pinClusterSpan, type SpLayer, type SpLayerContext, type SpViewportSource } from '@streampulse/pulse-charts/spchart'
 import { spMark } from '@streampulse/pulse-charts/perfMarks'
 import type { AnalyticsMinuteRollup, AnalyticsTopEmote, PulseStreamRecap } from '../../api.ts'
@@ -21,6 +21,7 @@ import {
   setStripPinHover,
   stripHasReactionCoverage,
   stripMomentEmotes,
+  type StripMomentOrder,
 } from '../../utils/sessionStripMoments.ts'
 import { getEmoteImageUrl } from '../../utils/consoleFormat.ts'
 import { ConsoleEmoteImg } from './ConsoleEmoteImg.tsx'
@@ -34,6 +35,10 @@ export interface SessionStripPinsSource {
   rollups?: AnalyticsMinuteRollup[]
   /** The strip's stream edges (sessionStreamEdges). */
   streamEdges?: StreamEdges
+  /** The strip's order (sessionStripMoments): pin N stays card N. 'rank' when omitted. */
+  order?: StripMomentOrder
+  /** The session layout v2 (session review ★A): a minute-only moment's pin is named at h:mm, with no "about". */
+  minuteTimes?: boolean
   /** The strip row's click handler. */
   onSelectOffset: (offsetSeconds: number) => void
 }
@@ -56,7 +61,14 @@ export interface SessionPin {
   edgeLabel?: string | null
 }
 
-export function buildSessionPins(source: SessionStripPinsSource | null | undefined): SessionPin[] {
+/** v2's pin clock: h:mm for a minute-only moment, h:mm:ss when the second is known (minuteFormClock). */
+export function pinMinuteClock(moment: Parameters<typeof momentClockDisplay>[0]): string {
+  const clock = minuteFormClock(momentClockDisplay(moment))
+  return clock.approximate ? `about ${clock.text}` : clock.text
+}
+
+/** `most`: the plot's rail takes the first five; the pinned timeline (v2) marks every moment. */
+export function buildSessionPins(source: SessionStripPinsSource | null | undefined, most = SESSION_PIN_COUNT): SessionPin[] {
   if (!source) return []
   const startMs = source.streamStartedAt ? Date.parse(source.streamStartedAt) : NaN
   if (!Number.isFinite(startMs)) return []
@@ -67,7 +79,9 @@ export function buildSessionPins(source: SessionStripPinsSource | null | undefin
     streamStartedAt: source.streamStartedAt,
     topEmotesCatalog: source.topEmotesCatalog,
     streamEdges: source.streamEdges,
-  }).slice(0, SESSION_PIN_COUNT)
+    order: source.order,
+    rollups: source.rollups,
+  }).slice(0, most)
   return moments.map((moment, index) => {
     const offsetSeconds = recapMomentAnalyticalOffset(moment)
     const tokens = stripMomentEmotes({
@@ -89,14 +103,14 @@ export function buildSessionPins(source: SessionStripPinsSource | null | undefin
       pinMs: startMs + (offsetSeconds + 30) * 1000,
       emote: top ? { name: top.name, count: top.count, src: top.src } : null,
       tokens,
-      clockLabel: formatMomentClock(moment),
+      clockLabel: source.minuteTimes ? pinMinuteClock(moment) : formatMomentClock(moment),
       edgeLabel: momentRowEdgeLabel(moment, source.streamEdges),
     }
   })
 }
 
-/** The pin a selection belongs to: the nearest within 90 s, as the strip highlights its row. */
-export function selectedPinIndex(pins: readonly SessionPin[], selectedOffsetSeconds: number | null | undefined): number {
+/** The pin a selection belongs to: the nearest within 90 s, as the strip highlights its row; `sameMinute` (session layout v2) asks for its own minute. */
+export function selectedPinIndex(pins: readonly SessionPin[], selectedOffsetSeconds: number | null | undefined, sameMinute = false): number {
   if (selectedOffsetSeconds == null || !Number.isFinite(selectedOffsetSeconds)) return -1
   let best = -1, delta = Infinity
   pins.forEach((pin, i) => {
@@ -106,7 +120,7 @@ export function selectedPinIndex(pins: readonly SessionPin[], selectedOffsetSeco
       delta = d
     }
   })
-  return delta <= 90 ? best : -1
+  return (sameMinute ? delta < 60 : delta <= 90) ? best : -1
 }
 
 const EDGE_PX = 22
@@ -149,6 +163,20 @@ function PinRail({ ctx, pins, selectedIndex, onSelect, onClear, store }: RailPro
     place()
     return frame.subscribe(place)
   }, [clusters, frame, pins, width])
+  // A cluster click zooms in, and its button goes with the old clusters, which left focus on the page body (motion
+  // audit, 11 Dec): once the zoom has settled, focus goes to the pin that holds the cluster's first moment, unless
+  // focus has already moved somewhere else.
+  const refocus = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const member = refocus.current
+    if (member == null) return
+    const k = clusters.findIndex(cluster => cluster.members.includes(member))
+    const el = k >= 0 ? refs.current[k] : null
+    if (!el?.isConnected) return
+    refocus.current = null
+    const active = el.ownerDocument.activeElement
+    if (!active || active === el.ownerDocument.body) el.focus({ preventScroll: true })
+  }, [clusters])
   const marked = useRef(false)
   useLayoutEffect(() => {
     if (marked.current || !clusters.length) return
@@ -190,6 +218,7 @@ function PinRail({ ctx, pins, selectedIndex, onSelect, onClear, store }: RailPro
                 const n = data.chat.length
                 const startIndex = Math.max(0, Math.floor((span.startMs - data.startMs) / data.stepMs))
                 const endIndex = Math.min(n - 1, Math.ceil((span.endMs - data.startMs) / data.stepMs))
+                refocus.current = cluster.members[0]!
                 store.setTarget({ startIndex, endIndex }, { animate: true })
                 return
               }

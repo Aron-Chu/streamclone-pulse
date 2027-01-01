@@ -234,7 +234,7 @@ describe('Conveyor pictures', () => {
   }
 
   it('asks for the small still of an allowlisted picture, and only once the page is idle', () => {
-    const SMALL = 'https://cdn.7tv.app/emote/01HXYZ/2x.webp'
+    const SMALL = 'https://cdn.7tv.app/emote/01HXYZ/2x_static.webp'
     const TW = 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/3.0'
     const TW_STILL = 'https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/2.0'
     const got = loads([SAFE, TW])
@@ -243,7 +243,7 @@ describe('Conveyor pictures', () => {
   })
 
   it('leaves out every picture the allowlist rejects', () => {
-    expect(loads([SAFE, ...REJECTED.map(([, url]) => url)]).urls).toEqual(['https://cdn.7tv.app/emote/01HXYZ/2x.webp'])
+    expect(loads([SAFE, ...REJECTED.map(([, url]) => url)]).urls).toEqual(['https://cdn.7tv.app/emote/01HXYZ/2x_static.webp'])
   })
 })
 
@@ -272,9 +272,11 @@ describe('Busiest now faces', () => {
     },
   } as HubLiveChannel]
 
-  it('a face asks for the 150 px rendition and falls back to the original, then the monogram', () => {
+  it('a face under a live picture asks for the caption\'s 70 px file, and for 150 px once there is no picture; then the original, then the monogram', () => {
     const { container } = render(<MemoryRouter><HubV5Busiest live={live(PROFILE)} nowMs={W1} /></MemoryRouter>)
     const face = () => container.querySelector('img.hv5-bzv-fa')
+    expect(face()!.getAttribute('src')).toBe(PROFILE_70)
+    fireEvent.error(container.querySelector('img.hv5-bzv-prev')!)
     expect(face()!.getAttribute('src')).toBe(PROFILE_150)
     fireEvent.error(face()!)
     expect(face()!.getAttribute('src')).toBe(PROFILE)

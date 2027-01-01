@@ -20,10 +20,16 @@ describe('Project samples', () => {
     expect(section.queryByRole('link')).toBeNull()
     fireEvent.click(nav.getByText('BrainChat'))
     expect(section.getByRole('link').getAttribute('href')).toBe('/brainchat')
-    for (const label of ['Top this week', 'Moments', 'Clips', 'Channels', 'Showcase run — the clutch night', 'People chatting per 10 s', 'What chat was doing', 'Aimed at', 'How chat felt', '@ fakechan01']) {
+    for (const label of ['Top this week', 'Moments', 'Clips', 'Channels', 'Showcase run — the clutch night', 'People chatting per 10 s', 'What chat was doing', 'Aimed at', 'How chat felt', '@ streampulse_demo']) {
       expect(section.getByText(label)).toBeTruthy()
     }
+    // It rests on the finished answer until Replay, with no test wording.
+    const stage = document.querySelector('.sl-itw-bc')!
+    expect(stage.textContent).not.toMatch(/fakechan|test data|keyword rules/i)
+    expect(stage.textContent).toContain('Sample data')
+    expect(stage.querySelector('.sl-itw-bc__ans')!.hasAttribute('data-on')).toBe(true)
     fireEvent.click(section.getByText('Replay'))
+    expect(document.querySelector('.sl-itw-bc__ans')!.hasAttribute('data-on')).toBe(false)
     fireEvent.click(nav.getByText('Momentsnip'))
     expect(section.queryByRole('link')).toBeNull()
   })

@@ -84,10 +84,14 @@ test.describe('Chat effects', () => {
     expect(await page.evaluate(() => document.querySelector('[data-sp-fx-c="gold"]')?.getAttribute('data-sp-fx-p'))).toBe('s')
     // Reduced motion: colour only; pointing at a line plays nothing.
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.locator('[data-sp-fx-c="gold"] .sp-fx-l').first().hover()
-    expect(await page.evaluate(() => document.querySelector('[data-sp-fx-c="gold"]')?.getAttribute('data-sp-fx-p'))).toBe('a')
+    const gold = page.locator('[data-sp-fx-c="gold"]')
+    await expect(gold.locator('.sp-fx-l')).toHaveCount(0)
+    await gold.locator('.sp-fx').first().hover()
+    await expect(page.locator('[data-sp-fx-p]')).toHaveCount(0)
     expect(await fxAnimations()).toEqual([])
     await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect(gold).toHaveAttribute('data-sp-fx-p', 's')
+    await expect(gold.locator('.sp-fx-l').first()).toBeVisible()
 
     await setViewerSetting(extension.serviceWorker, { chatEffectsEnabled: false })
     await expect.poll(async () => effects(page)).toMatchObject({ style: false, copies: [], colours: [], moving: 0 })
@@ -149,7 +153,7 @@ test.describe('Chat effects', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
   })
 
-  test('a preview floats above the chat box while you type and never writes to it; Colours only keeps lines still', async ({ extension }, testInfo) => {
+  test('a preview floats above the chat box while you type and never writes to it; Motion on Still keeps lines still', async ({ extension }, testInfo) => {
     const page = extension.page
     await page.goto(CHAT_URL, { waitUntil: 'load' })
     await expect.poll(async () => (await effects(page)).copies.length, { timeout: 20_000 }).toBe(2)
@@ -174,7 +178,7 @@ test.describe('Chat effects', () => {
     await expect(card).toHaveCount(0)
     expect(await box.textContent()).toBe('gold:wave: hi chat')
 
-    await setViewerSetting(extension.serviceWorker, { chatEffectsEnabled: 'colours' })
+    await setViewerSetting(extension.serviceWorker, { panelMotion: 'still' })
     await page.evaluate(html => {
       document.querySelector('[role="log"]')!.insertAdjacentHTML('beforeend', html)
     }, chatLine('native', { login: 'viewer_four', text: 'cyan:bounce: still' }) + chatLine('native', { login: 'viewer_five', text: 'wave: plain' }))
@@ -241,34 +245,55 @@ test.describe('Chat effects', () => {
     await fx.click()
     const picker = page.locator('.sp-fx-pk')
     await expect(picker).toBeVisible()
-    await expect(picker.locator('.sp-fx-ch')).toHaveCount(15)
+    await expect(picker.locator('.sp-fx-ch')).toHaveCount(37)
+    const part = (name: string) => picker.getByRole('tab', { name: new RegExp(`^${name}`) }).click()
+    // One part's choices at a time; Frame first.
+    await expect(picker.locator('.sp-fx-ch[data-k="a"]').first()).toBeVisible()
+    await expect(picker.locator('.sp-fx-ch[data-k="c"]').first()).toBeHidden()
     await expect(picker.locator('.sp-fx-pk-l')).toHaveText('you: hi chat')
+    // The right-hand artwork used to cover the sample (especially the sun
+    // and the cassette reels). Measure the actual glyphs at chat widths.
+    for (const width of [208, 272, 340]) {
+      await page.locator('.chat-column').evaluate((el, px) => { el.style.width = px + 'px' }, width)
+      const overlaps = await picker.evaluate(card => {
+        const pieces = { outrun: 'c', vhs: 'd', tape: 'b', rune: 'b', holo: 'd', ink: 'b', ticket: 'b' }
+        return Object.entries(pieces).flatMap(([name, piece]) => {
+          const tile = card.querySelector(`.sp-fx-ch[data-v="${name}"]`)!
+          const text = document.createRange()
+          text.selectNodeContents(tile.querySelector('.sp-fx')!)
+          const mark = tile.querySelector('.sp-fr > .' + piece)!.getBoundingClientRect()
+          const letters = text.getBoundingClientRect()
+          return letters.width > 0 && mark.width > 0 && letters.right + 1 <= mark.left ? [] : [name]
+        })
+      })
+      expect(overlaps, `frame artwork over GG at ${width}px`).toEqual([])
+    }
     // The caret stayed in the box while picking.
+    await part('Colour')
     await picker.locator('.sp-fx-ch[data-v="gold"]').click()
     await expect.poll(async () => (await slate()).text).toBe('gold: hi chat')
+    const dots = await picker.locator('[data-k="c"]').evaluateAll(all => all.map(e => e.getBoundingClientRect()).map(d => [Math.round(d.width), Math.round(d.height), Math.round(d.top)]))
+    await part('Motion')
     await picker.locator('.sp-fx-ch[data-v="wave"]').click()
     await expect.poll(async () => (await slate()).text).toBe('gold:wave: hi chat')
     expect(await box.textContent()).toBe('gold:wave: hi chat')
     expect(await picker.locator('.sp-fx-ch[aria-pressed="true"]').evaluateAll(chips => chips.map(c => c.getAttribute('data-v')))).toEqual(['gold', 'wave'])
-    // ★B Preview first: the line, then Colour, then Motion, each title with what is picked.
-    await expect(picker.locator('.sp-fx-pk-r em')).toHaveText(['gold', 'wave'])
-    const tops = await picker.evaluate(card => ['.sp-fx-pk-l', '[aria-label="Colour"]', '[aria-label="Motion"]', '.sp-fx-pk-t'].map(s => card.querySelector(s)!.getBoundingClientRect().top))
+    // ★B Preview first: the line, then the three parts, each with what is picked, then the choices of one.
+    await expect(picker.locator('.sp-fx-sl em')).toHaveText(['gold', 'wave', 'none'], { ignoreCase: true })
+    const tops = await picker.evaluate(card => ['.sp-fx-pk-l', '.sp-fx-sl', '[role="tabpanel"][aria-label="Motion"]', '.sp-fx-ft', '.sp-fx-pk-t'].map(s => card.querySelector(s)!.getBoundingClientRect().top))
     expect([...tops].sort((x, y) => x - y)).toEqual(tops)
-    // The colours are one row of round dots; the motions are tiles, four to a row.
+    // The colours are one row of round dots; the nine motions are tiles, three to a row.
     const layout = await picker.evaluate(card => {
       const box = (e: Element) => e.getBoundingClientRect()
-      const dots = Array.from(card.querySelectorAll('[data-k="c"]'), box)
       const tiles = Array.from(card.querySelectorAll('[data-k="m"]'), box)
       return {
-        dots: dots.map(d => [Math.round(d.width), Math.round(d.height)]),
-        dotRows: new Set(dots.map(d => Math.round(d.top))).size,
-        tileRows: tiles.map(t => Math.round(t.top)).map((top, _, all) => all.indexOf(top) === 0 ? 0 : 1),
+        tileRows: tiles.map(t => Math.round(t.top)).map((top, _, all) => [...new Set(all)].indexOf(top)),
         tileHeight: Math.min(...tiles.map(t => t.height)),
       }
     })
-    expect(layout.dots).toEqual(Array(8).fill([26, 26]))
-    expect(layout.dotRows).toBe(1)
-    expect(layout.tileRows).toEqual([0, 0, 0, 0, 1, 1, 1])
+    expect(dots.map(([w, h]) => [w, h])).toEqual(Array(8).fill([26, 26]))
+    expect(new Set(dots.map(([, , top]) => top)).size).toBe(1)
+    expect(layout.tileRows).toEqual([0, 0, 0, 1, 1, 1, 2, 2, 2])
     expect(layout.tileHeight).toBeGreaterThanOrEqual(48)
     // Each tile plays its own motion in the picked colour, and really moves; whisper takes no colour.
     expect(await picker.evaluate(card => ['wave', 'decode', 'whisper'].map(v => card.querySelector(`[data-v="${v}"] > .sp-fx-pv-ln`)!.getAttribute('data-sp-fx-c')))).toEqual(['gold', 'gold', null])
@@ -284,14 +309,24 @@ test.describe('Chat effects', () => {
     // Whisper's grey replaces the colour, as in chat.
     await picker.locator('.sp-fx-ch[data-v="whisper"]').click()
     await expect.poll(async () => (await slate()).text).toBe('whisper: hi chat')
+    await part('Colour')
     await picker.locator('.sp-fx-ch[data-v="cyan"]').click()
+    await part('Motion')
     await picker.locator('.sp-fx-ch[data-v="bounce"]').click()
     await expect.poll(async () => (await slate()).text).toBe('cyan:bounce: hi chat')
+    // A frame goes in after them, and the line wears it.
+    await part('Frame')
+    await picker.locator('.sp-fx-ch[data-v="sign"]').click()
+    await expect.poll(async () => (await slate()).text).toBe('cyan:bounce:sign: hi chat')
+    await expect(picker.locator('.sp-fx-pk-l [data-sp-fx-a="sign"]')).toHaveCount(1)
     const [pickerAt, boxAt] = await Promise.all([picker.boundingBox(), page.locator('.chat-input__textarea').boundingBox()])
     expect(pickerAt!.y + pickerAt!.height).toBeLessThanOrEqual(boxAt!.y)
     await page.locator('.chat-column').screenshot({ path: evidencePath(testInfo, 'chat-effects-fx-picker-dark-340.png') })
     // The same chips again take the words out.
+    await picker.locator('.sp-fx-ch[data-v="sign"]').click()
+    await part('Colour')
     await picker.locator('.sp-fx-ch[data-v="cyan"]').click()
+    await part('Motion')
     await picker.locator('.sp-fx-ch[data-v="bounce"]').click()
     await expect.poll(async () => (await slate()).text).toBe('hi chat')
     const { kinds } = await slate()
@@ -306,13 +341,13 @@ test.describe('Chat effects', () => {
     await page.keyboard.type('!')
     expect((await slate()).text).toBe('hi chat!')
 
-    // By keyboard: the button opens on the first chip, Enter picks, and the focus stays on the chips.
+    // By keyboard: the button opens on the first chip of the part shown last, Enter picks, and the focus stays on the chips.
     await fx.focus()
     await page.keyboard.press('Enter')
-    await expect(picker.locator('.sp-fx-ch').first()).toBeFocused()
+    await expect(picker.locator('.sp-fx-ch[data-k="m"]').first()).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect.poll(async () => (await slate()).text).toBe('gold: hi chat!')
-    await expect(picker.locator('.sp-fx-ch').first()).toBeFocused()
+    await expect.poll(async () => (await slate()).text).toBe('wave: hi chat!')
+    await expect(picker.locator('.sp-fx-ch[data-k="m"]').first()).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(picker).toHaveCount(0)
 

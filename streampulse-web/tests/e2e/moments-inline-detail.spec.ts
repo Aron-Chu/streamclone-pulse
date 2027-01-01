@@ -100,8 +100,26 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+test('a detail that would open below the screen is brought into view on a desktop too', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 640 })
+  const { momentAts } = await installHubUxMock(page, { withComparisons: true, momentOffsets: [5400, 7200] })
+  await installMinutes(page, { streamId: 's1', login: 'xqc', offsetSeconds: 5400, at: momentAts[0], chat: xqcChat })
+  await page.goto('/analytics/moments?view=recent')
+  await expect(rows(page)).toHaveCount(2)
+  const primary = rows(page).first().locator('.moments-card-primary')
+  // The press itself, with none of the driver's own scrolling: the title sits at the bottom of the screen.
+  await primary.evaluate(element => window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 8))
+  const box = (await primary.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(detail(page)).toBeVisible()
+  await expect.poll(() => page.locator('.moments-detail-head').evaluate(element => element.getBoundingClientRect().bottom <= window.innerHeight)).toBe(true)
+  // The pressed row's name stays clear of the site's bar.
+  expect((await primary.boundingBox())!.y).toBeGreaterThanOrEqual(56)
+})
+
 test('a moment opens in line under its row, keeps the list in place, and closes on a click away', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  // Tall enough that the detail opens on screen, where the page has no reason to move.
+  await page.setViewportSize({ width: 1440, height: 1200 })
   const { momentAts } = await installHubUxMock(page, { withComparisons: true, momentOffsets: [5400, 7200] })
   await installMinutes(page, { streamId: 's1', login: 'xqc', offsetSeconds: 5400, at: momentAts[0], chat: xqcChat })
   await page.goto('/analytics/moments?view=recent')
@@ -355,7 +373,8 @@ test('Previous and Next move the detail in line and keep its top on screen', asy
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/login=xqc&stream=s1&offset=420/)
   await expect.poll(() => slotAfter(rows(page).first())).toBe('moments-selected-detail')
-  expect(Math.abs((await slot.boundingBox())!.y - top)).toBeLessThan(2)
+  // The slot is moved in the list, so one read can land while it is out of the page.
+  await expect.poll(async () => Math.abs(((await slot.boundingBox())?.y ?? Infinity) - top)).toBeLessThan(2)
 })
 
 test('Previous and Next keep focus on the control just used while both still move', async ({ page }) => {
@@ -445,9 +464,9 @@ test('a deep link outside the loaded list stands alone at the top of the list', 
   } }))
   await page.goto('/analytics/moments?view=recent&login=xqc&stream=s9&offset=600')
   const open = detail(page)
-  await expect(open.getByRole('heading', { name: 'Chat spike', exact: true })).toBeVisible()
+  await expect(open.getByRole('heading', { name: 'xqc · Chat spike', exact: true })).toBeVisible()
   await expect(open.getByText('Shared moment, not in Latest right now', { exact: true })).toBeVisible()
-  await expect(open.locator('.moments-identity')).toBeVisible()
+  await expect(open.getByRole('link', { name: 'xqc', exact: true })).toBeVisible()
   // It leads the results: directly under their heading, ahead of the list.
   expect(await page.locator('#moments-selected-detail').evaluate(card => card.parentElement?.className)).toBe('moments-results')
   expect(await page.locator('#moments-selected-detail').evaluate(card => Boolean(card.compareDocumentPosition(document.querySelector('.moments-result-list')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true)

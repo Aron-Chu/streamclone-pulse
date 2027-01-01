@@ -56,7 +56,7 @@ async function expectSharedRing(locator: import('@playwright/test').Locator) {
   await locator.focus()
   await expect.poll(() => locator.evaluate(el => {
     const style = getComputedStyle(el)
-    const rgb = style.getPropertyValue('--pulse-accent-light-rgb').match(/\d+/g)?.join(', ') ?? '196, 181, 253'
+    const rgb = style.getPropertyValue('--pulse-accent-light-rgb').match(/\d+/g)?.join(', ') ?? '255, 255, 255'
     return { width: style.outlineWidth, style: style.outlineStyle, offset: style.outlineOffset, accent: style.outlineColor === `rgba(${rgb}, 0.95)` }
   })).toEqual({ width: '2px', style: 'solid', offset: '2px', accent: true })
 }
@@ -103,7 +103,7 @@ test('narrow selected actions retain full names and keep the moment list steady'
   await openTwitchChannel(page)
   await waitForPulseRoot(page)
   const root = page.locator('#streamclone-pulse-root')
-  const rows = root.locator('.pulse-moment-row-button')
+  const rows = root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)')
   await rows.first().click()
   const card = root.locator('[data-top-moment-card="selected"]')
   await expect(card).toBeVisible()
@@ -181,7 +181,7 @@ for (const width of [260, 218]) for (const images of ['loaded', 'refused'] as co
     await waitForPulseRoot(page)
     await page.locator('.channel-root__right-column').evaluate((el, width) => { (el as HTMLElement).style.cssText = `width:${width}px;min-width:${width}px;position:fixed;right:0;top:0;height:100vh` }, width)
     await page.locator('[data-test-selector="chat-room-component-layout"]').evaluate(el => { (el as HTMLElement).style.minWidth = '0' })
-    const root = page.locator('#streamclone-pulse-root'), rows = root.locator('.pulse-moment-row-button'), card = root.locator('[data-top-moment-card="selected"]')
+    const root = page.locator('#streamclone-pulse-root'), rows = root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)'), card = root.locator('[data-top-moment-card="selected"]')
     await expect(root.locator('.placement-sidebar')).toHaveCSS('width', `${width}px`)
     await rows.first().click()
     await expect(card.locator('[data-moment-inspector-emote-row]')).toHaveCount(0)
@@ -210,6 +210,9 @@ for (const width of [260, 218]) for (const images of ['loaded', 'refused'] as co
       }) }), count))
       writeFileSync(info.outputPath('card-layouts.json'), JSON.stringify(layouts, null, 2))
     }
+    // Clip's place in the row is held while its replay is looked up. At 218px that
+    // wraps the row, so measure the card once the lookup has answered.
+    await expect(card.getByText('Checking for a replay…')).toHaveCount(0)
     await recordLayout(0)
     const before = await card.boundingBox(), firstRow = await rows.first().boundingBox()
     for (const [index, count] of [[1, 3], [2, 1], [0, 0]] as const) {
@@ -275,6 +278,9 @@ for (const layout of [
         backWidth: back.getBoundingClientRect().width,
       }
     })
+    // Its numbers can still be arriving when the panel has stopped moving.
+    const islandStill = () => expect.poll(() => island.evaluate(el => el.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'))).toBe(true)
+    await islandStill()
     const unlocked = await measure()
     const measured: Record<string, unknown> = { unlocked }
     // The last pass runs under reduced motion: no frame after unlocking may show Back to now over the badge.
@@ -293,7 +299,8 @@ for (const layout of [
       await page.mouse.move(5, 5)
       await expect(back).toHaveAttribute('data-on', 'true')
       await expect(root.locator('[data-chart-minute-card="true"]')).toBeVisible()
-      await expect.poll(() => island.evaluate(el => el.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'))).toBe(true)
+      await islandStill()
+      if (layout.storage.overlayPlacement === 'bottom') await expect.poll(async () => Math.abs((await measure()).island.height - unlocked.island.height)).toBeLessThanOrEqual(1)
       const locked = await measure()
       measured[kind] = locked
       expect(locked.back.right, `${kind}: Back to now right edge`).toBeLessThanOrEqual(locked.island.right + 0.5)
@@ -404,6 +411,8 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }])
     await prepare({ scenario: 'live-ready', storage: { overlayPlacement: 'bottom', overlayMode: 'expanded', defaultChartWindowMigratedToRecentV2: true } })
     const page = extension.page
     await page.setViewportSize(size)
+    // Every picture answers at once from here, so none can arrive mid-measurement.
+    await page.context().route(/^https:\/\/(static-cdn\.jtvnw\.net|cdn\.7tv\.app|cdn\.betterttv\.net|cdn\.frankerfacez\.com)\//, route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28"><rect width="28" height="28" fill="#6b5cff"/></svg>' }))
     await openTwitchChannel(page)
     await waitForPulseRoot(page)
     const root = page.locator('#streamclone-pulse-root'), chart = root.locator('[data-testid="pulse-overview-chart"]').first(), games = root.locator('.pulse-games-card')
@@ -417,11 +426,23 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }])
       const bodyBox=box(body), chartBox=box(chart), settings=box(footer)
       return { shell:box(shell), body:bodyBox, chart:chartBox, settings, visibleChartHeight:Math.max(0,Math.min(chartBox.bottom,bodyBox.bottom,settings.top)-Math.max(chartBox.top,bodyBox.top)), games:[...doc.querySelectorAll('.pulse-games-card')].map(box), scrollHeight:body.scrollHeight, clientHeight:body.clientHeight, sections:[...doc.querySelectorAll('.pulse-workspace > *, .pulse-section-card > *')].slice(0,24).map(el => ({ tag:el.tagName, cls:el.className, text:el.textContent?.slice(0,45), rect:box(el), gap:getComputedStyle(el).gap, padding:getComputedStyle(el).padding, margin:getComputedStyle(el).margin, flex:getComputedStyle(el).flex })) }
     })
+    // Six frames in a row with the same chart and visible area: a settled panel, not one lucky read.
+    const samples: Array<{ chart: { top: number; bottom: number; height: number }; body: { top: number; bottom: number }; visibleChartHeight: number }> = []
+    await expect.poll(async () => {
+      const { chart, body, visibleChartHeight } = await measure()
+      samples.push({ chart: { top: chart.top, bottom: chart.bottom, height: chart.height }, body: { top: body.top, bottom: body.bottom }, visibleChartHeight })
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(done)))
+      const last = samples.slice(-6)
+      return last.length === 6 && new Set(last.map(sample => JSON.stringify(sample))).size === 1
+    }, { intervals: [0], message: 'the chart and its visible area hold still for six frames' }).toBe(true)
+    writeFileSync(info.outputPath('bottom-height-samples.json'), JSON.stringify(samples, null, 2))
     const before = await measure()
     const path = info.outputPath('bottom-height-before-focus.json')
     writeFileSync(path, JSON.stringify(before,null,2))
     await page.screenshot({ path:info.outputPath('expanded-bottom.png'),animations:'disabled' })
-    expect(before.chart.height).toBeGreaterThanOrEqual(160)
+    // Chrome lays boxes out in steps of 1/64 px and reports the rectangle as 32-bit
+    // floats, so a 160 px chart can read 159.99994. Compare whole layout steps.
+    expect(Math.round(before.chart.height * 64)).toBeGreaterThanOrEqual(160 * 64)
     // Initial plot space is bounded by the unchanged content order; the full
     // plot and bottom axis remain reachable by real scrolling and keyboard.
     expect(before.visibleChartHeight).toBeGreaterThanOrEqual(90)

@@ -249,7 +249,7 @@ export function lightSelector(selector: string): string | null {
   }
   if (selector.startsWith(':host(')) {
     const end = matchingParen(selector, ':host'.length)
-    return `:host(${selector.slice(':host('.length, end)}${LIGHT_HOST})${selector.slice(end + 1)}`
+    return `:host(${LIGHT_HOST}${selector.slice(':host('.length, end)})${selector.slice(end + 1)}`
   }
   if (/^:host(?![-\w(])/.test(selector)) return `${HOST}${selector.slice(':host'.length)}`
   if (/^:root\b|^html\b|^body\b/.test(selector)) return null
@@ -367,12 +367,12 @@ export const lightTokenName = (kind: 'tone' | 'ink', colour: string) => `--pulse
  * or inks; everything else follows the remap.
  */
 export const TWITCH_LIGHT_SNAP: Record<string, string> = {
-  '#0b0b0f': '#ffffff', // bgCanvas -> Twitch panel white
-  '#18181b': '#f7f7f8', // bg -> Twitch raised grey
-  '#262633': '#efeff1', // panel -> Twitch input / track grey
+  '#0b0b0c': '#ffffff', // bgCanvas -> Twitch panel white
+  '#181819': '#f7f7f8', // bg -> Twitch raised grey
+  '#272728': '#efeff1', // panel -> Twitch input / track grey
   '#fafafc': '#0e0e10', // textPrimary -> Twitch ink
   '#fafafa': '#0e0e10', // the title's own white -> Twitch ink
-  '#a1a1b2': '#53535f', // textSecondary -> Twitch secondary ink
+  '#a3a3a4': '#53535f', // textSecondary -> Twitch secondary ink
   // The Live pill's ink sits on its own green tint, not #efeff1: the remap's
   // green kept only 4.43:1 there. One step darker than the light chart's live
   // green (#15803d) keeps 5.5:1 on the tint.
@@ -397,7 +397,7 @@ export function lightTokenCss(tokens: { tone: Iterable<string>; ink: Iterable<st
 
 /**
  * Accent inks for a light ground. The dark palettes' soft / light / ink are
- * pale tints made for #0b0b0f; on white they need the deep end of each hue.
+ * pale tints made for #0b0b0c; on white they need the deep end of each hue.
  * Every value keeps 4.5:1 on #efeff1 (tests/twitchTheme.test.ts).
  */
 export const LIGHT_ACCENT_INKS = {

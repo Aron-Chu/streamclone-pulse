@@ -145,6 +145,10 @@
   background: var(--sp-raised);
   box-shadow: inset 0 0 0 1px var(--sp-accent);
 }
+/* forced colors drop the fill and the inset line that mark the chosen range */
+@media (forced-colors: active) {
+  .ssc .ssc-seg button[aria-pressed='true']:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 
 .ssc-sw {
   display: inline-block;
@@ -522,6 +526,7 @@
   height: 16px;
   margin: 0;
   accent-color: var(--sp-accent);
+  color-scheme: dark; /* an empty box is dark like the panel, not the browser's white */
 }
 
 /* the plotted emote lines (SessionChartLayers sessionOverlaysLayer): solid, no bridge */
@@ -619,6 +624,10 @@
   white-space: nowrap;
   cursor: zoom-in;
 }
+
+/* One game for the whole stream: the page already names it beside the title and in Games played, and its zoom is the
+   full stream. The strip keeps its height, so nothing moves. */
+[data-session-layout="v2"] .ssc-band:only-child:not([data-open-end]) { visibility: hidden; }
 
 /* (fix, 11-28) a 24px tap target (WCAG 2.5.8): the band stays 18px tall and its hit area reaches 6px into the plot.
    The band no longer clips (that clipped this ::after too); its two labels clip themselves. */

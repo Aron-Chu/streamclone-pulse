@@ -1,8 +1,9 @@
 /**
  * Channels (R5-7, mockup hub-r4.js trow / renderChannels): one short table of
- * the live pool. Channel, Game, Viewers, Chat/min, vs own avg; 10 rows and
- * "Show 10 more"; a filter field and the game chip from Where chat is. A dash
- * means not measured, with the reason for screen readers and on hover.
+ * the live pool. Channel, Game, Viewers, Chat/min, vs own avg; 25 rows a page
+ * with page numbers under them (31 Dec, pick 6A); a filter field and the game
+ * chip from Where chat is. A dash means not measured, with the reason for
+ * screen readers and on hover.
  *
  * Livelier rows (11-21): the game's small cover beside its name (as Picking up
  * and Where chat is show it), chat/min with Where chat is's purple bar against
@@ -36,6 +37,7 @@ import { feedPct, type FeedClimbRow } from './hubV5FeedModel'
 import {
   HUB_CHANNEL_CHIPS,
   HUB_CHANNEL_SORTS,
+  HUB_CHANNELS_PER_PAGE as PER,
   HUB_TREND_COVERS,
   channelChat,
   channelChatWhy,
@@ -51,6 +53,7 @@ import {
   formatHubMultiplier,
   formatHubRate,
   formatHubTrend,
+  hubChannelPages,
   hubChatBasis,
   hubSavedAt,
   hubTrendWords,
@@ -61,16 +64,19 @@ import {
   type HubChatBasis,
 } from './hubV5Model'
 
-const PER = 10
 /** Every column, the Game one included when it is hidden: the empty line spans them all. */
 const COLUMNS = 2 + HUB_CHANNEL_SORTS.length
 /**
  * The open row spans only the columns on screen: a hidden column (display: none) has no place in the table, and a
  * span past the shown ones would add columns back and squeeze the rest. Phones hide Game, Emotes/min and Activity
- * change (hub-v5.css, max-width 719px); one game hides Game.
+ * change (hub-v5.css, max-width 719px); a narrow window (max-width 859px) and one game hide Game; Emotes/min hides
+ * while no channel has it. The narrowest phones (max-width 374px) hide vs usual too, or no name fits. One change column
+ * shows at a time (Hub parts, 30 Dec): vs usual, or Activity change while the list is sorted by it.
  */
 const PHONE = '(max-width: 719px)'
-const shownColumns = (phone: boolean, oneGame: boolean) => (phone ? COLUMNS - 3 : oneGame ? COLUMNS - 1 : COLUMNS)
+const NO_GAME_COLUMN = '(max-width: 859px)'
+const NO_VS_COLUMN = '(max-width: 374px)'
+const shownColumns = (phone: boolean, noGame: boolean, noEmotes: boolean, noVs: boolean) => (phone ? COLUMNS - 3 - (noVs ? 1 : 0) : COLUMNS - 1 - (noGame ? 1 : 0) - (noEmotes ? 1 : 0))
 
 function TrendCell({ channel, basis }: { channel: HubLiveChannel; basis: HubChatBasis }) {
   const pct = channelTrend(channel, basis)
@@ -89,9 +95,14 @@ const openId = (login: string) => `hv5-ch5-open-${login}`
 function VsCell({ channel, basis }: { channel: HubLiveChannel; basis: HubChatBasis }) {
   const vs = channelVs(channel, basis)
   if (!('x' in vs)) return <HubV5Dash why={vs.why} />
+  // drawn from the middle: a full half is about 2.5 times the usual, or a 2.5th of it
+  const k = Math.max(-1, Math.min(1, Math.log2(vs.x) / 1.3))
   return (
-    <span className={`hv5-ch5-x${isLowMultiplier(vs.x) ? ' lo' : ''}`} aria-label={`chat ${multiplierWords(vs.x)} times own average`}>
+    <span className="hp-vs" data-dir={Math.abs(vs.x - 1) < 0.1 ? 'same' : k > 0 ? 'up' : 'down'}>
+    <span className="hp-vb" aria-hidden="true"><i style={k >= 0 ? { left: '50%', width: `${k * 50}%` } : { right: '50%', width: `${-k * 50}%` }} /></span>
+    <span className={`hv5-ch5-x${isLowMultiplier(vs.x) ? ' lo' : ''}`} role="img" aria-label={`chat ${multiplierWords(vs.x)} times own average`}>
       {formatHubMultiplier(vs.x)}
+    </span>
     </span>
   )
 }
@@ -105,6 +116,8 @@ export interface HubV5ChannelsProps {
   loading?: boolean
   /** When the saved copy on screen was saved (S1, 10-28): the live count includes the time. */
   savedAt?: number | null
+  /** The live numbers are past the 3-minute rule (14 Dec, call 4A): the count names their minute, "Showing 212 as of 4:39 PM". */
+  staleAt?: string
   /** The page's clock, for the saved time's day. */
   nowMs?: number
   /** The game picked in Where chat is, or null. */
@@ -118,7 +131,13 @@ export interface HubV5ChannelsProps {
   art?: ReadonlyMap<string, string>
   /** The backend's climbing picks on screen (the rail's Climbing list); each shows "+93%" beside its name. */
   climbing?: readonly FeedClimbRow[]
+  /** The history entry the Hub is on: Back to it opens the page, sort and filter the reader left. */
+  placeKey?: string
 }
+
+/** What the reader had on screen, kept for each Hub history entry: Back from a stream page opens the same page of the list. */
+interface ChannelsPlace { page: number; q: string; game: string | null; sort: HubChannelSort; dir: 1 | -1 }
+const places = new Map<string, ChannelsPlace>()
 
 const climbWords = (pct: number) => `, ${Math.round(pct)}% busier than the 5 minutes before`
 
@@ -141,16 +160,18 @@ interface ShownRows {
   figs: Map<string, readonly [string, string]>
 }
 
-export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(function HubV5Channels({ live, poolSize, unavailable = false, loading = false, savedAt = null, nowMs, game, onClearGame, sortRequest, windowKey, art, climbing }, ref) {
-  const [q, setQ] = useState('')
-  const [sort, setSort] = useState<HubChannelSort>('viewers')
-  const [dir, setDir] = useState<1 | -1>(-1)
-  const [n, setN] = useState(PER)
+export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(function HubV5Channels({ live, poolSize, unavailable = false, loading = false, savedAt = null, staleAt, nowMs, game, onClearGame, sortRequest, windowKey, art, climbing, placeKey }, ref) {
+  const [was] = useState(() => (placeKey ? places.get(placeKey) : undefined))
+  const [q, setQ] = useState(was?.q ?? '')
+  const [sort, setSort] = useState<HubChannelSort>(was?.sort ?? 'viewers')
+  const [dir, setDir] = useState<1 | -1>(was?.dir ?? -1)
+  const [page, setPage] = useState(was && was.game === game ? was.page : 1)
+  // said after a page change; the count beside the numbers moves with every read, so it is not announced
+  const [pageSaid, setPageSaid] = useState('')
   const [focusSort, setFocusSort] = useState<HubChannelSort | null>(null)
   const sectionRef = useRef<HTMLElement | null>(null)
   const filterRef = useRef<HTMLInputElement>(null)
-  const moreRef = useRef<HTMLDivElement>(null)
-  const pendingMoreFocus = useRef<'1' | '0' | null>(null)
+  const headRef = useRef<HTMLHeadingElement>(null)
   // C1: the open row (one channel or none) and its one read of the stream's minutes, numbered per open.
   const [open, setOpen] = useState<{ login: string; streamId: string | null; n: number } | null>(null)
   const [read, setRead] = useState<{ n: number; state: ChannelMinutesState } | null>(null)
@@ -158,6 +179,8 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
   // Where each row sat before a chip's sort, so the rows slide to their new places.
   const slideFrom = useRef<Map<string, number> | null>(null)
   const phone = useMatchMedia(PHONE)
+  const narrow = useMatchMedia(NO_GAME_COLUMN)
+  const tiny = useMatchMedia(NO_VS_COLUMN)
 
   // One request per open, none while it stays open (no polling); a refresh of the hub never reads it again.
   useEffect(() => {
@@ -180,22 +203,40 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
     else setOpen({ login: c.login, streamId: c.streamId?.trim() || null, n: ++opens.current })
   }
 
-  // A new game (or none) starts again at 10 rows.
-  useEffect(() => { setN(PER) }, [game])
+  // A new game (or none) starts again at the first page.
+  const pagedGame = useRef(game)
+  useEffect(() => {
+    if (pagedGame.current === game) return
+    pagedGame.current = game
+    setPage(1)
+  }, [game])
+
+  useEffect(() => {
+    if (!placeKey) return
+    places.delete(placeKey)
+    places.set(placeKey, { page, q, game, sort, dir })
+    if (places.size > 40) places.delete(places.keys().next().value!)
+  }, [placeKey, page, q, game, sort, dir])
 
   useEffect(() => {
     if (!sortRequest) return
     setSort(sortRequest.sort)
     setDir(sortRequest.dir)
-    setN(PER)
+    setPage(1)
   }, [sortRequest])
 
   const basis = useMemo(() => hubChatBasis(live, windowKey), [live, windowKey])
   const rows = useMemo(() => channelRows(live, { q, game, sort, dir, basis }), [live, q, game, sort, dir, basis])
-  const visible = rows.slice(0, n)
-  const left = rows.length - visible.length
+  const pages = Math.max(1, Math.ceil(rows.length / PER))
+  // a shorter list ends on its own last page
+  const at = Math.min(page, pages)
+  const first = (at - 1) * PER
+  const visible = rows.slice(first, first + PER)
   // the bars measure against the highest chat/min in the list as filtered, so they keep their lengths while paging
   const chatMax = useMemo(() => rows.reduce((max, c) => Math.max(max, channelChat(c, basis) ?? 0), 0), [rows, basis])
+  // Emotes/min leaves the table while no live channel has a count for it, unless it is the sort on screen.
+  const noEmotes = useMemo(() => live.length > 0 && sort !== 'emotes' && live.every((c) => channelEmotes(c, basis) == null), [live, basis, sort])
+  const span = shownColumns(phone, narrow || Boolean(game), noEmotes, tiny || sort === 'trend')
   const climbBy = useMemo(() => new Map((climbing ?? []).map((x) => [x.login, x.pct])), [climbing])
 
   // 3A: after every commit, note what the table shows; when only the read changed, slide the rows from where they were.
@@ -203,7 +244,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
   // never reads as a move.
   const tbodyRef = useRef<HTMLTableSectionElement>(null)
   const shownRef = useRef<ShownRows | null>(null)
-  const view = `${q}|${game ?? ''}|${sort}|${dir}|${basis}|${windowKey ?? ''}`
+  const view = `${q}|${game ?? ''}|${sort}|${dir}|${basis}|${windowKey ?? ''}|${at}`
   useLayoutEffect(() => {
     const figs = new Map(visible.map((c) => {
       const chat = channelChat(c, basis)
@@ -242,22 +283,13 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
     setFocusSort(null)
   }, [focusSort])
 
-  useEffect(() => {
-    const want = pendingMoreFocus.current
-    if (!want) return
-    pendingMoreFocus.current = null
-    const box = moreRef.current
-    const next = box?.querySelector<HTMLButtonElement>(`[data-more="${want}"]`) ?? box?.querySelector<HTMLButtonElement>('[data-more]')
-    next?.focus({ preventScroll: true })
-  }, [n])
-
   const onSort = (key: HubChannelSort) => {
     if (sort === key) setDir((d) => (d === -1 ? 1 : -1))
     else {
       setSort(key)
       setDir(-1)
     }
-    setN(PER)
+    setPage(1)
     setFocusSort(key)
   }
 
@@ -268,7 +300,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
     if (body && !calm()) slideFrom.current = new Map(Array.from(body.querySelectorAll<HTMLTableRowElement>('tr[data-slide]')).map((tr) => [tr.dataset.slide ?? '', tr.offsetTop]))
     setSort(key)
     setDir(-1)
-    setN(PER)
+    setPage(1)
   }
   useLayoutEffect(() => {
     const from = slideFrom.current
@@ -286,16 +318,27 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
     })
   }, [sort, dir])
 
-  const onMore = (more: boolean) => {
-    pendingMoreFocus.current = more ? '1' : '0'
-    setN((value) => (more ? value + PER : PER))
-    if (!more) sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' })
+  // A new page is read from its first row: the keyboard moves to the heading over the rows, and the heading comes into view.
+  const onPage = (next: number) => {
+    if (next < 1 || next > pages || next === at) return
+    setPage(next)
+    setPageSaid(`Page ${next} of ${pages}`)
+    headRef.current?.focus({ preventScroll: true })
+    sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' })
+  }
+
+  // The empty table's way out: the filter text and the game both go, and typing can start again.
+  const onClearFilter = () => {
+    setQ('')
+    setPage(1)
+    if (game) onClearGame()
+    filterRef.current?.focus()
   }
 
   const countLabel = (unavailable || loading) && !live.length ? ''
     : game || q
     ? `${formatHubInt(rows.length)} ${rows.length === 1 ? 'channel' : 'channels'}`
-    : `Showing ${formatHubInt(live.length)} live${savedAt != null ? ` ${hubSavedAt(savedAt, nowMs ?? Date.now())}` : ''}`
+    : `Showing ${formatHubInt(live.length)}${savedAt == null && staleAt ? ` as of ${staleAt}` : ` live${savedAt != null ? ` ${hubSavedAt(savedAt, nowMs ?? Date.now())}` : ''}`}`
 
   return (
     <section
@@ -310,11 +353,11 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
       }}
     >
       <div className="hv5-rh">
-        <h2 id="hv5-cn-h">Channels</h2>
+        <h2 id="hv5-cn-h" ref={headRef} tabIndex={-1}>Channels</h2>
         <span className="hv5-meta" data-hv5-channel-count="">{countLabel}</span>
         {/* the recent average says so (candidate, 10-30) */}
         {basis === 'avg_35' ? <span className="hv5-meta" data-hv5-chat-basis="">Chat/min and Emotes/min = recent average</span> : null}
-        <HubToggletip tip={channelsTip(live.length, poolSize, basis)} label="About Channels" />
+        <HubToggletip tip={channelsTip(basis, sort)} label="About Channels" />
         <span className="hv5-end hv5-ch5-tools">
           {game ? (
             <span className="hv5-chip" data-chip="game">
@@ -343,7 +386,14 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
               value={q}
               onChange={(event) => {
                 setQ(event.target.value.trim() ? event.target.value : '')
-                setN(PER)
+                setPage(1)
+              }}
+              // Escape clears a filter, like the clear button beside a search
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !q) return
+                event.preventDefault()
+                setQ('')
+                setPage(1)
               }}
             />
           </label>
@@ -356,7 +406,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
         ))}
       </div>
       <span className="hv5-vh" id="hv5-ch5-tr-covers">{HUB_TREND_COVERS}</span>
-      <table className={`hv5-tbl hv5-ch5${game ? ' one-game' : ''}`} aria-labelledby="hv5-cn-h">
+      <table data-hp-sort={sort} className={`hp-ch hv5-tbl hv5-ch5${game ? ' one-game' : ''}${noEmotes ? ' no-emotes' : ''}`} aria-labelledby="hv5-cn-h">
         <colgroup>
           <col className="k-ch" />
           <col className="k-gm" />
@@ -373,10 +423,10 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
             {HUB_CHANNEL_SORTS.map(([key, label]) => (
               <th key={key} className={`r c-${key}`} scope="col" aria-sort={sort === key ? (dir < 0 ? 'descending' : 'ascending') : 'none'}>
                 <button className="hv5-sortb" type="button" data-sort={key} data-on={sort === key ? '' : undefined} onClick={() => onSort(key)}
-                  title={key === 'vs' ? 'vs own avg' : key === 'trend' ? HUB_TREND_COVERS : label} aria-describedby={key === 'trend' ? 'hv5-ch5-tr-covers' : undefined}>
+                  title={key === 'vs' ? 'Chat against the stream’s own average' : key === 'trend' ? HUB_TREND_COVERS : label} aria-describedby={key === 'trend' ? 'hv5-ch5-tr-covers' : undefined}>
                   {label}
                   {sort === key ? <HubV5Icon name={dir < 0 ? 'sortDown' : 'sortUp'} /> : null}
-                  {/* "vs avg" is short for the channel's own average: the rest is said after the visible words (WCAG 2.5.3). */}
+                  {/* "vs usual" is the channel's own average: the rest is said after the visible words (WCAG 2.5.3). */}
                   {key === 'vs' ? <span className="hv5-vh">(the channel’s own average)</span> : null}
                 </button>
               </th>
@@ -402,7 +452,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
                     <HubV5Icon name="right" />
                   </button>
                   <Link className="hv5-ch5-n" to={channelHref(c)}>
-                    <HubV5Avatar login={c.login} name={c.displayName} src={c.profileImageUrl} size={24} />
+                    <HubV5Avatar login={c.login} name={c.displayName} src={c.profileImageUrl} size={32} />
                     <span className="hv5-ch5-tx">
                       {/* the climbing mark rides the name's line, so a long game name on phones never pushes it toward Viewers */}
                       <span className="hv5-ch5-l1">
@@ -414,7 +464,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
                           </>
                         ) : null}
                       </span>
-                      <span className="hv5-ch5-g2">{trend != null ? (
+                      <span className="hv5-ch5-g2">{trend != null && sort === 'trend' ? (
                         // phones: Activity change leads the game line, as its column is hidden there (a long game
                         // name gives way first)
                         <span className={`hv5-ch5-g2tr${isHubTrendUp(trend) ? ' up' : ''}`}>
@@ -428,7 +478,7 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
                 <td className="c-gm">
                   {c.category ? (
                     <span className="hv5-ch5-gm">
-                      <span className="hv5-tm-cv hv5-tm-gm" aria-hidden="true"><GameArt url={art?.get(c.category)} name={c.category} w={18} h={24} streamIds={[c.streamId]} /></span>
+                      <span className="hv5-tm-cv hv5-tm-gm" aria-hidden="true"><GameArt url={art?.get(c.category)} name={c.category} w={24} h={32} streamIds={[c.streamId]} /></span>
                       <span className="hv5-ch5-gn">{gm}</span>
                     </span>
                   ) : gm}
@@ -446,25 +496,40 @@ export const HubV5Channels = forwardRef<HTMLElement, HubV5ChannelsProps>(functio
                 </td>
                 <td className="r c-emotes">{emotes != null ? <span className="hv5-ch5-ev">{formatHubRate(emotes)}</span> : <HubV5Dash why={channelEmotesWhy(c, basis)} />}</td>
                 <td className="r c-trend"><TrendCell channel={c} basis={basis} /></td>
-                <td className="r"><VsCell channel={c} basis={basis} /></td>
+                <td className="r c-vs"><VsCell channel={c} basis={basis} /></td>
               </tr>
               {isOpen ? (
                 <tr className="hv5-ch5-otr" data-slide={`open:${c.login}`}>
-                  <td colSpan={shownColumns(phone, Boolean(game))}><HubV5ChannelMinutes id={openId(c.login)} channel={c} state={readState} motion={!calm()} /></td>
+                  <td colSpan={span}><HubV5ChannelMinutes id={openId(c.login)} channel={c} state={readState} motion={!calm()} /></td>
                 </tr>
               ) : null}
               </Fragment>
             )
           }) : loading ? null : (
-            <tr><td colSpan={COLUMNS} className="hv5-ch5-none">{unavailable && !live.length ? 'Unavailable right now.' : 'No channels match.'}</td></tr>
+            // Spans only the columns this width shows: a span over the phone's hidden ones squeezes the
+            // Channel column under the fixed layout, so "Channel" ran under "Viewers" in the empty state.
+            <tr><td colSpan={span} className="hv5-ch5-none">{unavailable && !live.length ? 'Unavailable right now.' : !q && !game ? 'No live channels right now.' : (
+              <>
+                No channels match.
+                <button className="hv5-btn hv5-ch5-clear" type="button" onClick={onClearFilter}>Clear filter</button>
+              </>
+            )}</td></tr>
           )}
         </tbody>
       </table>
-      <div className="hv5-ch5-more" ref={moreRef}>
-        {left > 0 ? <button className="hv5-btn" type="button" data-more="1" onClick={() => onMore(true)}>Show {Math.min(PER, left)} more</button> : null}
-        {visible.length > PER ? <button className="hv5-qb" type="button" data-more="0" onClick={() => onMore(false)}>Show fewer</button> : null}
-        {rows.length > PER ? <span className="hv5-ch5-of">{formatHubInt(visible.length)} of {formatHubInt(rows.length)}</span> : null}
-      </div>
+      {pages > 1 ? (
+        <nav className="hv5-ch5-pg" aria-label="Channel pages">
+          <span className="hv5-ch5-of">{formatHubInt(first + 1)}–{formatHubInt(first + visible.length)} of {formatHubInt(rows.length)}</span>
+          <span className="hv5-ch5-ps">
+            <button className="hv5-ib" type="button" aria-label="Previous page" aria-disabled={at === 1 || undefined} onClick={() => onPage(at - 1)}><HubV5Icon name="left" /></button>
+            {hubChannelPages(at, pages).map((p, i) => (p == null
+              ? <span key={`gap${i}`} className="hv5-ch5-gap" aria-hidden="true">…</span>
+              : <button key={p} className="hv5-ch5-p" type="button" aria-label={`Page ${p}`} aria-current={p === at ? 'page' : undefined} onClick={() => onPage(p)}>{p}</button>))}
+            <button className="hv5-ib" type="button" aria-label="Next page" aria-disabled={at === pages || undefined} onClick={() => onPage(at + 1)}><HubV5Icon name="right" /></button>
+          </span>
+        </nav>
+      ) : null}
+      <span className="hv5-vh" role="status">{pageSaid}</span>
     </section>
   )
 })

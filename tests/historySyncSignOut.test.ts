@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { handleMyMoments } from '../src/background/myMoments.ts'
 import { syncHistoryNow } from '../src/background/historySync.ts'
 import { emptyPersonalData, type PersonalData } from '../src/background/myMomentsStore.ts'
+import { privateRecords } from './helpers/privateRecords.ts'
 
 /**
  * With history sync (#61) and the sign-out cleanup (#79) together: leaving the
@@ -10,6 +11,7 @@ import { emptyPersonalData, type PersonalData } from '../src/background/myMoment
  * A sync already under way cannot write the account's history back.
  */
 const f = vi.hoisted(() => ({ forget: undefined as undefined | ((accountId: string) => void), data: new Map<string, PersonalData>(), history: vi.fn() }))
+vi.mock('../src/background/privateExtensionStorage.ts', () => import('./helpers/privateRecords.ts'))
 vi.mock('../src/background/supporterAccountRuntime.ts', () => ({ bindAccountDataForget: (forget: (accountId: string) => void) => { f.forget = forget },
   supporterAccount: { isInstallationIdentity: async () => false, run: async () => ({ state: 'linked', accountId: 'one' }) } }))
 vi.mock('../src/background/api.ts', () => ({ fetchPulseBookmarks: async () => ({ items: [] }), createPulseBookmark: vi.fn(), deletePulseBookmark: vi.fn(), accountHistoryRequest: f.history }))
@@ -23,7 +25,7 @@ vi.mock('../src/background/myMomentsStore.ts', async original => ({ ...await ori
 }))
 const SCOPE = 'https://api.streampulse.stream|account:one'
 beforeEach(() => {
-  f.data.clear(); f.history.mockReset(); vi.stubGlobal('chrome', {})
+  f.data.clear(); privateRecords.clear(); f.history.mockReset(); vi.stubGlobal('chrome', {})
   f.data.set(SCOPE, { ...emptyPersonalData(), epoch: 7, preferences: { captureHistory: true, retentionDays: 30 }, notes: { x: 'note' },
     accountSync: { enabled: true, available: true, revision: 1, pending: [], syncedAt: Date.now() } })
 })
@@ -45,7 +47,7 @@ it('a sync reply that arrives after Sign out does not write the account history 
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)) }
   let reply: (() => void) | undefined
-  f.history.mockImplementation((_path: string, body: { entries: Array<Record<string, unknown>> }) => new Promise(resolve => {
+  f.history.mockImplementation((path: string, body: { entries: Array<Record<string, unknown>> }) => path.endsWith('/settings') ? Promise.resolve({ status: 200, body: { syncEnabled: true, retentionDays: 30 } }) : new Promise(resolve => {
     // Echoes this browser's jump and adds one from another browser on the account.
     const other = { login: 'xqc', streamId: '123456', vodId: '1234567890', offsetSeconds: 500, title: 'elsewhere', jumpedAt: new Date(Date.now() - 1000).toISOString() }
     reply = () => resolve({ status: 200, body: { settings: { syncEnabled: true, retentionDays: 30 }, cursor: 'h1.1', reset: true,
@@ -56,7 +58,9 @@ it('a sync reply that arrives after Sign out does not write the account history 
   { tab: { url: 'https://www.twitch.tv/videos/1234567890' } as chrome.tabs.Tab })
   const run = syncHistoryNow(SCOPE, 'one')
   await flush()
-  expect(f.history).toHaveBeenCalledTimes(1)
+  expect(f.history.mock.calls.map(call => call[0])).toEqual(['/v1/account/history/settings', '/v1/account/history/sync'])
+  expect(f.history.mock.calls[0][1]).toEqual({})
+  expect(f.history.mock.calls[1][1].entries).toHaveLength(1)
   f.forget!('one')
   await flush()
   reply!()

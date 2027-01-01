@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { rewriteReactRouterLocalhostPlugin } from './src/plugins/rewriteReactRouterLocalhost'
 import { assertBuildOnlyAuditRuntimeBoundary } from '../scripts/ci-portal-npm-audit-disposition.mjs'
+import { hasDataPages } from './scripts/data-pages.mjs'
+import { waitingForSearch } from './scripts/search-schedule.mjs'
 import { sentrySourceMapGatePlugin } from './scripts/check-sentry-debug-ids.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -24,6 +26,8 @@ function repoRelativeId(id: string): string {
   if (packageAt >= 0) return norm.slice(packageAt)
   return norm.toLowerCase().startsWith(pulseRootId) ? norm.slice(pulseRootId.length) : norm
 }
+
+const inRepo = (paths: RegExp) => (id: string) => paths.test(repoRelativeId(id))
 
 /** Guard the actual emitted import graph, not chunk names or total build size. */
 function publicEntryBoundaryPlugin(): Plugin {
@@ -52,8 +56,23 @@ function publicEntryBoundaryPlugin(): Plugin {
       for (const chunk of Object.values(bundle)) if (chunk.type === 'chunk' && chunk.isEntry) visit(chunk.fileName)
       // The help and legal pages load on demand; their chunks stay free of analytics UI too.
       const publicPages = new Set<string>()
+      // The homepage loads its background separately. Audit its imports too,
+      // without allowing that extra code on other public routes.
+      const landingBackdrop = new Set<string>()
       for (const chunk of Object.values(bundle)) {
-        if (chunk.type === 'chunk' && chunk.isDynamicEntry && /\/src\/routes\/public\/[^/]+\.tsx$/.test((chunk.facadeModuleId ?? '').replaceAll('\\', '/'))) visit(chunk.fileName, publicPages)
+        if (chunk.type !== 'chunk' || !chunk.isDynamicEntry) continue
+        const source = (chunk.facadeModuleId ?? '').replaceAll('\\', '/')
+        if (/\/src\/routes\/public\/.+\.tsx$/.test(source)) visit(chunk.fileName, publicPages)
+        if (source.endsWith('/src/ui/components/landing/heroBackdrop/engine.ts')) visit(chunk.fileName, landingBackdrop)
+      }
+      // A static import can eliminate the dynamic entry entirely. Check the
+      // emitted modules before removing shared dependencies from the budget.
+      for (const name of new Set([...visited, ...publicPages])) {
+        const chunk = bundle[name]
+        if (chunk?.type === 'chunk' && Object.keys(chunk.modules).some(id =>
+          id.replaceAll('\\', '/').endsWith('/src/ui/components/landing/heroBackdrop/engine.ts'))) {
+          this.error(`Homepage backdrop engine in shared public JavaScript: ${name}`)
+        }
       }
       if (forbidden.size) this.error(`Public entry or page imports analytics UI:\n${[...forbidden].join('\n')}`)
       if (reviewedStatsInEntry.size) this.error(`Public entry or page eagerly imports reviewed-channel-stats:\n${[...reviewedStatsInEntry].join('\n')}`)
@@ -69,6 +88,7 @@ function publicEntryBoundaryPlugin(): Plugin {
       this.emitFile({ type: 'asset', fileName: 'public-entry-budget.json', source: JSON.stringify({
         staticJavaScript: staticJs,
         publicPageJavaScript: [...publicPages].filter(name => name.endsWith('.js') && !visited.has(name)).sort(),
+        landingBackdropJavaScript: [...landingBackdrop].filter(name => name.endsWith('.js') && !visited.has(name) && !publicPages.has(name)).sort(),
         analyticsUiModules: [...forbidden],
         reviewedChannelStatsInEntry: [...reviewedStatsInEntry],
         entryJavaScriptBytes,
@@ -154,6 +174,7 @@ if (uploadSourceMaps) {
 
 export default defineConfig({
   plugins,
+  define: { __DATA_PAGES__: JSON.stringify(hasDataPages(__dirname)), __WAITING_FOR_SEARCH__: JSON.stringify(waitingForSearch()) },
   server: {
     proxy: {
       '/v1': {
@@ -218,19 +239,20 @@ export default defineConfig({
     sourcemap: uploadSourceMaps ? 'hidden' : false,
     rollupOptions: {
       output: {
-        manualChunks(id) {
-          // Match inside the checkout only: a checkout folder such as
-          // "analytics-d3-20261013" must not send every module to vendor-charts.
-          const rel = repoRelativeId(id)
-          // Group modules already loaded at startup so tiny shared files don't each
-          // carry a separate production release marker and debug ID.
-          if (/^\/streampulse-web\/src\/lib\/(channelRoute|routeScroll|portalTimeouts|twitchSignInFlag|pageMetadata|apiClient|auth|accountRestore)\.ts$/.test(rel)) return 'portal-core'
-          if (/^\/node_modules\/(react|react-dom|scheduler)\//.test(rel)
-            || /^\/node_modules\/lucide-react\/dist\/esm\/(createLucideIcon|icons\/(check|x|arrow-right|chevron-down))\.mjs$/.test(rel)) return 'react-core'
-          if (!rel.includes('node_modules') && !rel.includes('packages/')) return
-          // Let the bundler split analytics at the route boundary. Assigning all
-          // console modules to one manual chunk pulled lazy UI into public entry.
-          if (rel.includes('recharts') || rel.includes('d3-')) return 'vendor-charts'
+        // Match inside the checkout only: a checkout folder such as "analytics-d3-20261013"
+        // must not send every module to vendor-charts. A group takes what its modules import
+        // unless an earlier, higher one already has it.
+        codeSplitting: {
+          groups: [
+            // React, the shared icons and two header pieces are static on every route.
+            { name: 'react-core', priority: 3, test: inRepo(/^\/node_modules\/(react|react-dom|scheduler)\/|^\/node_modules\/lucide-react\/dist\/esm\/(createLucideIcon|icons\/(check|x|arrow-right|chevron-down))\.mjs$|^\/streampulse-web\/src\/(lib\/siteChrome\.ts|ui\/components\/BrandMark\.tsx)$/) },
+            // Modules already loaded at startup, and the frame every public page is drawn in, so tiny
+            // shared files don't each carry a separate production release marker and debug ID.
+            { name: 'portal-core', priority: 2, test: inRepo(/^\/streampulse-web\/src\/(lib\/(channelRoute|routeScroll|portalTimeouts|twitchSignInFlag|pageMetadata|apiClient|auth|accountRestore|localDay)\.ts|ui\/(PortalErrorBoundary|components\/PublicLayout)\.tsx)$/) },
+            // Let the bundler split analytics at the route boundary. Assigning all
+            // console modules to one manual chunk pulled lazy UI into public entry.
+            { name: 'vendor-charts', priority: 1, test: inRepo(/(node_modules|packages)\/.*(recharts|d3-)/) },
+          ],
         },
       },
     },

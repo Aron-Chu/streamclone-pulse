@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Globe, X } from 'lucide-react'
+import { ChromeGlyph } from '../../ChromeGlyph'
 import { HUB_CAME_FROM_WORDS } from '../../../../lib/siteLanguageWords'
 import { readHubCameFrom } from '../../../../lib/siteLocales'
 
@@ -28,14 +28,14 @@ export function HubV5CameFrom({ onDismiss }: { onDismiss: () => void }) {
 
   return (
     <div className="hv5-came" role="note" lang={cameFrom.locale}>
-      <Globe className="hv5-came__icon" size={15} aria-hidden="true" />
+      <ChromeGlyph name="Globe" className="hv5-came__icon" size={15} />
       <span className="hv5-came__note">{words.note}</span>
       <Link className="hv5-came__back" to={cameFrom.path} hrefLang={cameFrom.locale}>
-        <ArrowLeft size={14} aria-hidden="true" />
+        <ChromeGlyph name="ArrowLeft" size={14} />
         {words.back}
       </Link>
       <button type="button" className="hv5-came__close" aria-label={words.close} onClick={dismiss}>
-        <X size={15} aria-hidden="true" />
+        <ChromeGlyph name="X" size={15} />
       </button>
     </div>
   )

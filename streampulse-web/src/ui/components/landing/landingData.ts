@@ -118,7 +118,7 @@ export function buildMoverTicker(hub: PublicHub | null): TickerItem[] {
     return {
       lead: (name[0] ?? '?').toUpperCase(),
       label: name,
-      value: `${compact(mover.seventvPerMin)}/min`,
+      value: `${compact(mover.seventvPerMin)} emotes/min`,
       delta: signedPct(mover.trendPct),
       tone: mover.trendPct > 1 ? 'up' : mover.trendPct < -1 ? 'dn' : 'flat',
       image: twitchProfileImageRendition(mover.profileImageUrl, 70),

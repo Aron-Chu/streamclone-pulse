@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExtensionRollup, PulsePayload } from '../src/shared/messages.ts'
 
 const rollups: ExtensionRollup[] = [
@@ -31,6 +31,9 @@ describe('recap chart Spikes', () => {
   let root: Root
   let stored: Record<string, unknown>
   let setCalls: Record<string, unknown>[]
+
+  // The first load compiles the whole chart. Do it here, not inside the first test's time limit.
+  beforeAll(async () => { await import('../src/ui/RecapTimelineChart.tsx') }, 30_000)
 
   beforeEach(() => {
     ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

@@ -83,3 +83,11 @@ it('leaves the list alone when the selected row is already visible', () => {
   expect(scrollIntoView).not.toHaveBeenCalled()
   expect(scrollTo).not.toHaveBeenCalled()
 })
+
+it('marks the picked moment as current and never calls a row collapsed', () => {
+  const { anchors, select } = renderPanel()
+  select(1)
+  const rows = anchors.map(anchor => anchor.querySelector('button')!)
+  expect(rows.map(row => row.getAttribute('aria-current'))).toEqual(rows.map((_, index) => (index === 1 ? 'true' : null)))
+  expect(rows.some(row => row.hasAttribute('aria-expanded'))).toBe(false)
+})

@@ -6,6 +6,7 @@ import {
 import {
   fetchPublicHubBase,
   fetchPublicHubStatsFallback,
+  readyPublicHub,
   type PublicHub,
   type PublicHubActivityWindow,
   type PublicHubLoadSource,
@@ -13,6 +14,7 @@ import {
 } from '../lib/publicHub'
 import { HUB_ACTIVITY_REASON_PORTAL_STAND_IN, hubActivityNeedsRecentFallback } from '../lib/hubActivityHonesty'
 import { HUB_READ_HARD_CAP_MS, hubReadTimeoutMs } from '../lib/hubEarlyFetch'
+import { HUB_TIMEOUT_MESSAGE } from '../lib/hubReadWords'
 import { computeJitteredDelayMs } from '../lib/pollDelay'
 import { isApiError } from '../lib/apiClient'
 import { hubDataAsOf, olderHubDataAsOf } from '../lib/hubDataAge'
@@ -24,6 +26,11 @@ export interface UsePublicHubOptions {
   activityWindow?: PublicHubActivityWindow
   /** A bounded page-specific response, cached separately from full hub snapshots. */
   projection?: PublicHubProjection
+  /**
+   * Draw the first time with the answer when it is already here, not with a skeleton. Not for a page hydrated in
+   * place: its first draw has to match the served one.
+   */
+  startWithAnswer?: boolean
   /** Injected RNG for deterministic tests. */
   random?: () => number
 }
@@ -81,8 +88,6 @@ export interface PublicHubState {
 }
 
 const DEFAULT_POLL_MS = Number(import.meta.env.VITE_PUBLIC_HUB_POLL_MS ?? 45_000)
-/** Viewer copy for a hub read that hit its client deadline (never the raw deadline message). */
-export const HUB_TIMEOUT_MESSAGE = 'The hub took too long to respond.'
 /**
  * How long a cold long-window read runs alone before the 30m view is read to
  * show meanwhile. A healthy API answers within it, so it costs no extra read.
@@ -117,6 +122,23 @@ function missesDeadline(read: Promise<unknown>, ms: number, signal: AbortSignal)
 const WINDOW_MINUTES: Partial<Record<PublicHubActivityWindow, number>> = {
   '30m': 30, 'recent': 30, '24h': 1440, '7d': 10080, '1m': 43200,
   '3m': 129600, '6m': 259200, '1y': 525600,
+}
+
+/** The first answer, when it came before the page did and needs no second read. */
+function startFromAnswer(activityWindow: PublicHubActivityWindow, projection?: PublicHubProjection) {
+  const answer = readyPublicHub(activityWindow, projection)
+  if (!answer || (activityWindow !== '30m' && hubActivityNeedsRecentFallback(answer.data.activity))) return null
+  return {
+    data: answer.data,
+    loading: false,
+    loadSource: answer.loadSource,
+    hubEndpointOk: true,
+    lastUpdated: Date.now(),
+    dataAsOf: answer.dataAsOf ?? null,
+    cachedAt: null,
+    hasData: true,
+    loadedActivityWindow: activityWindow,
+  }
 }
 
 function hydrateFromCache(activityWindow: PublicHubActivityWindow, projection?: PublicHubProjection) {
@@ -248,10 +270,10 @@ function withUnavailableActivity(hub: PublicHub): PublicHub {
 }
 
 export function usePublicHubData(options: UsePublicHubOptions = {}): PublicHubState {
-  const { pollMs = DEFAULT_POLL_MS, enabled = true, activityWindow = '24h', projection, random = Math.random } = options
+  const { pollMs = DEFAULT_POLL_MS, enabled = true, activityWindow = '24h', projection, startWithAnswer = false, random = Math.random } = options
   // Mount-only cache hydrate — do not re-read localStorage on every render (P4-L01).
   // Later activity-window transitions read cache only in the effect below.
-  const [initial] = useState(() => hydrateFromCache(activityWindow, projection))
+  const [initial] = useState(() => (startWithAnswer && enabled ? startFromAnswer(activityWindow, projection) : null) ?? hydrateFromCache(activityWindow, projection))
   const [data, setData] = useState<PublicHub | null>(() => initial.data)
   const [loading, setLoading] = useState(() => initial.loading)
   const [refreshing, setRefreshing] = useState(false)
@@ -388,8 +410,11 @@ export function usePublicHubData(options: UsePublicHubOptions = {}): PublicHubSt
     let recentShown = false
     // Past the deadline the 30m view is what stands in for the late read: it is saved like one.
     let pastDeadline = false
+    // The API has answered and its body is on the way: a second read now would only slow it down.
+    let answered = false
     if (!networkAppliedRef.current && minutes != null && minutes > 30) {
       recentViewTimer = window.setTimeout(() => {
+        if (answered) return
         recentViewStartedAt = Date.now()
         recentView = fetchPublicHubBase(sideReads.signal, '30m', projection, HUB_READ_HARD_CAP_MS)
         void recentView.then((recent) => {
@@ -481,7 +506,7 @@ export function usePublicHubData(options: UsePublicHubOptions = {}): PublicHubSt
 
     try {
       // apiClient ends the read itself at the hard cap; its deadline only ends the wait.
-      const read = fetchPublicHubBase(controller.signal, activityWindow, projection, HUB_READ_HARD_CAP_MS)
+      const read = fetchPublicHubBase(controller.signal, activityWindow, projection, HUB_READ_HARD_CAP_MS, () => { answered = true })
       hubReadRef.current = read
       const readDone = () => { if (hubReadRef.current === read) hubReadRef.current = null }
       read.then(readDone, readDone)
@@ -760,7 +785,10 @@ export function usePublicHubData(options: UsePublicHubOptions = {}): PublicHubSt
     [activityRepairing, activityWindow, data, loadedActivityWindow, refreshing],
   )
 
-  return {
+  const hubReadPending = enabled && (hubReadRunning || settledKey !== loadKey) &&
+    (!data || loadSource === 'stats-fallback' || loadSource === 'cache')
+  // one object while nothing in it changed, so a page can defer it
+  return useMemo(() => ({
     data,
     loading,
     refreshing,
@@ -777,10 +805,12 @@ export function usePublicHubData(options: UsePublicHubOptions = {}): PublicHubSt
     pollAttempt,
     cachedAt,
     retryBlocked,
-    hubReadPending: enabled && (hubReadRunning || settledKey !== loadKey) &&
-      (!data || loadSource === 'stats-fallback' || loadSource === 'cache'),
+    hubReadPending,
     hubReadRunning: enabled && hubReadRunning,
     hubReadLate: enabled && hubReadLate,
     refresh,
-  }
+  }), [
+    data, loading, refreshing, activityRefreshing, error, loadSource, hubEndpointOk, lastUpdated, displayedSnapshotAt,
+    dataAsOf, pollSequence, pollAttempt, cachedAt, retryBlocked, hubReadPending, enabled, hubReadRunning, hubReadLate, refresh,
+  ])
 }

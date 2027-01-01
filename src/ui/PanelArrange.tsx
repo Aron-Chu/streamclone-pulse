@@ -3,10 +3,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from 'react-dom'
 import type { PanelArrangeProps, TopShelf } from '../shared/panelArrangeContract.ts'
 import type { PanelIsland, PanelLayout } from '../shared/storage.ts'
+import { FOLLOWS_BUILD } from '../shared/twitchFollows.ts'
+import { BAR_ROOM } from './keepPressedInPlace.ts'
 import { EASE_EXPO as EXPO, EASE_LAND as SETTLE, EASE_OUT as SOFT, easeExpo, tween } from './motion/curves.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 import { EXIT_MS } from './useExitPresence.ts'
-import { addIsland, canRemove, ISLAND_ABOUT, ISLAND_CLASS, ISLAND_NAME, moveIsland, removeIsland, restoreIsland, shownIslands, withShownOrder } from './panelArrangeModel.ts'
+import { addIsland, canRemove, ISLAND_ABOUT, ISLAND_BRIEF, ISLAND_CLASS, ISLAND_KIND, ISLAND_KINDS, ISLAND_NAME, moveIsland, removeIsland, restoreIsland, shownIslands, withShownOrder } from './panelArrangeModel.ts'
 
 /**
  * W1 hold to move: the live panel's edit mode, in content/panel-arrange.js.
@@ -14,7 +16,8 @@ import { addIsland, canRemove, ISLAND_ABOUT, ISLAND_CLASS, ISLAND_NAME, moveIsla
  * (src/ui/usePanelArrange.tsx), so a move never remounts anything. Edit mode adds
  * a remove button and Move up / Move down to each island, the drag, the bar's
  * Add to panel / Reset / Done, the Undo pill and the Add to panel sheet (★1B: the
- * top's widgets, drawn there by content/top-slot.js, then the cards).
+ * cards at their real size, then the top's widgets, drawn there by
+ * content/top-slot.js). Add leaves the sheet open, so one visit can add several.
  *
  * Motion is the board's: the others slide in 200 ms (expo), a drop settles in
  * 220 ms with a small overshoot, the rest finish within 240 ms, and reduced
@@ -28,14 +31,12 @@ const ISLAND_SELECTOR = IDS.map(id => `.${ISLAND_CLASS[id]}`).join()
 const icon = (path: ReactNode): ReactNode => (
   <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{path}</svg>
 )
+const CLOSE = icon(<path d="M4 4l8 8M12 4l-8 8" />)
 const PLUS = icon(<path d="M8 3v10M3 8h10" />)
 const MINUS = icon(<path d="M4 8h8" />)
 const UP = icon(<path d="M4 10l4-4 4 4" />)
 const DOWN = icon(<path d="M4 6l4 4 4-4" />)
 const RESET = icon(<path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5" />)
-/** ★P1: a card whose island isn't drawn gets a sketch of it, with this many parts (theme.ts .pulse-ar-sk). */
-const SKETCH: Partial<Record<PanelIsland, number>> = { usual: 2, range: 2, last: 2, rising: 3, calendar: 28 }
-
 function findIslands(workspace: Element | null): Map<PanelIsland, HTMLElement> {
   const found = new Map<PanelIsland, HTMLElement>()
   for (const id of IDS) {
@@ -73,7 +74,7 @@ function slide(before: Map<HTMLElement, DOMRect>, ms = 200): void {
     const b = el.getBoundingClientRect()
     const dx = a.left + a.width / 2 - (b.left + b.width / 2)
     const dy = a.top + a.height / 2 - (b.top + b.height / 2)
-    for (const running of el.getAnimations()) if (running.id === 'pulse-ar-slide') running.cancel()
+    for (const running of el.getAnimations?.() ?? []) if (running.id === 'pulse-ar-slide') running.cancel()
     if ((Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) || !b.height || prefersReducedMotion()) continue
     el.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], { duration: ms, easing: EXPO, id: 'pulse-ar-slide' })
   }
@@ -100,7 +101,7 @@ interface Drag {
   stop: () => void
 }
 
-export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone, grab }: PanelArrangeProps) {
+export function PanelArrange({ shell, layout, retry, defaults, onLayout, onTiles, onDone, grab }: PanelArrangeProps) {
   const workspace = shell.querySelector<HTMLElement>('.pulse-workspace')
   const bar = shell.querySelector<HTMLElement>('.pulse-action-bar')
   const body = shell.querySelector<HTMLElement>('.pulse-panel-body')
@@ -108,9 +109,12 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
   const [hint, setHint] = useState(true)
   // A removed island, or the layout Reset replaced (G3): the same Undo pill puts either back.
   const [undo, setUndo] = useState<PanelIsland | PanelLayout | null>(null)
-  // The sheet, and the shelf it opened at: Top strip from the top, Cards from the bar's Add to panel.
+  // The sheet, and the filter it opened on: Top strip from the top, All from the bar's Add to panel.
   const [sheet, setSheet] = useState<'' | 'strip' | 'cards'>('')
   const open = !!sheet
+  const [kind, setKind] = useState('All')
+  /** Added since the sheet opened: these stay in it, so a second press takes them off again. */
+  const added = useRef(new Set<PanelIsland>())
   // Will it last? is offered only on battery power (src/ui/islands/Islands.tsx).
   const [onBattery, setOnBattery] = useState(false)
   const live = useRef<HTMLSpanElement>(null)
@@ -330,7 +334,8 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
     const edge = (): void => {
       if (body) {
         const box = body.getBoundingClientRect()
-        const v = d.y < box.top + 40 ? -(box.top + 40 - d.y) / 40 * 9 : d.y > box.bottom - 40 ? (d.y - (box.bottom - 40)) / 40 * 9 : 0
+        const low = box.bottom - BAR_ROOM - 40
+        const v = d.y < box.top + 40 ? -(box.top + 40 - d.y) / 40 * 9 : d.y > low ? (d.y - low) / 40 * 9 : 0
         if (v) {
           body.scrollTop += Math.max(-12, Math.min(12, v))
           place(d)
@@ -383,7 +388,8 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
       if (refocus) back?.focus({ preventScroll: true })
     }
     if (!el || prefersReducedMotion()) return end()
-    el.animate([{ translate: '0 0' }, { translate: '0 102%' }], { duration: 160, easing: SOFT, fill: 'forwards' }).finished.then(end, end)
+    shell.querySelector('.pulse-ar-scrim')?.animate([{}, { opacity: 0 }], { duration: 220, fill: 'forwards' })
+    el.animate([{ translate: '0 0' }, { translate: '0 102%' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).finished.then(end, end)
   }
 
   // Entering: say so, show the hint for 3 s, and take over a hold's drag.
@@ -512,30 +518,33 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
     say(changed ? 'Panel reset. Undo puts your layout back.' : 'Panel reset')
   }
 
+  /** The sheet's Add: the card grows on the panel behind it. Pressed again, it comes off. */
   const add = (id: PanelIsland): void => {
-    closeSheet(false)
     setUndo(null)
-    setTimeout(() => {
-      grow.current = id
-      after.current = () => {
-        focusIn(id)
-        const el = now.current.islands.get(id)
-        if (!el || !body) return
-        const box = body.getBoundingClientRect()
-        const r = el.getBoundingClientRect()
-        const s0 = body.scrollTop
-        const top = s0 + r.top - box.top - 48
-        const bottom = s0 + r.bottom - box.top + 12 - body.clientHeight
-        const to = s0 > top ? top : s0 < bottom ? Math.min(bottom, top) : s0
-        if (to !== s0) tween(240, easeExpo, k => { body.scrollTop = s0 + (to - s0) * k })
-      }
-      change(addIsland(now.current.layout, id))
-      say(`${ISLAND_NAME[id]} added ${id === 'now' ? 'at the top' : `below ${ISLAND_NAME.chart}`}`)
-    }, prefersReducedMotion() ? 0 : 160)
+    if (!now.current.layout.removed.includes(id)) {
+      change(removeIsland(now.current.layout, id))
+      say(`${ISLAND_NAME[id]} removed`)
+      return
+    }
+    added.current.add(id)
+    grow.current = id
+    after.current = () => {
+      const el = now.current.islands.get(id)
+      if (!el || !body) return
+      // Up in the part of the panel the sheet leaves open.
+      const s0 = body.scrollTop
+      const to = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, s0 + el.getBoundingClientRect().top - body.getBoundingClientRect().top - 48))
+      if (to !== s0) tween(240, easeExpo, k => { body.scrollTop = s0 + (to - s0) * k })
+    }
+    change(addIsland(now.current.layout, id))
+    say(`${ISLAND_NAME[id]} added ${id === 'follows' || id === 'now' ? 'at the top' : `below ${ISLAND_NAME.chart}`}`)
   }
 
   const openSheet = (at: 'strip' | 'cards'): void => {
     opener.current = (shell.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null
+    added.current.clear()
+    boxes.current.clear()
+    setKind(at === 'strip' ? 'Top strip' : 'All')
     setSheet(at)
     setHint(false)
     // Firefox can't read the battery, so there it is never offered.
@@ -569,22 +578,18 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
     const el = sheetEl.current
     const strip = stripEl.current
     if (!open || !el || !strip) return
-    if (!prefersReducedMotion()) el.animate([{ translate: '0 102%' }, { translate: '0 0' }], { duration: 240, easing: EXPO })
+    if (!prefersReducedMotion()) el.animate([{ translate: '0 102%' }, { translate: '0 0' }], { duration: 520, easing: EXPO })
     // ★1B: the top draws its widgets on the Top strip shelf while the sheet is open.
     const hand = (shelf: TopShelf | null): boolean => shell.dispatchEvent(new CustomEvent('pulse-ar-strip', { detail: shelf }))
     hand({ el: strip, portal: createPortal })
     const focus = setTimeout(() => {
       const widget = sheet === 'strip' ? strip.querySelector<HTMLElement>('button:not([tabindex="-1"])') : null
-      // From the bar's Add to panel the sheet starts at Cards, the top's widgets just above.
-      const grid = strip.parentElement
-      const cards = el.querySelector<HTMLElement>('.pulse-ar-cards')
-      if (!widget && grid && cards && strip.firstChild) grid.scrollTop = cards.offsetTop - grid.offsetTop - 2
       ;(widget ?? el.querySelector<HTMLElement>('.pulse-ar-add') ?? el.querySelector<HTMLElement>('.pulse-ar-close'))?.focus({ preventScroll: true })
     }, 60)
     // The sheet keeps Tab inside it while it is open; listened for on the element, since the top's widgets are another tree's portal.
     const trap = (event: KeyboardEvent): void => {
       if (event.key !== 'Tab') return
-      const buttons = [...el.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])')]
+      const buttons = [...el.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])')].filter(button => !button.closest('[inert], [hidden]'))
       const first = buttons[0]
       const last = buttons[buttons.length - 1]
       const active = (shell.getRootNode() as ShadowRoot).activeElement
@@ -605,18 +610,42 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
     }
   }, [open])
 
-  const preview = (id: PanelIsland) => (box: HTMLDivElement | null): void => {
+  // A filter's rows come up in turn, and its button is in view.
+  useLayoutEffect(() => {
+    const chip = open && sheetEl.current!.querySelector<HTMLElement>('.pulse-ar-chips [aria-pressed="true"]')
+    if (chip) chip.parentElement!.scrollLeft = chip.offsetLeft - (chip.parentElement!.clientWidth - chip.offsetWidth) / 2
+    if (!open || prefersReducedMotion()) return
+    ;[...sheetEl.current!.querySelectorAll<HTMLElement>('.pulse-ar-sheet-g > :not([hidden])')].slice(0, 4).forEach((row, i) =>
+      row.animate([{ opacity: 0, translate: '0 22px' }, {}], { duration: 420, delay: i * 45, easing: EXPO, fill: 'backwards' }))
+  }, [open, kind])
+
+  /** An island that is drawn but off the panel shows a still copy of itself; any other box waits for its tile. */
+  const picture = (id: PanelIsland) => (box: HTMLDivElement | null): void => {
     const source = now.current.islands.get(id)
-    if (!box || box.firstChild || !source) return
+    if (!source) {
+      if (box) boxes.current.set(id, box)
+      else boxes.current.delete(id)
+      return
+    }
+    if (!box || box.firstChild) return
     const copy = stillCopy(source)
     copy.classList.add('pulse-ar-copy')
-    copy.style.width = `${Math.max(240, workspace?.clientWidth ?? 300)}px`
     box.append(copy)
   }
 
-  const cards = IDS
-    .filter(id => id !== 'last' || onBattery || !layout.removed.includes(id))
-    .sort((a, b) => Number(!layout.removed.includes(a)) - Number(!layout.removed.includes(b)))
+  const offered = (id: PanelIsland): boolean => id !== 'follows' || FOLLOWS_BUILD
+  const cards = IDS.filter(id => offered(id) && (layout.removed.includes(id) || added.current.has(id)) && (id !== 'last' || onBattery))
+  const chips = ['All', ...ISLAND_KINDS.filter(name => cards.some(id => ISLAND_KIND[id] === name)), 'Top strip']
+
+  // 27 Dec: each extra's tile is the card with this stream's own figures, which content/islands.js draws while the sheet is open.
+  // One added from here keeps its tile.
+  const boxes = useRef(new Map<PanelIsland, HTMLElement>())
+  const tiles = open ? cards.filter(id => !islands.has(id) || boxes.current.has(id)).join() : ''
+  useLayoutEffect(() => {
+    if (!tiles || !onTiles) return
+    onTiles({ boxes: [...boxes.current], portal: createPortal })
+    return () => onTiles(null)
+  }, [tiles])
 
   return (
     <>
@@ -662,32 +691,28 @@ export function PanelArrange({ shell, layout, retry, defaults, onLayout, onDone,
               <div ref={sheetEl} className="pulse-ar-sheet" role="dialog" aria-modal="true" aria-label={t('Add to panel')}>
                 <div className="pulse-ar-sheet-h">
                   <h2>{t('Add to panel')}</h2>
-                  <button type="button" className="pulse-quiet-btn pulse-ar-close" onClick={() => closeSheet(true)}>{t('Close')}</button>
+                  <button type="button" className="pulse-ar-close" aria-label={t('Close')} onClick={() => closeSheet(true)}>{CLOSE}</button>
+                </div>
+                <div className="pulse-ar-chips" role="group" aria-label={t('Show')}>
+                  {chips.map(name => <button key={name} type="button" data-k={name} aria-pressed={kind === name} onClick={() => { setKind(name); stripEl.current!.parentElement!.parentElement!.scrollTop = 0 }}>{t(name)}</button>)}
                 </div>
                 <div className="pulse-ar-sheet-g">
-                  <h3 className="pulse-ar-shelf">Top strip <span>2 small or 1 wide</span></h3>
-                  <div ref={stripEl} className="pulse-ar-strip" />
-                  <h3 className="pulse-ar-shelf pulse-ar-cards">Cards <span>land under the chart</span></h3>
                   {cards.map(id => {
-                    const off = layout.removed.includes(id)
-                    const parts = SKETCH[id]
+                    const word = t(layout.removed.includes(id) ? 'Add' : 'Added')
                     return (
-                      <div key={id} className="pulse-ar-card" data-on-panel={off ? undefined : 'true'}>
-                        {islands.has(id)
-                          ? <div className="pulse-ar-prev" ref={preview(id)} />
-                          : parts && <div className="pulse-ar-prev pulse-ar-sk" data-k={id} aria-hidden="true">{Array.from({ length: parts }, (_, i) => <i key={i} />)}</div>}
-                        <b>{t(ISLAND_NAME[id])}</b>
-                        <span>{t(ISLAND_ABOUT[id])}</span>
-                        {off
-                          ? (
-                            <span className="pulse-ar-foot">
-                              <button type="button" className="pulse-quiet-btn pulse-ar-add" aria-label={`${t('Add')} ${t(ISLAND_NAME[id])}`} onClick={() => add(id)}>{PLUS}{t('Add')}</button>
-                            </span>
-                          )
-                          : <span className="pulse-ar-tag">{t('On the panel')}</span>}
+                      <div key={id} className="pulse-ar-card" hidden={kind !== 'All' && kind !== ISLAND_KIND[id]}>
+                        {/* The card itself, as it will look on the panel: a picture here, so nothing in it can be pressed. */}
+                        <div className="pulse-ar-prev" data-k={id} aria-hidden="true" ref={picture(id)} {...{ inert: '' }} />
+                        <span>{t(ISLAND_BRIEF[id])}</span>
+                        <button type="button" className="pulse-ar-add" data-on={word === t('Added') || undefined} title={t(ISLAND_ABOUT[id])} aria-label={`${word} ${t(ISLAND_NAME[id])}`} onClick={() => add(id)}>{word}</button>
                       </div>
                     )
                   })}
+                  {!cards.length && <p className="pulse-ar-none" hidden={kind !== 'All'}>{t('Every card is on the panel.')}</p>}
+                  <div className="pulse-ar-top" hidden={kind !== 'All' && kind !== 'Top strip'}>
+                    <h3 className="pulse-ar-shelf">{t('Top strip')} <span>2 small or 1 wide</span></h3>
+                    <div ref={stripEl} className="pulse-ar-strip" />
+                  </div>
                 </div>
               </div>
             </>

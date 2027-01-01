@@ -169,7 +169,7 @@ function FollowsRow({ follows, set, live, nowMs, loading = false, unavailable = 
     <Section
       head={(
         <>
-          {settled ? <HubToggletip tip={<span className="hv5-pre">{followsTip(set, follows, live.length, poolSize)}</span>} label="About Your follows" /> : null}
+          {settled ? <HubToggletip tip={<span className="hv5-pre">{followsTip(set, follows)}</span>} label="About Your follows" /> : null}
           {settled && set.counted > 0 && (avg || hasWindow) ? (
             <span className="hv5-bzv-cue" data-cue={avg ? 'stale' : cue}>
               <i aria-hidden="true" />

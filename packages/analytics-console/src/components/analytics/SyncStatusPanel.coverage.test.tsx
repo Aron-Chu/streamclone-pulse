@@ -26,6 +26,55 @@ describe('SyncStatusPanel coverage labels', () => {
   })
 })
 
+describe('SyncStatusPanel says where the gaps are', () => {
+  const facts = (missingRanges: Array<{ fromOffsetSeconds: number; toOffsetSeconds: number }>) => render(<SyncStatusPanel detail={{
+    state: 'historical',
+    stream: { streamId: 'sync-gaps', login: 'xqc' },
+    rollups: [],
+    topEmotes: [],
+    timelineMinutes: 600,
+    chatCoveragePct: 100,
+    availability: { missingRanges },
+  }} summaryMetrics={{ data_coverage_pct: 100, sync_health_state: 'synced' }} />)
+
+  it('leaves out a gap under a minute, so 100% stays complete', () => {
+    facts([{ fromOffsetSeconds: 0, toOffsetSeconds: 27 }])
+    expect(factValue('Data quality')).toBe('Complete')
+    expect(factValue('Chat coverage')).toBe('100% of stream minutes')
+    expect(screen.queryByText('Missing')).toBeNull()
+  })
+
+  it('names a longer gap, and does not say 100% beside it', () => {
+    facts([{ fromOffsetSeconds: 7800, toOffsetSeconds: 8040 }])
+    expect(factValue('Data quality')).toBe('Has gaps')
+    expect(factValue('Chat coverage')).toBe('All but 4 min')
+    expect(factValue('Missing')).toBe('2:10 to 2:14')
+  })
+
+  it('names three gaps in order and counts the rest', () => {
+    facts([4, 1, 2, 3, 5].map(hour => ({ fromOffsetSeconds: hour * 3600, toOffsetSeconds: hour * 3600 + 120 })))
+    expect(factValue('Missing')).toBe('1:00 to 1:02, 2:00 to 2:02, 3:00 to 3:02 and 2 more')
+  })
+})
+
+describe('SyncStatusPanel while the stream is on', () => {
+  const done = {
+    state: 'live',
+    stream: { streamId: 'sync-live', login: 'xqc' },
+    rollups: [],
+    topEmotes: [],
+  } as const
+  const syncStatus = { phase: 'completed', updatedAt: '2026-03-02T17:00:00Z' } as const
+
+  it('says it is recording, never that collection completed', () => {
+    const { container, rerender } = render(<SyncStatusPanel live detail={done as never} syncStatus={syncStatus} />)
+    expect(container.textContent).toContain('Recording now')
+    expect(container.textContent).not.toMatch(/collection|complete/i)
+    rerender(<SyncStatusPanel detail={done as never} syncStatus={syncStatus} />)
+    expect(container.textContent).toContain('Collection complete')
+  })
+})
+
 describe('SyncStatusPanel data-quality facts (d3-v2 session-original Status tab)', () => {
   it('lists quality, chat coverage, viewer samples and VOD, then the measured note', () => {
     const { container } = render(<SyncStatusPanel

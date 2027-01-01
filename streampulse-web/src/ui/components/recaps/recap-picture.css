@@ -1,0 +1,10 @@
+/* The picture on a recap's card, on /recaps and Moments. The card sets the size and the color behind it. */
+/* As tall as the card and at least as wide, so a squarer card trims the frame's sides. */
+.recap-picture__frame { position: absolute; top: 0; left: 50%; overflow: hidden; height: 100%; min-width: 100%; aspect-ratio: 220 / 124; translate: -50% 0; }
+.recap-picture__frame img { position: absolute; width: 500%; max-width: none; height: 1000%; }
+/* Keeps the time readable on a bright frame. */
+.recap-picture__frame::after { content: ''; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, rgb(0 0 0 / 0.7)); }
+.recap-picture__badge { position: absolute; right: 8px; bottom: 8px; width: 34px; height: 34px; padding: 3px; border-radius: 7px; background: rgb(0 0 0 / 0.78); object-fit: contain; }
+/* Some emotes have a square background of their own. */
+.recap-picture__emote { width: 42%; height: 60%; border-radius: 12px; object-fit: contain; }
+.recap-picture__initials { font-size: 3rem; font-weight: 750; letter-spacing: -0.03em; }

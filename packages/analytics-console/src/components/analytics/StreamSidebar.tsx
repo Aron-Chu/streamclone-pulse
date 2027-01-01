@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { AnalyticsStream } from '../../apiTypes.ts'
 import {
@@ -26,7 +26,6 @@ const EDGE_FADE_PX = 24
 /** A list row's game cover, portrait like Twitch box art (GP-4, candidate, 10-30). */
 const GAME_COVER_W_PX = 20
 const GAME_COVER_H_PX = 27
-
 /**
  * One game cover in a list row (GP-4, candidate, 10-30). Id-based Twitch box
  * art only, standard then IGDB, else initials: a name-based path is a guess
@@ -61,11 +60,11 @@ function StreamGameCover({ name, categoryId }: SidebarGame) {
   return (
     <img
       key={src}
+      loading="lazy"
       src={src}
       alt=""
-      width={GAME_COVER_W_PX}
-      height={GAME_COVER_H_PX}
-      loading="lazy"
+      width={size.width}
+      height={size.height}
       decoding="async"
       referrerPolicy="no-referrer"
       crossOrigin="anonymous"
@@ -143,6 +142,7 @@ export function StreamSidebar({
   onRetry,
   showLiveRow = true,
   streamsPartial = false,
+  layoutV2 = false,
 }: {
   login: string
   streams: AnalyticsStream[]
@@ -186,13 +186,17 @@ export function StreamSidebar({
   activeMinutesUnavailable?: boolean
   buildSessionPath: (login: string, streamId: string) => string
   buildChannelPath: (login: string) => string
+  /**
+   * The session layout v2: the shipped row, tidied (Aron, 25 Dec: "still liked our old streams just needed to be
+   * formatted better"). Date and peak on one line, the full title on up to three, then the games and the badge.
+   */
+  layoutV2?: boolean
 }) {
   const visibleStreams = useMemo(() => {
     return streams.filter((s) => streamIsSidebarVisible(s, Boolean(syncedOnly)))
   }, [streams, syncedOnly])
   // Name → category id from the list's own rows, no extra requests (GP-4, candidate, 10-30).
   const categoryIdsByName = useMemo(() => sidebarCategoryIdsByName(streams), [streams])
-
   // An empty first page has nothing after it, so only a non-empty one gets the "+" (fix, 10-30).
   const countIsPartial = streamsPartial && streams.length > 0
   const [archiveExpanded, setArchiveExpanded] = useState(false)
@@ -234,10 +238,138 @@ export function StreamSidebar({
     return () => cancelAnimationFrame(frame)
   }, [hasActiveRow, activeID, visibleStreams.length])
 
+  const renderStreamRow = (stream: AnalyticsStream, rowIndex: number) => {
+    const streamTitle = displayStreamTitle(stream, login, [`${login} / ${getLocalDateString(stream.startedAt) || 'session'}`])
+    const targetSlug = analyticsStreamPathSlug(stream, streams)
+    const dateSlug = targetSlug !== stream.streamId ? targetSlug : ''
+    const isActive = !isLiveView && (activeID === stream.streamId || activeID === dateSlug || activeID === targetSlug)
+    // The badge and its hover text read the same evidence (pick 11A, 10-30).
+    const syncEvidence = isActive ? activeSyncEvidence : undefined
+    const syncBadge = streamSyncBadgeState(stream, Boolean(syncing && isActive), syncEvidence)
+    const isSyncingActive = syncBadge === 'syncing'
+    const rowLive = !isSyncingActive && (isActive && activeLive !== undefined ? activeLive : streamRowIsLive(stream, { liveStreamId, liveState }))
+    const rollupStats = isSyncingActive ? activeRollupStats : null
+    const games = sidebarStreamGames(stream, categoryIdsByName) // (candidate, 10-30)
+    // The current stream's row stays in view while the list is collapsed (MOCK).
+    const mobileHiddenClass = !archiveExpanded && !isActive && rowIndex >= MOBILE_COLLAPSED_ROWS ? 'hidden xl:block' : ''
+    const badgeTone =
+      syncBadge === 'syncing'
+        ? 'bg-violet-500/10 text-violet-300'
+        : syncBadge === 'unknown'
+          ? 'bg-white/[0.06] text-zinc-400'
+          : 'bg-amber-500/10 text-amber-300'
+    // A synced row has no badge: one every row carries says nothing, so only the exceptions show (audit P3, 12-04).
+    const rowBadge = rowLive ? (
+      <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-black uppercase text-red-300" data-stream-row-live>
+        Live
+      </span>
+    ) : syncBadge === 'synced' ? null : (
+      <span
+        className={`rounded px-1.5 py-0.5 text-xs font-black uppercase ${badgeTone}`}
+        title={streamSyncBadgeTitle(syncBadge, stream, syncEvidence)}
+      >
+        {streamSyncBadgeLabel(syncBadge)}
+      </span>
+    )
+
+    if (layoutV2) {
+      const peakText = count(rollupStats?.peak ?? stream.peakViewers)
+      return (
+        <Link
+          key={stream.streamId}
+          to={buildSessionPath(login, targetSlug)}
+          aria-current={isActive ? 'page' : undefined}
+          // the row is a grid: 'hidden xl:block' would undo it, so its own class folds it on narrow screens
+          className={`sc-stream-row ssl-row ${mobileHiddenClass ? 'ssl-row-more' : ''} ${isActive ? 'ssl-row-on' : ''}`}
+          data-stream-row-id={stream.streamId}
+        >
+          <span className="ssl-row-d">{formatDateDotTime(stream.startedAt)}</span>
+          {peakText !== '-' ? (
+            <span className="ssl-row-pk" title="Peak viewers"><span className="sr-only">, </span>peak <b>{peakText}</b></span>
+          ) : <span aria-hidden="true" />}
+          {/* clamped to three lines by CSS only: the whole title stays in the row's name and its hover */}
+          <span className="ssl-row-t" title={streamTitle} data-stream-row-title>
+            <span className="sr-only">, </span>
+            {streamTitle}
+          </span>
+          {games.length || rowBadge ? (
+            <span className="ssl-row-g">
+              {games.length ? <StreamRowGames games={games} /> : null}
+              {rowBadge}
+            </span>
+          ) : null}
+          {isActive && activeMinutesUnavailable ? (
+            <span className="ssl-row-note">No minute chart for this stream. Try refresh, or pick another.</span>
+          ) : null}
+          {syncBadge === 'stats_only' && isActive && coreMinuteChartsBlocked ? (
+            <span className="ssl-row-note"><CoreMinuteChartsNotice /></span>
+          ) : null}
+        </Link>
+      )
+    }
+
+    return (
+      <Link
+        key={stream.streamId}
+        to={buildSessionPath(login, targetSlug)}
+        aria-current={isActive ? 'page' : undefined}
+        className={`sc-stream-row block border-l-2 px-3 py-2.5 transition hover:bg-white/[0.05] ${mobileHiddenClass} ${
+          isActive ? 'border-l-cyan-400 bg-cyan-400/10' : 'border-l-transparent'
+        }`}
+      >
+        <div className="text-xs font-semibold text-zinc-400">
+          {formatDateDotTime(stream.startedAt)}
+        </div>
+        <div
+          className="sc-stream-row__title mt-0.5 text-[13px] font-bold leading-snug text-white"
+          title={streamTitle}
+        >
+          {streamTitle}
+        </div>
+        {games.length || rowBadge ? (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {/* Covers + names, not the uppercase "Games played: …" chip (GP-4, candidate, 10-30). */}
+            {games.length ? <StreamRowGames games={games} /> : null}
+            {rowBadge}
+          </div>
+        ) : null}
+        {isActive && activeMinutesUnavailable ? (
+          <p className="mt-1.5 text-xs font-semibold leading-snug text-amber-200/80">
+            No minute chart for this stream. Try refresh, or pick another.
+          </p>
+        ) : null}
+        {syncBadge === 'stats_only' && isActive && coreMinuteChartsBlocked ? (
+          <div className="mt-1.5">
+            <CoreMinuteChartsNotice />
+          </div>
+        ) : null}
+        {(() => {
+          // Omit a metric the list response does not carry instead of printing "-".
+          const facts = [
+            { key: 'measured', text: `measured ${duration(stream)}`, missing: duration(stream) === '-', title: 'Measured span, not broadcast duration' },
+            { key: 'avg', text: `avg ${count(rollupStats?.avg ?? stream.avgViewers)}`, missing: count(rollupStats?.avg ?? stream.avgViewers) === '-' },
+            { key: 'peak', text: `peak ${count(rollupStats?.peak ?? stream.peakViewers)}`, missing: count(rollupStats?.peak ?? stream.peakViewers) === '-' },
+          ].filter(fact => !fact.missing)
+          return facts.length ? <div className="mt-1.5 grid grid-cols-3 gap-1 text-xs font-bold text-zinc-400">
+            {facts.map(fact => <span key={fact.key} title={fact.title}>{fact.text}</span>)}
+          </div> : null
+        })()}
+      </Link>
+    )
+  }
+
+  const countText = `${visibleStreams.length}${syncedOnly ? `/${streams.length}` : ''}${countIsPartial ? '+' : ''}`
+
   return (
-    <div className="ssp-sl flex min-h-0 w-full flex-col overflow-hidden rounded border border-white/10 bg-white/[0.035]" data-stream-list>
-      <div className="flex items-center justify-between border-b border-white/10 px-3 py-2.5">
-        <span className="text-xs font-black uppercase tracking-wide text-zinc-400">Streams</span>
+    <div
+      className="ssp-sl flex min-h-0 w-full flex-col overflow-hidden rounded border border-white/10 bg-white/[0.035]"
+      data-stream-list
+    >
+      <div className={`flex items-center justify-between border-b border-white/10 px-3 py-2.5${layoutV2 ? ' ssl-sh' : ''}`}>
+        {/* the session layout v2 (call 36): the list's section heading for screen readers, as the board's mock has;
+            the visible label stays a span so nothing moves, and is not read twice */}
+        {layoutV2 ? <h2 className="sr-only" data-stream-list-heading="">Streams</h2> : null}
+        <span className={`text-xs font-black text-zinc-400${layoutV2 ? ' ssl-sh-t' : ''}`} aria-hidden={layoutV2 ? true : undefined}>Streams</span>
         {/* Hidden, not removed, while the first list request is in flight or after it
             failed: "0" would read as an empty channel, and the header keeps its height. */}
         <span
@@ -245,9 +377,7 @@ export function StreamSidebar({
           data-stream-count
           title={countIsPartial ? `At least ${streams.length} streams` : undefined}
         >
-          {visibleStreams.length}
-          {syncedOnly ? `/${streams.length}` : ''}
-          {countIsPartial ? '+' : ''}
+          {countText}
         </span>
       </div>
       {onSyncedOnlyChange ? (
@@ -273,11 +403,11 @@ export function StreamSidebar({
             <div className="flex items-center gap-2">
               <span className={`h-2 w-2 rounded-full ${liveState === 'live' ? 'bg-red-400 animate-pulse' : 'bg-zinc-600'}`} />
               <span className="text-sm font-black text-white">
-                {liveState === 'live' ? 'Live session' : 'Latest indexed session'}
+                {liveState === 'live' ? 'Live stream' : 'Latest stream'}
               </span>
             </div>
             <div className="mt-1 text-xs font-semibold text-zinc-400">
-              {liveState === 'live' ? 'Live tracking' : 'No live session confirmed'}
+              {liveState === 'live' ? 'Live tracking' : 'No live stream confirmed'}
             </div>
           </Link>
         ) : null}
@@ -301,97 +431,15 @@ export function StreamSidebar({
           </div>
         ) : streams.length === 0 ? (
           <div className="px-3 py-4 text-center text-xs font-semibold text-zinc-400">
-            No past streams indexed yet.
+            No streams yet.
           </div>
         ) : visibleStreams.length === 0 ? (
           <div className="px-3 py-4 text-center text-xs font-semibold text-zinc-400">
-            No synced streams match this filter. Turn off &quot;Synced only&quot; to see stats-only sessions.
+            No synced streams match this filter. Turn off &quot;Synced only&quot; to see streams with totals only.
           </div>
         ) : (
           <div className="divide-y divide-white/5">
-            {visibleStreams.map((stream, rowIndex) => {
-              const streamTitle = displayStreamTitle(stream, login, [`${login} / ${getLocalDateString(stream.startedAt) || 'session'}`])
-              const targetSlug = analyticsStreamPathSlug(stream, streams)
-              const dateSlug = targetSlug !== stream.streamId ? targetSlug : ''
-              const isActive = !isLiveView && (activeID === stream.streamId || activeID === dateSlug || activeID === targetSlug)
-              // The badge and its hover text read the same evidence (pick 11A, 10-30).
-              const syncEvidence = isActive ? activeSyncEvidence : undefined
-              const syncBadge = streamSyncBadgeState(stream, Boolean(syncing && isActive), syncEvidence)
-              const isSyncingActive = syncBadge === 'syncing'
-              const rowLive = !isSyncingActive && (isActive && activeLive !== undefined ? activeLive : streamRowIsLive(stream, { liveStreamId, liveState }))
-              const rollupStats = isSyncingActive ? activeRollupStats : null
-              const games = sidebarStreamGames(stream, categoryIdsByName) // (candidate, 10-30)
-              // The current stream's row stays in view while the list is collapsed (MOCK).
-              const mobileHiddenClass = !archiveExpanded && !isActive && rowIndex >= MOBILE_COLLAPSED_ROWS ? 'hidden xl:block' : ''
-              const badgeTone =
-                syncBadge === 'syncing'
-                  ? 'bg-violet-500/10 text-violet-300'
-                  : syncBadge === 'unknown'
-                    ? 'bg-white/[0.06] text-zinc-400'
-                    : 'bg-amber-500/10 text-amber-300'
-              // A synced row has no badge: one every row carries says nothing, so only the exceptions show (audit P3, 12-04).
-              const rowBadge = rowLive ? (
-                <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-black uppercase text-red-300" data-stream-row-live>
-                  Live
-                </span>
-              ) : syncBadge === 'synced' ? null : (
-                <span
-                  className={`rounded px-1.5 py-0.5 text-xs font-black uppercase ${badgeTone}`}
-                  title={streamSyncBadgeTitle(syncBadge, stream, syncEvidence)}
-                >
-                  {streamSyncBadgeLabel(syncBadge)}
-                </span>
-              )
-
-              return (
-                <Link
-                  key={stream.streamId}
-                  to={buildSessionPath(login, targetSlug)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`sc-stream-row block border-l-2 px-3 py-2.5 transition hover:bg-white/[0.05] ${mobileHiddenClass} ${
-                    isActive ? 'border-l-cyan-400 bg-cyan-400/10' : 'border-l-transparent'
-                  }`}
-                >
-                  <div className="text-xs font-semibold text-zinc-400">
-                    {formatDateDotTime(stream.startedAt)}
-                  </div>
-                  <div
-                    className="sc-stream-row__title mt-0.5 text-[13px] font-bold leading-snug text-white"
-                    title={streamTitle}
-                  >
-                    {streamTitle}
-                  </div>
-                  {games.length || rowBadge ? (
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      {/* Covers + names, not the uppercase "Games played: …" chip (GP-4, candidate, 10-30). */}
-                      {games.length ? <StreamRowGames games={games} /> : null}
-                      {rowBadge}
-                    </div>
-                  ) : null}
-                  {isActive && activeMinutesUnavailable ? (
-                    <p className="mt-1.5 text-xs font-semibold leading-snug text-amber-200/80">
-                      Session metadata synced; minute chart unavailable — try refresh or pick another session.
-                    </p>
-                  ) : null}
-                  {syncBadge === 'stats_only' && isActive && coreMinuteChartsBlocked ? (
-                    <div className="mt-1.5">
-                      <CoreMinuteChartsNotice />
-                    </div>
-                  ) : null}
-                  {(() => {
-                    // Omit a metric the list response does not carry instead of printing "-".
-                    const facts = [
-                      { key: 'measured', text: `measured ${duration(stream)}`, missing: duration(stream) === '-', title: 'Measured span, not broadcast duration' },
-                      { key: 'avg', text: `avg ${count(rollupStats?.avg ?? stream.avgViewers)}`, missing: count(rollupStats?.avg ?? stream.avgViewers) === '-' },
-                      { key: 'peak', text: `peak ${count(rollupStats?.peak ?? stream.peakViewers)}`, missing: count(rollupStats?.peak ?? stream.peakViewers) === '-' },
-                    ].filter(fact => !fact.missing)
-                    return facts.length ? <div className="mt-1.5 grid grid-cols-3 gap-1 text-xs font-bold text-zinc-400">
-                      {facts.map(fact => <span key={fact.key} title={fact.title}>{fact.text}</span>)}
-                    </div> : null
-                  })()}
-                </Link>
-              )
-            })}
+            {visibleStreams.map((stream, rowIndex) => renderStreamRow(stream, rowIndex))}
           </div>
         )}
       </div>

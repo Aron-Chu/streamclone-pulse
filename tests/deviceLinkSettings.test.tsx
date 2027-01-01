@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { SupporterAccountState } from '../src/shared/supporterAccount.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -9,13 +9,18 @@ import type { SupporterAccountState } from '../src/shared/supporterAccount.ts'
 /**
  * Settings with and without the invited-tester device link (D20). Firefox
  * builds compile it out; Chrome, Edge and development builds keep it, in
- * Developer tools. Account & Supporter, the page buyers see, never starts one.
+ * Developer tools. Supporter, the page buyers see, never starts one.
  * The pages are driven through every button they offer, so the check does not
  * depend on which button or wording leads to the link.
  */
 
 const pending: SupporterAccountState = { state: 'pending', code: 'ABCDE-12345', expiresAt: new Date(Date.now() + 600_000).toISOString(), retryAfterSeconds: 5 }
 const cleanups: Array<() => void> = []
+
+// The first load compiles the settings pages. Do it here, not inside the first test's time limit.
+beforeAll(async () => {
+  await Promise.all([import('../src/options/SupporterJourney.tsx'), import('../src/options/DeveloperTools.tsx')])
+}, 30_000)
 
 async function settings(target: string, account: SupporterAccountState, page: 'supporter' | 'developer' = 'supporter', start: () => Promise<SupporterAccountState> = async () => pending) {
   vi.resetModules()
@@ -76,17 +81,16 @@ afterEach(() => {
 })
 
 describe('settings without the device link (Firefox)', () => {
-  it('offers no way to start a device link, whatever is clicked', async () => {
-    for (const page of ['supporter', 'developer'] as const) {
-      for (const state of ['signed_out', 'relink_required', 'expired'] as const) {
-        const view = await settings('firefox', { state }, page)
-        expect(view.host.textContent, page).not.toContain('Connect tester account')
-        expect(view.host.querySelector('[data-tester-account]'), page).toBeNull()
-        await view.clickEveryButton()
-        expect(view.actions, page).not.toContain('start')
-        expect(view.links().filter(link => link.includes('link-device')), page).toEqual([])
-      }
-    }
+  it.each([
+    ['supporter', 'signed_out'], ['supporter', 'relink_required'], ['supporter', 'expired'],
+    ['developer', 'signed_out'], ['developer', 'relink_required'], ['developer', 'expired'],
+  ] as const)('%s, %s: offers no way to start a device link, whatever is clicked', async (page, state) => {
+    const view = await settings('firefox', { state }, page)
+    expect(view.host.textContent, page).not.toContain('Connect tester account')
+    expect(view.host.querySelector('[data-tester-account]'), page).toBeNull()
+    await view.clickEveryButton()
+    expect(view.actions, page).not.toContain('start')
+    expect(view.links().filter(link => link.includes('link-device')), page).toEqual([])
   })
 
   it('never shows a link code or its page', async () => {
@@ -99,7 +103,7 @@ describe('settings without the device link (Firefox)', () => {
 })
 
 describe('the offer never starts a device link: buyers never see it', () => {
-  it.each(['cws', 'edge', 'development'])('%s: Account & Supporter starts none, whatever is clicked', async target => {
+  it.each(['cws', 'edge', 'development'])('%s: Supporter starts none, whatever is clicked', async target => {
     const view = await settings(target, { state: 'signed_out' })
     expect(view.host.textContent).not.toContain('Connect tester account')
     await view.clickEveryButton()

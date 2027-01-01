@@ -248,8 +248,8 @@ describe('AnalyticsChart range controls and navigator', () => {
     for (const name of ['Zoom in', 'Zoom out', 'Reset zoom']) {
       expect(screen.getByRole('button', { name })).not.toBeNull()
     }
-    // The extension rail: the chart above shows the activity, so the track draws no silhouette (Z1, 11-02).
-    expect(navigator.querySelector('.hx-chart-navigator__overview')).toBeNull()
+    // The strip draws the whole stream small.
+    expect(navigator.querySelector('.hx-chart-navigator__overview path')!.getAttribute('d')).toMatch(/^M/)
     // On by default, and remembered in this browser.
     expect(scrollZoomToggle(container).getAttribute('aria-pressed')).toBe('true')
     expect(container.querySelector('[data-chart-position-rail]')).toBeNull()

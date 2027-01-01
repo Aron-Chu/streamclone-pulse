@@ -78,7 +78,7 @@ describe('repair shell age after cache hydrate', () => {
     expect(hub.displayedSnapshotAt).toBeGreaterThan(saved.cachedAt)
 
     const now = Date.now()
-    const { getByTestId } = render(<MemoryRouter>
+    const { queryByTestId } = render(<MemoryRouter>
       <HubActivityPanelV5
         hub={hub.data!}
         activitySummary={summarizeActivity([], 30, 0)}
@@ -90,6 +90,7 @@ describe('repair shell age after cache hydrate', () => {
         lastAppliedFromCache={hub.loadSource === 'cache'}
       />
     </MemoryRouter>)
-    expect(getByTestId('hub-data-age').textContent).toMatch(/^Data age unavailable · Loaded \d+s ago$/)
+    // its data age is unknown: no age at all, and never the saved copy's
+    expect(queryByTestId('hub-data-age')).toBeNull()
   })
 })

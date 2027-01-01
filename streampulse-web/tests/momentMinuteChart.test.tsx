@@ -72,6 +72,28 @@ describe('chat per minute chart', () => {
     expect(container.querySelector('.moment-minutes__legend')!.textContent).toContain('Earlier average 160/min')
   })
 
+  it('counts emotes when the headline does, against their own earlier average', async () => {
+    reduceMotion(false)
+    const data = minuteData()
+    data.slots = data.slots.map(slot => slot.state === 'measured' && slot.relative !== 5
+      ? { ...slot, emotesPerMin: slot.relative === 0 ? 133 : 40 } : slot)
+    vi.spyOn(minuteWindow, 'loadMomentMinuteWindow').mockResolvedValue(data)
+    const { container } = render(<MomentMinuteChart moment={{ ...moment, reactionSignal: 'emotes' }} />)
+    const figure = await screen.findByRole('figure', { name: 'Emotes per minute around this moment' })
+    await waitFor(() => expect(figure.getAttribute('data-state')).toBe('ready'))
+    expect(figure.getAttribute('data-unit')).toBe('emotes')
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('This minute: 133 emotes per minute. Earlier average: 40 per minute.')
+    expect(container.querySelector('.moment-minutes__legend')!.textContent).toContain('No emotes recorded')
+  })
+
+  it('stays on chat when the moment’s own minute has no emote total', async () => {
+    reduceMotion(false)
+    vi.spyOn(minuteWindow, 'loadMomentMinuteWindow').mockResolvedValue(minuteData())
+    render(<MomentMinuteChart moment={{ ...moment, reactionSignal: 'emotes' }} />)
+    const figure = await screen.findByRole('figure', { name: 'Chat per minute around this moment' })
+    await waitFor(() => expect(figure.getAttribute('data-state')).toBe('ready'))
+  })
+
   it('replaces the header with the minute under the pointer', async () => {
     vi.spyOn(minuteWindow, 'loadMomentMinuteWindow').mockResolvedValue(minuteData())
     const { container } = render(<MomentMinuteChart moment={moment} />)

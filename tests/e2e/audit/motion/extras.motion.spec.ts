@@ -68,7 +68,7 @@ test('toast and notes: Save, Saved (VOD)', async ({ extension, prepare }) => {
   await waitForPulseRoot(page)
   await page.waitForTimeout(2500)
   const root = page.locator('#streamclone-pulse-root')
-  await root.locator('.pulse-moment-row-button').first().click()
+  await root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)').first().click()
   await page.waitForTimeout(900)
   RESULTS.push({ label: 'vod card buttons', animations: [], added: [], removed: [], note: JSON.stringify(await root.locator('[data-top-moment-card] button, .pulse-moment-selection-card button').allTextContents()) })
   await act(page, 'moment card: Save', async () => { await root.getByRole('button', { name: /^Save/ }).first().click() }, { settleMs: 1200 })
@@ -96,7 +96,7 @@ test('reduced motion: anything still animating or transitioning', async ({ exten
     await page.waitForTimeout(300)
     await root.locator('.pulse-themed-select-trigger').first().click()
     await page.waitForTimeout(300); await page.keyboard.press('Escape')
-    await root.locator('.pulse-moment-row-button').first().click()
+    await root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)').first().click()
     await page.waitForTimeout(500)
   }, { settleMs: 700 })
   await act(page, 'RM panel: Settings window open and back', async () => {

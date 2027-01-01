@@ -156,10 +156,47 @@ describe('HubV5SearchBox: one box that knows more (3A, 11-02)', () => {
     type(input, 'omega')
     const kinds = within(list).getAllByRole('option').map((o) => o.getAttribute('data-kind'))
     expect(kinds).toEqual(['login', 'emote'])
-    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    // the login's row is highlighted already (nothing else starts with the word), so one step down is the emote
+    expect(within(list).getAllByRole('option')[0]!.getAttribute('aria-selected')).toBe('true')
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(emote).toHaveBeenCalledWith('OMEGALUL')
+    expect(where).toBe('/')
+  })
+
+  it('Enter on part of a name opens the live channel it starts, once the typed name is known to have no records', async () => {
+    let answer: (value: ChannelLookup) => void = () => {}
+    lookup.lookupChannel.mockReturnValue(new Promise<ChannelLookup>((done) => { answer = done }))
+    const { input } = renderBox()
+    type(input, 'poki')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(where).toBe('/')
+    answer({ state: 'unrecorded', login: 'poki', profile: null } as ChannelLookup)
+    await waitFor(() => expect(where).toBe('/analytics/pokimane'))
+  })
+
+  it.each([
+    ['recorded', '/analytics/poki/42'],
+    ['unknown', '/analytics/poki'],
+  ] as const)('Enter keeps the typed name when its lookup says %s, and never swaps in the live one', async (state, to) => {
+    lookup.lookupChannel.mockResolvedValue({
+      state, login: 'poki', profile: {}, stream: { streamId: '42', startedAt: '2026-10-31T20:00:00Z', ended: true },
+    } as ChannelLookup)
+    const { input } = renderBox()
+    type(input, 'poki')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(where).toBe(to))
+  })
+
+  it('typing on drops the name Enter was checking', async () => {
+    let answer: (value: ChannelLookup) => void = () => {}
+    lookup.lookupChannel.mockReturnValueOnce(new Promise<ChannelLookup>((done) => { answer = done })).mockReturnValue(new Promise(() => {}))
+    const { input } = renderBox()
+    type(input, 'poki')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    type(input, 'pokim')
+    answer({ state: 'unrecorded', login: 'poki', profile: null } as ChannelLookup)
+    await new Promise((done) => setTimeout(done, 20))
     expect(where).toBe('/')
   })
 
@@ -170,11 +207,11 @@ describe('HubV5SearchBox: one box that knows more (3A, 11-02)', () => {
     expect(where).toBe('/analytics?game=Grand%20Theft%20Auto%20V')
   })
 
-  it('says nothing live matches when the text is no login, game or emote', () => {
+  it('says nothing matches when the text is no login, game or emote', () => {
     const { input, list } = renderBox()
     type(input, 'just chatting!!')
     expect(within(list).queryAllByRole('option')).toHaveLength(0)
-    expect(list.textContent).toBe('Nothing live matches “just chatting!!”.')
+    expect(list.textContent).toBe('No channel, game or emote matches “just chatting!!”. Try the name in their Twitch link.')
   })
 })
 
@@ -225,6 +262,20 @@ describe('HubV5SearchBox: the list above a phone keyboard (K1, 11-02)', () => {
     vv.height = 500
     vv.dispatchEvent(new Event('resize'))
     expect(room()).toBe('')
+  })
+
+  it('Escape closes the list, then clears the words, then leaves the cursor in the field', () => {
+    const { input, list } = renderBox()
+    input.focus()
+    type(input, 'shr')
+    expect(list.hidden).toBe(false)
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(list.hidden).toBe(true)
+    expect(input).toHaveProperty('value', 'shr')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveProperty('value', '')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(document.activeElement).toBe(input)
   })
 
   it('sets nothing where there is no visual viewport', () => {

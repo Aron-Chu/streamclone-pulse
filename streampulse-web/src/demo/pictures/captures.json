@@ -1,0 +1,17 @@
+{
+  "version": "0.3.4",
+  "sha256": {
+    "beside-settings.webp": "6556b2d8c49ff97f48d567d2dd3e0900ff562987065a791b1c8304a0dc1a64c4",
+    "beside-tabs-chat.webp": "6645cbb0d413279719e80a164c640b07908867edc73a0cb11e96603fcfc5c0d9",
+    "beside-tabs-pulse.webp": "88a02419f70b72d6fa7340ca6a3d7d1fb6bc5ab21b35d4641171b6c4c20871db",
+    "beside-vod-base.webp": "e7d505bff33e40b827c5624471c7ebe65a63dcf72cc4158796feef1bf8f54820",
+    "beside-vod-card.webp": "db149a4adf7653b3af742b604b3b229b87c869dc8b5d9fa63d2e9e72ec8573f0",
+    "beside-vod-jumped.webp": "87f9a8bec06bff29da9767e9276a57fed8836a7fa71fbfa429fd5feb922a2c0f",
+    "panel-chart-2x.webp": "dfdf470b53cc61249da6227f3fb8f5ed1ce9b8794c1284239246640db6fb9ad4",
+    "panel-moment-card-2x.webp": "3df352525d5337f2bc8e2fafe4f84bc16ad982dd0e74ca5c37da45b209fb897c",
+    "panel-scene-card-2x.webp": "88b9dd30026f4e4b631b9a5badb6d153aabc5659f02bb52d98706104ae56012d",
+    "panel-scene-chart-2x.webp": "74f330d9049f12490f9f35f979f09950575843571c81fc94402c666aceb65545",
+    "panel-scene-moments-2x.webp": "61eefe9840c10ba0e90943b3eb7a38546e9eae5ccfbd42d0e626c35fb9117f5c",
+    "panel-top-moments-2x.webp": "5572a5324257306438c416cd12c418a07fa1a658f828a61b3d495adbf60836c2"
+  }
+}

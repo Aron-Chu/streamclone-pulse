@@ -1,5 +1,5 @@
 import { displayMomentReasonLabel, reactionAnalyticalOffset } from '@streampulse/pulse-core'
-import type { ExtensionPeak } from '../shared/messages.ts'
+import type { ExtensionPeak, ExtensionRollup } from '../shared/messages.ts'
 import type { HubLive } from '../shared/hubSnapshot.ts'
 import { getBackendUrl } from '../shared/storage.ts'
 import { keptVodOriginDelta } from '../shared/vodOriginAlignment.ts'
@@ -17,10 +17,11 @@ export const STREAMER_FEED_MS = 2 * 60_000
 
 type Moment = NonNullable<StreamerRow['moment']>
 /** When each feed was last read and what it said, by login. */
-type Kept = Record<string, { at: number; moment: Moment | null }>
+type Read = { moment: Moment | null; pace?: ChatPace }
+type Kept = Record<string, { at: number } & Read>
 
 /** In storage.session, so a worker Chrome stopped and restarted still keeps the 2-minute limit. */
-const SESSION_KEY = 'yourStreamersFeeds:v1'
+const SESSION_KEY = 'yourStreamersFeeds:v2'
 
 export interface YourStreamersDeps {
   now: () => number
@@ -33,6 +34,8 @@ export interface YourStreamersDeps {
   twitch?: (added: string[]) => Promise<FollowsAnswer>
   /** Follows hidden from the widget on this device. */
   hidden?: () => Promise<string[]>
+  /** Profile pictures from Twitch, by login. */
+  pics?: (logins: string[]) => Promise<ReadonlyMap<string, string>>
 }
 
 /**
@@ -58,6 +61,7 @@ const defaultDeps: YourStreamersDeps = {
   write: value => chrome.storage.session.set({ [SESSION_KEY]: value }),
   twitch: added => twitchFollows.answer(added),
   hidden: getHiddenFollows,
+  pics: logins => twitchFollows.pictures(logins),
 }
 
 /**
@@ -81,8 +85,37 @@ export function latestMoment(raw: unknown): Moment | null {
   return moment
 }
 
+type ChatPace = Pick<StreamerRow, 'spark' | 'ratio'>
+const SPARK_MINUTES = 30
+/** Fewer recorded minutes than this say nothing about a channel's usual. */
+const USUAL_MINUTES = 15
+/** Below this a minute is only a little busier, which is not worth a tag. */
+const HOT_RATIO = 1.8
+
+/**
+ * How busy a live channel's chat is, from the finished minutes of the same feed: the last half
+ * hour, and the last minute against the middle one. Minutes StreamPulse did not record are left
+ * out, never counted as quiet; a chart that ends more than five minutes ago says nothing about now.
+ */
+export function chatPace(raw: unknown, now: number): ChatPace {
+  const feed = (raw && typeof raw === 'object' ? raw : {}) as { isLive?: unknown; startedAt?: unknown; rollups?: unknown }
+  const start = typeof feed.startedAt === 'string' ? Date.parse(feed.startedAt) : NaN
+  if (feed.isLive !== true || !Number.isFinite(start) || !Array.isArray(feed.rollups)) return {}
+  const minutes = (feed.rollups as Partial<ExtensionRollup>[])
+    .filter((r): r is ExtensionRollup => !!r && !r.missing && r.finalized !== false && Number.isFinite(r.offsetSeconds) && Number.isFinite(r.chatCount) && r.chatCount! >= 0 && start + r.offsetSeconds! * 1000 + 60_000 <= now)
+    .sort((a, b) => a.offsetSeconds - b.offsetSeconds)
+  const last = minutes[minutes.length - 1]
+  if (!last || now - (start + last.offsetSeconds * 1000) > 6 * 60_000) return {}
+  const spark = minutes.filter(r => r.offsetSeconds > last.offsetSeconds - SPARK_MINUTES * 60).map(r => r.chatCount)
+  const pace: ChatPace = spark.length > 4 ? { spark } : {}
+  const usual = minutes.map(r => r.chatCount).sort((a, b) => a - b)[minutes.length >> 1]
+  const ratio = usual > 0 ? last.chatCount / usual : 0
+  if (minutes.length >= USUAL_MINUTES && ratio >= HOT_RATIO) pace.ratio = Math.round(ratio * 10) / 10
+  return pace
+}
+
 /** Feeds being read now, so tabs asking together share one request. */
-const feeds = new Map<string, { at: number; moment: Promise<Moment | null> }>()
+const feeds = new Map<string, { at: number; read: Promise<Read> }>()
 
 const fromTwitch = ({ login, name, category, viewers, startedAt }: FollowLive): StreamerRow =>
   startedAt == null ? { login, name, category, viewers } : { login, name, category, viewers, startedAt }
@@ -135,18 +168,25 @@ export async function loadYourStreamers(here?: string, deps: YourStreamersDeps =
   const saved = await deps.read().catch((): Kept => ({}))
   const next: Kept = {}
   let read = false
+  const pics = connected ? deps.pics?.(rows.filter(row => !row.hidden).map(row => row.login)).catch(() => undefined) : undefined
   await Promise.all(rows.filter(row => !row.hidden).slice(0, STREAMER_FEEDS).filter(row => charted.has(row.login)).map(async row => {
     let kept = saved[row.login]
     if (!kept || !fresh(kept.at)) {
       let reading = feeds.get(row.login)
-      if (!reading) feeds.set(row.login, reading = { at: now, moment: deps.feed(row.login).then(latestMoment, () => null) })
-      kept = { at: reading.at, moment: await reading.moment }
+      if (!reading) feeds.set(row.login, reading = { at: now, read: deps.feed(row.login).then(raw => ({ moment: latestMoment(raw), pace: chatPace(raw, now) }), () => ({ moment: null })) })
+      kept = { at: reading.at, ...await reading.read }
       read = true
     }
     next[row.login] = kept
     if (kept.moment) row.moment = kept.moment
+    Object.assign(row, kept.pace)
   }))
   if (read || Object.keys(saved).length !== Object.keys(next).length) await deps.write(next).catch(() => undefined)
+  const faces = await pics
+  for (const row of rows) {
+    const pic = faces?.get(row.login)
+    if (pic) row.pic = pic
+  }
   const name = here ? live.find(channel => channel.login === here)?.displayName ?? rows.find(row => row.login === here)?.name : undefined
   const answer: Answered = name ? { live: rows, here: name } : { live: rows }
   if (twitch) {

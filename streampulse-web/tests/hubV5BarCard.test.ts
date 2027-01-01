@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HubActivityPoint, HubLivePulseMoment } from '../src/lib/publicHub'
-import { buildHubV5BarCard, hubV5BarChats, hubV5ChartMoments, hubV5LiveEdge, type HubV5BarCardInput } from '../src/ui/components/hub/v5/hubV5BarCardModel'
+import { buildHubV5BarCard, hubV5BarChats, hubV5BarRest, hubV5ChartMoments, hubV5LiveEdge, type HubV5BarCardInput } from '../src/ui/components/hub/v5/hubV5BarCardModel'
 
 const FORMAT = { locale: 'en-US', timeZone: 'UTC' }
 const MIN = 60_000
@@ -56,8 +56,8 @@ describe('buildHubV5BarCard (L1, bar-lock board 11-01)', () => {
     const m = card()!
     expect(m.gap).toBe(false)
     expect(m.minutes).toBe(6)
-    expect(m.title).toMatch(/^12:00–12:06\sPM$/)
-    expect(m.range).toMatch(/^12:00 to 12:06\sPM$/)
+    expect(m.title).toMatch(/^12–12:06\sPM$/)
+    expect(m.range).toMatch(/^12 to 12:06\sPM$/)
     expect(m.day).toBe('Oct 19')
     expect(m.notes).toEqual([])
     expect(m.reason).toBeNull()
@@ -110,10 +110,10 @@ describe('buildHubV5BarCard (L1, bar-lock board 11-01)', () => {
     expect(m.reason).toBe('No chat or emote counts for this bar.')
   })
 
-  it('ranks the top three emotes per minute and marks a minimum with ≥', () => {
+  it('ranks the top five emotes per minute and marks a minimum with ≥', () => {
     const m = card({
       points: [
-        point(0, { topEmotes: [{ name: 'KEKW', provider: 'twitch', count: 30 }, { name: 'LUL', provider: 'twitch', count: 12 }, { name: 'Pog', provider: 'twitch', count: 6 }, { name: 'Kappa', provider: 'twitch', count: 3 }] }),
+        point(0, { topEmotes: [{ name: 'KEKW', provider: 'twitch', count: 30 }, { name: 'LUL', provider: 'twitch', count: 12 }, { name: 'Pog', provider: 'twitch', count: 6 }, { name: 'Kappa', provider: 'twitch', count: 3 }, { name: 'PogO', provider: 'twitch', count: 2 }, { name: 'monkaS', provider: 'twitch', count: 1 }] }),
         point(1, { topEmotes: [{ name: 'KEKW', provider: 'twitch', count: 18 }, { name: 'Pog', provider: 'twitch', count: 6 }] }),
       ],
       endT: T0 + 12 * MIN,
@@ -122,6 +122,8 @@ describe('buildHubV5BarCard (L1, bar-lock board 11-01)', () => {
       ['KEKW', '4', false],
       ['LUL', '≥1', true],
       ['Pog', '1', false],
+      ['Kappa', '≥0.3', true],
+      ['PogO', '≥0.2', true],
     ])
     expect(m.topEmotesExact).toBe(false)
     expect(m.topEmotes[0].title).toBe('KEKW: 48 uses in this bar, 4 a minute')
@@ -145,7 +147,8 @@ describe('buildHubV5BarCard (L1, bar-lock board 11-01)', () => {
         moment({ login: undefined, at: T0 + 3 * MIN }),
       ],
     })!
-    expect([...m.hubMoments].sort()).toEqual(['soda', 'xqc'])
+    expect([...m.hubMoments.keys()].sort()).toEqual(['soda', 'xqc'])
+    expect(m.hubMoments.get('xqc')!.streamId).toBe('s1')
   })
 
   it('shows 7TV and other only when every bucket certifies complete provider counts', () => {
@@ -187,6 +190,22 @@ describe('hubV5BarChats', () => {
 
   it('breaks a tie by the earlier minute', () => {
     expect(hubV5BarChats([row('late', 50, T0 + MIN), row('early', 50, T0)]).map((r) => r.login)).toEqual(['early', 'late'])
+  })
+})
+
+describe('hubV5BarRest', () => {
+  const rows = [{ chatPerMin: 300 }, { chatPerMin: 200 }] as HubLivePulseMoment[]
+  it('is the bar less its listed chats, and says nothing where it cannot', () => {
+    expect(hubV5BarRest(1_200, rows)).toBe(700)
+    // busiest minutes can add up to more than the bar's average: no line, never a negative
+    expect(hubV5BarRest(400, rows)).toBeNull()
+    expect(hubV5BarRest(null, rows)).toBeNull()
+    expect(hubV5BarRest(1_200, [])).toBeNull()
+  })
+
+  it('has no bar average when some of its minutes were not measured', () => {
+    expect(card()!.chatPerMin).toBe(100)
+    expect(card({ points: [point(0)], endT: T0 + 12 * MIN })!.chatPerMin).toBeNull()
   })
 })
 

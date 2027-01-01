@@ -80,13 +80,12 @@ export async function launchExtensionContext(
         ? ['--enable-unsafe-extension-debugging']
         : [`--disable-extensions-except=${EXTENSION_DIST_DIR}`, `--load-extension=${EXTENSION_DIST_DIR}`]),
       '--disable-blink-features=AutomationControlled',
-      // A tab the extension opens with chrome.tabs.create starts navigating
-      // before Playwright can route it, so a fixture run would otherwise load
-      // the real website. Specs still stub it with context.route; this only
-      // guarantees the exact website and Stripe destination hosts can never
-      // be reached (the API host remains mocked separately). No test purchase
-      // or Customer Portal request may reach a provider from this harness.
-      '--host-resolver-rules=MAP streampulse.stream ~NOTFOUND, MAP checkout.stripe.com ~NOTFOUND, MAP billing.stripe.com ~NOTFOUND',
+      // A fixture run reaches no host at all: what a spec does not route has no
+      // address. That covers a tab the extension opens with chrome.tabs.create
+      // (it starts navigating before Playwright can route it), every purchase
+      // and Customer Portal page, and Twitch's and the emote hosts' pictures,
+      // so a run gives one answer with or without a network.
+      '--host-resolver-rules=MAP * ~NOTFOUND',
     ],
     viewport,
     deviceScaleFactor,
@@ -94,6 +93,7 @@ export async function launchExtensionContext(
     recordVideo: { dir: videoDir, size: viewport },
   })
 
+  await showSeeThroughLook(context)
   if (loadViaCdp) await loadUnpackedExtensionViaCdp(context)
 
   const serviceWorker = await waitForExtensionServiceWorker(context)
@@ -101,6 +101,22 @@ export async function launchExtensionContext(
   const page = context.pages()[0] ?? (await context.newPage())
 
   return { context, page, userDataDir, extensionId, serviceWorker, videoDir }
+}
+
+/**
+ * With Windows' transparency switched off, Chrome asks pages for their solid
+ * look, so a run on such a PC never sees the see-through one that GitHub's
+ * runner and most viewers get. Every page asks for the see-through look here; a
+ * spec that wants the solid one sets the feature again on its own CDP session.
+ */
+async function showSeeThroughLook(context: BrowserContext): Promise<void> {
+  const show = async (page: Page) => {
+    const session = await context.newCDPSession(page)
+    await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }] })
+  }
+  // A page can close before the session opens.
+  context.on('page', page => void show(page).catch(() => undefined))
+  await Promise.all(context.pages().map(show))
 }
 
 /**
@@ -117,7 +133,7 @@ export function loadsExtensionViaCdp(channel: string | undefined, executablePath
   return !executablePath && !!channel && /^(chrome|msedge)(-|$)/.test(channel)
 }
 
-async function loadUnpackedExtensionViaCdp(context: BrowserContext): Promise<void> {
+export async function loadUnpackedExtensionViaCdp(context: BrowserContext): Promise<void> {
   const browser = context.browser()
   if (!browser) throw new Error('Persistent context has no browser handle for the CDP extension load')
   const session = await browser.newBrowserCDPSession()
@@ -160,7 +176,7 @@ export async function seedExtensionStorage(
     sidebarTab: seed.sidebarTab ?? 'pulse',
     autoUpdateEnabled: seed.autoUpdateEnabled ?? true,
     pollIntervalMs: seed.pollIntervalMs ?? 60_000,
-    themePreference: seed.themePreference ?? 'aurora',
+    themePreference: seed.themePreference ?? 'white',
     densityPreference: seed.densityPreference ?? 'comfortable',
     chatClosedPulseDockEnabled: seed.chatClosedPulseDockEnabled ?? false,
     defaultChartWindow: seed.defaultChartWindow ?? 'full',

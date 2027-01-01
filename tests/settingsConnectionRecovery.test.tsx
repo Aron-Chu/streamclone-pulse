@@ -63,7 +63,7 @@ describe('settings connection recovery', () => {
     expect(button.disabled).toBe(false)
   })
 
-  it('announces a failed Account & Supporter outside the button and keeps it retryable', async () => {
+  it('announces a failed Supporter outside the button and keeps it retryable', async () => {
     vi.mocked(sendBackgroundMessage).mockImplementation(async ({ type }) => type === 'HEALTH'
       ? { type: 'HEALTH', ok: true }
       : { ok: false, error: 'extension_context_invalidated' })

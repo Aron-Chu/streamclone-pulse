@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 import {
   displayMomentReasonLabel,
   formatMomentClock,
-  momentClockDisplay,
   reactionAnalyticalOffset,
   type LiveHeatPoint,
 } from '@streampulse/pulse-core'
@@ -10,7 +9,6 @@ import type { AwayCardProps } from '../shared/awayCardContract.ts'
 import { awayDurationText } from './awayNote.ts'
 import { BrandMark, HideIcon, PlayIcon } from './dockIcons.tsx'
 import type { JumpNote, JumpPromise } from './jumpMomentAction.ts'
-import { MomentTime } from './MomentTime.tsx'
 import { momentReasonLabelStyle } from './momentReasonStyles.ts'
 import { formatCount } from './mostReacted.ts'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
@@ -20,10 +18,9 @@ import { t } from './uiText.ts'
 /** Moments the open list shows; Pulse lists the rest. */
 const ROWS = 4
 
-/** "6m ago" from where the stream is now, after a quiet 'about' when only the moment's minute is known. */
+/** "6m ago" from where the stream is now. Whole minutes, so it needs no 'about': that is as close as a moment's minute is known. */
 function When({ point, now }: { point: LiveHeatPoint; now: number }) {
-  const text = ago(now - reactionAnalyticalOffset(point))
-  return <span className="pulse-mini-moment-time"><MomentTime text={text} about={momentClockDisplay(point).approximate && text !== 'just now'} /></span>
+  return <span className="pulse-mini-moment-time">{ago(now - reactionAnalyticalOffset(point))}</span>
 }
 
 /** '312 chat/min' as the moment's minute card writes it; nothing when the count is unknown or 0. */
@@ -56,8 +53,8 @@ function Face({ point, backendUrl, tile = false }: { point: LiveHeatPoint; backe
  * While you were away (away card board ★E1, 11 Dec), in content/away-card.js:
  * the moments a live stream had while its tab was hidden, where the mini dock
  * sits above Twitch's chat box. With one, the card opens Pulse and its play
- * button plays it. With more, the card opens into them, biggest first, and
- * each row plays its moment with the panel's own Jump; See them in Pulse opens
+ * button plays it. With more, the card opens into the biggest few in the order
+ * they happened, the biggest one marked, and each row plays its moment with the panel's own Jump; See them in Pulse opens
  * the Pulse tab. × only closes it.
  */
 export function AwayCard({
@@ -84,6 +81,8 @@ export function AwayCard({
   const { top } = note
   const many = note.count > 1
   const now = nowOffset ?? top.offsetSeconds
+  // The biggest few, oldest first: by size alone the times jump about and read as no order at all.
+  const listed = note.moments.slice(0, ROWS).sort((a, b) => a.offsetSeconds - b.offsetSeconds)
   // Screen readers hear the emote's name; the tooltips leave it out, as the card shows the emote, not its name (Aron).
   const led = (point: LiveHeatPoint, named: boolean) => (named && point.topEmotes[0] ? `, led by ${point.topEmotes[0].name}` : '')
   const sentenceOf = (named: boolean) => `While you were away, ${awayDurationText(note.awayMinutes)}: ${many ? `${note.count} moments, biggest at` : '1 moment, at'} ${formatMomentClock(top)}${led(top, named)}.`
@@ -161,8 +160,8 @@ export function AwayCard({
           <span className="pulse-mini-moment-detail">
             {many ? (
               <>
-                <When point={top} now={now} />
-                {' · '}
+                {/* Open, the rows give the times. */}
+                {open ? null : <><When point={top} now={now} />{' · '}</>}
                 <span className="pulse-awaycard-count">
                   {note.count} moments
                   <svg className="pulse-awaycard-caret" width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden>
@@ -196,13 +195,14 @@ export function AwayCard({
         <div ref={list} className="pulse-awaycard-list" id={listId}>
           <div>
             <ul className="pulse-awaycard-rows" aria-label="Moments while you were away">
-              {note.moments.slice(0, ROWS).map(point => (
+              {listed.map(point => (
                 <li key={point.offsetSeconds}>
                   <button type="button" className="pulse-awaycard-row" onClick={() => play(point)} title={jumpName(point, false)} aria-label={jumpName(point)}>
                     <Face point={point} backendUrl={backendUrl} />
                     <span className="pulse-mini-moment-detail">
                       <When point={point} now={now} />
                       <Rest point={point} />
+                      {point === top ? <span className="pulse-awaycard-top"> · biggest</span> : null}
                     </span>
                     <span className="pulse-awaycard-play" aria-hidden="true"><PlayIcon /></span>
                   </button>

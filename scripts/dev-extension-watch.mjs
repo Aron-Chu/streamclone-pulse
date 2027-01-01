@@ -32,11 +32,14 @@ const children = [
   spawnWatch(['build', '--watch', '--config', 'vite.afterglow.config.ts'], 'afterglow'),
   spawnWatch(['build', '--watch', '--config', 'vite.wallpaper.config.ts'], 'wallpaper'),
   spawnWatch(['build', '--watch', '--config', 'vite.wallpaperCity.config.ts'], 'wallpaper-city'),
+  spawnWatch(['build', '--watch', '--config', 'vite.wallpaperScenes.config.ts'], 'wallpaper-scenes'),
+  spawnWatch(['build', '--watch', '--config', 'vite.chatFrames.config.ts'], 'chat-frames'),
   spawnWatch(['build', '--watch', '--config', 'vite.chatEffects.config.ts'], 'chat-effects'),
   spawnWatch(['build', '--watch', '--config', 'vite.momentFrames.config.ts'], 'moment-frames'),
   spawnWatch(['build', '--watch', '--config', 'vite.catchMeUp.config.ts'], 'catch-me-up'),
   spawnWatch(['build', '--watch', '--config', 'vite.settingsWindow.config.ts'], 'settings-window'),
   spawnWatch(['build', '--watch', '--config', 'vite.recap.config.ts'], 'recap'),
+  spawnWatch(['build', '--watch', '--config', 'vite.recapBest.config.ts'], 'recap-best'),
   spawnWatch(['build', '--watch', '--config', 'vite.panelArrange.config.ts'], 'panel-arrange'),
   spawnWatch(['build', '--watch', '--config', 'vite.topSlot.config.ts'], 'top-slot'),
   spawnWatch(['build', '--watch', '--config', 'vite.myMoments.config.ts'], 'my-moments'),
@@ -45,6 +48,11 @@ const children = [
   spawnWatch(['build', '--watch', '--config', 'vite.topMore.config.ts'], 'top-more'),
   spawnWatch(['build', '--watch', '--config', 'vite.clipPress.config.ts'], 'clip-press'),
   spawnWatch(['build', '--watch', '--config', 'vite.awayCard.config.ts'], 'away-card'),
+  spawnWatch(['build', '--watch', '--config', 'vite.chatPage.config.ts'], 'chat-page'),
+  spawnWatch(['build', '--watch', '--config', 'vite.glass.config.ts'], 'glass'),
+  spawnWatch(['build', '--watch', '--config', 'vite.liveCards.config.ts'], 'live-cards'),
+  spawnWatch(['build', '--watch', '--config', 'vite.theatreChat.config.ts'], 'theatre-chat'),
+  spawnWatch(['build', '--watch', '--config', 'vite.motion.config.ts'], 'motion'),
 ]
 
 function shutdown(code = 0) {

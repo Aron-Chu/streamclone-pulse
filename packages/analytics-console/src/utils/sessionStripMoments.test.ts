@@ -3,6 +3,7 @@ import { OPENING_STREAM_EDGE, recapMomentAnalyticalOffset, streamEdgesFor } from
 import type { PulseStreamRecap } from '../apiTypes.ts'
 import {
   getStripPinHover,
+  orderStripMomentsByChat,
   SESSION_PIN_COUNT,
   sessionStreamEdges,
   sessionStripMoments,
@@ -11,6 +12,7 @@ import {
   stripMomentEmotes,
   subscribeStripPinHover,
 } from './sessionStripMoments.ts'
+import { buildSelectedMomentDisplay } from './selectedMomentDisplay.ts'
 import {
   STRIP_HEATMAP,
   STRIP_RECAP,
@@ -55,6 +57,33 @@ describe('sessionStripMoments', () => {
     const snapshot = stripMomentEmotes({ moment: aligned, rollups: [], streamStartedAt: STRIP_STARTED_AT, topEmotesCatalog: STRIP_TOP_EMOTES })
     expect(snapshot.exact).toBe(false)
     expect(snapshot.emotes[0]?.name).toBe('KEKW')
+  })
+
+  describe('an emote the minute left out (HasanAbi, 31 Dec: /minutes names only the stream\'s 15 most used)', () => {
+    const minute = { minuteTs: new Date(Date.parse(STRIP_STARTED_AT) + 600_000).toISOString(), chatCount: 697, totalEmoteCount: 320, emotes: { LULE: 60, KEKW: 31 } }
+    const spike = { offsetSeconds: 600, score: 99, reasons: ['emote_spike'], chatCount: 697, emoteCount: 320, topEmotes: [{ code: 'hasSpin', count: 210 }, { code: 'LULE', count: 60 }] }
+    const names = (moment = spike, rollup = minute) => stripMomentEmotes({ moment, rollups: [rollup], streamStartedAt: STRIP_STARTED_AT }).emotes.map(({ name, count }) => [name, count])
+
+    it('leads the row when the minute counted it without a name', () => {
+      expect(names()).toEqual([['hasSpin', 210], ['LULE', 60], ['KEKW', 31]])
+    })
+
+    it('stays out when the unnamed uses have no room for it', () => {
+      expect(names({ ...spike, topEmotes: [{ code: 'hasSpin', count: 300 }] })).toEqual([['LULE', 60], ['KEKW', 31]])
+    })
+
+    it('stays out when the snapshot counted the minute at another time', () => {
+      expect(names({ ...spike, emoteCount: 300 })).toEqual([['LULE', 60], ['KEKW', 31]])
+    })
+
+    it('shows the same emotes on the picked-moment card', () => {
+      const card = buildSelectedMomentDisplay({ rollup: minute, rollups: [minute], startedAt: STRIP_STARTED_AT, vodLinkState: { status: 'linked', vodId: '1', label: '', detail: '' }, recapMoment: spike })
+      expect(card.momentEmotes.map(({ name, count }) => [name, count])).toEqual(names())
+    })
+
+    it('keeps the minute\'s own names beside it when the minute named under a quarter of its uses', () => {
+      expect(names({ ...spike, emoteCount: 434 }, { ...minute, totalEmoteCount: 434 })).toEqual([['hasSpin', 210], ['LULE', 60], ['KEKW', 31]])
+    })
   })
 
   it('uses the recap’s names when the measured minute names under a quarter of its emote uses', () => {
@@ -120,5 +149,30 @@ describe('stream edges on the strip', () => {
     expect(offsets(true)).toEqual([1_800, 60, 3_540])
     // Live, only the opening edge applies.
     expect(offsets(false)).toEqual([3_540, 1_800, 60])
+  })
+})
+
+describe("the session layout v2's chat order (top 3 by chat a minute)", () => {
+  const m = (offsetSeconds: number, score: number, chatCount?: number, streamEdge?: 'opening' | 'closing') =>
+    ({ offsetSeconds, score, chatCount, streamEdge }) as never
+  it('ranks by measured chat a minute, puts uncounted moments after counted ones and stream edges last', () => {
+    const ordered = orderStripMomentsByChat([m(10, 99, 300), m(20, 90), m(30, 80, 719), m(40, 70, 900, 'opening'), m(50, 60, 500)])
+    expect(ordered.map((x: { offsetSeconds: number }) => x.offsetSeconds)).toEqual([30, 50, 10, 20, 40])
+  })
+  it('ranks a missing recap count by the same measured minute as its card', () => {
+    const streamStartedAt = '2026-10-10T10:00:00Z'
+    const rollups = [{ minuteTs: '2026-10-10T10:05:00Z', chatCount: 90 }]
+    const ranked = orderStripMomentsByChat([m(180, 99, 30), m(300, 70)], { rollups, streamStartedAt })
+    expect(ranked.map(moment => moment.offsetSeconds)).toEqual([300, 180])
+  })
+  it('keeps the strip order for ties', () => {
+    const ordered = orderStripMomentsByChat([m(10, 99, 300), m(20, 90, 300), m(30, 80)])
+    expect(ordered.map((x: { offsetSeconds: number }) => x.offsetSeconds)).toEqual([10, 20, 30])
+  })
+  it("leaves the shipped order alone unless asked, so pin N stays card N in both", () => {
+    const args = { recap: STRIP_RECAP, hasReactionCoverage: stripHasReactionCoverage(STRIP_RECAP), heatmapPoints: STRIP_HEATMAP, streamStartedAt: STRIP_STARTED_AT, topEmotesCatalog: STRIP_TOP_EMOTES }
+    const shipped = sessionStripMoments(args)
+    expect(sessionStripMoments({ ...args, order: 'rank' })).toEqual(shipped)
+    expect(sessionStripMoments({ ...args, order: 'chat' })).toEqual(orderStripMomentsByChat(shipped))
   })
 })

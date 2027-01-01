@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
+import { sameEmoteKey } from '@streampulse/pulse-core'
 import type { AnalyticsTopEmote } from '../../apiTypes.ts'
+import { emoteProviderField, emoteShareLabel, type SessionLayout } from '../../utils/sessionLayout.ts'
 import { parseEmoteKey } from '../../emoteUtils.ts'
 import { useEdgeFade } from '../../hooks/useSessionColumnFill.ts'
 import { count, getEmoteImageUrl } from '../../utils/consoleFormat.ts'
@@ -8,6 +10,18 @@ import { EmoteProviderBadge } from './ConsoleBits.tsx'
 import { emoteChartColorForKey, emoteChipSelectionStyle } from './chartTheme.ts'
 
 const GRID = 'grid grid-cols-[minmax(0,1fr)_4.5rem_3.5rem] gap-2'
+/** v2: emote, provider mark, uses, share of the stream's emote uses. */
+const GRID_V2 = 'grid grid-cols-[minmax(0,1fr)_4.25rem_3.25rem_3rem] gap-2'
+const PROVIDER_NAMES = { twitch: 'Twitch', seventv: '7TV', bttv: 'BTTV', ffz: 'FFZ', other: 'Other' } as const
+
+/** The key in `keys` that names this emote: the same key, else the same emote under another key form (sameEmoteKey). */
+function keyIn(keys: Iterable<string>, key: string): boolean {
+  for (const k of keys) if (k === key || sameEmoteKey(k, key)) return true
+  return false
+}
+function plottedKeyFor(plottedKeys: readonly string[], key: string): string | undefined {
+  return plottedKeys.find(k => k === key) ?? plottedKeys.find(k => sameEmoteKey(k, key))
+}
 
 export function TopEmoteTable({
   emotes,
@@ -15,6 +29,8 @@ export function TopEmoteTable({
   plottedKeys,
   onSelect,
   embedded = false,
+  layout = 'shipped',
+  shareTotal,
 }: {
   emotes: AnalyticsTopEmote[]
   /** User toggled selection (may be empty while auto-plot fills chart). */
@@ -23,7 +39,15 @@ export function TopEmoteTable({
   plottedKeys: string[]
   onSelect: (key: string) => void
   embedded?: boolean
+  /**
+   * The session layout v2: rows match the chart's keys as the plot strip does (sameEmoteKey, not only the exact
+   * key), and carry the emote map's provider mark and their share of the stream's emote uses.
+   */
+  layout?: SessionLayout
+  /** v2: the stream's emote uses (the Emote uses tile), so a share is of all of them, not of the listed rows. */
+  shareTotal?: number
 }) {
+  const v2 = layout === 'v2'
   const fadeRef = useEdgeFade<HTMLDivElement>()
   const plottedSet = new Set(plottedKeys)
   if (!emotes.length) {
@@ -42,11 +66,15 @@ export function TopEmoteTable({
       </div>
     )
   }
+  const listed = v2 ? emotes.reduce((sum, emote) => sum + (emote.count > 0 ? emote.count : 0), 0) : 0
+  const total = v2 ? Math.max(listed, shareTotal != null && shareTotal > 0 ? shareTotal : 0) : 0
+  const grid = v2 ? GRID_V2 : GRID
   const rows = emotes.slice(0, 20).map((emote) => {
     const imageUrl = getEmoteImageUrl(emote)
-    const isSelected = selected.has(emote.key)
-    const isPlotted = plottedSet.has(emote.key)
-    const plotColor = isPlotted ? emoteChartColorForKey(emote.key, plottedKeys) : undefined
+    const isSelected = v2 ? keyIn(selected, emote.key) : selected.has(emote.key)
+    const plotKey = v2 ? plottedKeyFor(plottedKeys, emote.key) : (plottedSet.has(emote.key) ? emote.key : undefined)
+    const isPlotted = plotKey != null
+    const plotColor = isPlotted ? emoteChartColorForKey(plotKey, plottedKeys) : undefined
     const chipStyle = emoteChipSelectionStyle(plotColor, { selected: isSelected, plotted: isPlotted })
     const provider = emote.provider || parseEmoteKey(emote.key).provider
     return (
@@ -57,7 +85,7 @@ export function TopEmoteTable({
         // d3-v2 session-original: a row is a toggle; pressed = plotted on the chart.
         aria-pressed={isPlotted}
         data-emote-row
-        className={`${GRID} min-h-11 w-full items-center border-b border-white/5 px-2 py-1.5 text-left text-xs last:border-b-0 transition hover:bg-white/[0.06]`}
+        className={`${grid} min-h-11 w-full items-center border-b border-white/5 px-2 py-1.5 text-left text-xs last:border-b-0 transition hover:bg-white/[0.06]`}
         style={{
           '--c': plotColor,
           backgroundColor: chipStyle.backgroundColor,
@@ -78,24 +106,35 @@ export function TopEmoteTable({
             {emote.name}
           </span>
         </span>
-        <span className="flex shrink-0 items-center">
+        {v2 ? (
+          <span className="ssl-prov" data-field={emoteProviderField(provider)} data-emote-provider>
+            <i aria-hidden="true" />
+            {PROVIDER_NAMES[emoteProviderField(provider)]}
+          </span>
+        ) : <span className="flex shrink-0 items-center">
           {provider && provider !== 'unknown' ? (
             <EmoteProviderBadge provider={provider} />
           ) : (
             <span className="text-xs text-zinc-400">—</span>
           )}
-        </span>
+        </span>}
         <span className="shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-zinc-400">
           {count(emote.count)}
         </span>
+        {v2 ? (
+          <span className="ssl-share" data-emote-share style={{ '--ssl-share': `${total > 0 ? Math.min(100, (emote.count / total) * 100) : 0}%` } as CSSProperties}>
+            <span className="sr-only">, </span>{emoteShareLabel(emote.count, total) ?? '—'}<span className="sr-only"> of emote uses</span>
+          </span>
+        ) : null}
       </button>
     )
   })
   const header = (
-    <div className={`${GRID} border-b border-white/10 px-2 py-1.5 text-xs font-semibold text-zinc-400`} data-emote-table-header>
+    <div className={`${grid} border-b border-white/10 px-2 py-1.5 text-xs font-semibold text-zinc-400`} data-emote-table-header>
       <span>Emote</span>
       <span>Provider</span>
       <span className="text-right">Uses</span>
+      {v2 ? <span className="text-right">Share</span> : null}
     </div>
   )
   if (!embedded) {

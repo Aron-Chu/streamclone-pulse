@@ -113,7 +113,9 @@ describe('Supporter legal copy', () => {
     expect(terms).toContain('Stripe handles payment and shows the total, including any tax, before you pay.')
     const body = screen.getByTestId('supporter-offer').textContent ?? ''
     expect(body.match(/US\$4\.99/g)).toHaveLength(1)
-    expect(body).toMatch(/There’s no public chat badge\. That’s everything Supporter adds\./)
+    expect(body).toMatch(/There’s no public chat badge\./)
+    // The extension also advertises Supporter wallpapers, so the page counts nothing and calls no list complete (12-31).
+    expect(body).not.toMatch(/four looks|everything Supporter adds/)
     expect(body).not.toMatch(/at no extra cost/i)
     // Grace, refunds, disputes and the renewal window are in the linked Terms and refund policy.
     expect(screen.getByRole('link', { name: 'Cancellation & refunds' }).getAttribute('href')).toBe('/refunds')
@@ -167,7 +169,9 @@ describe('Supporter legal copy', () => {
     render(<MemoryRouter><Supporter /></MemoryRouter>)
     expect(screen.getByRole('link', { name: 'Get the extension' }).getAttribute('href')).toMatch(/^https:\/\/chromewebstore\.google\.com\//)
     const offer = screen.getByTestId('supporter-availability').textContent
-    expect(offer).toContain('Start 14-day trial')
+    // True for the released version and for the next one, whichever the visitor has.
+    expect(offer).toMatch(/In version 0\.3\.3 and earlier, choose Start 14-day trial/)
+    expect(offer).toMatch(/In newer versions, choose\s+Use on Twitch\. The looks are free until Supporter goes on sale\./)
     expect(offer).toContain('No card or sign-in is required')
     expect(offer).not.toContain('Become a Supporter')
     expect(screen.queryByRole('link', { name: 'Use a StreamPulse website account' })).toBeNull()

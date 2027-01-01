@@ -23,7 +23,7 @@ export function portalReleaseShort(): string {
  * only: scrubPortalEvent still drops every event raised on them.
  */
 const STATIC_ROUTE_NAMES = new Set([
-  '/', '/help', '/docs', '/status', '/privacy', '/terms', '/refunds', '/support', '/feedback', '/discord',
+  '/', '/help', '/docs', '/docs/api', '/docs/connector', '/status', '/privacy', '/terms', '/refunds', '/support', '/feedback', '/discord',
   '/supporter', '/supporter/thanks', '/changelog', '/brainchat',
   '/analytics', '/analytics/streams', '/analytics/moments', '/analytics/explore', '/analytics/newsroom',
   '/account', '/account/moments',

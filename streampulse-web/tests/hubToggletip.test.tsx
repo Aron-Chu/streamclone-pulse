@@ -165,7 +165,7 @@ describe('d3 hub tokens (F2)', () => {
     .replace(/\/\*[\s\S]*?\*\//g, '')
 
   it('maps --sp-serif to the Inter stack under the hub scope', () => {
-    expect(css).toMatch(/--sp-font:\s*"Inter",\s*system-ui,\s*sans-serif;/)
+    expect(css).toMatch(/--sp-font:\s*"Inter",\s*"Inter Fallback",\s*"Inter Fallback Roboto",\s*system-ui,\s*sans-serif;/)
     expect(css).toMatch(/--sp-serif:\s*var\(--sp-font\);/)
     expect(css).not.toMatch(/Georgia|serif"|Newsreader|ui-serif/)
     expect(css).not.toMatch(/:root/)

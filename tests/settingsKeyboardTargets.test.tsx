@@ -82,6 +82,29 @@ const press = (target: Element, key: string) => act(async () => {
 })
 
 describe('choice groups are radio groups', () => {
+  it('leave a choice that opens its own place alone while arrows pass over it or away from it', async () => {
+    const options = [{ value: 'a', label: 'Plain' }, { value: 'b', label: 'Light' }, { value: 'c', label: 'Wallpaper', opens: true as const }]
+    const changed = vi.fn()
+    const draw = (value: string) => <ChoicePicker kind="density" groupLabel="Test" options={options} value={value} onChange={changed} />
+    // A wallpaper is on: an arrow only moves the focus, and Enter or a click picks.
+    const on = await mount(draw('c'))
+    const radios = [...on.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    radios[2].focus()
+    await press(radios[2], 'ArrowLeft')
+    expect(document.activeElement).toBe(radios[1])
+    expect(changed).not.toHaveBeenCalled()
+    await act(async () => { radios[1].click() })
+    expect(changed.mock.calls).toEqual([['b']])
+    // Plain is on: an arrow onto Wallpaper does not open the pictures.
+    changed.mockClear()
+    const off = await mount(draw('b'))
+    const others = [...off.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    others[1].focus()
+    await press(others[1], 'ArrowRight')
+    expect(document.activeElement).toBe(others[2])
+    expect(changed).not.toHaveBeenCalled()
+  })
+
   it('have one tab stop on the chosen option, and arrows, Home and End move and choose', async () => {
     const changes: string[] = []
     const host = await mount(<Picker onChange={next => changes.push(next)} />)
@@ -151,22 +174,20 @@ describe('settings page keyboard and targets', () => {
     await act(async () => { tabs(host).find(tab => tab.textContent === 'Updates & help')!.click() })
     for (let k = 0; k < 4; k++) await act(async () => { await Promise.resolve() })
     expect(host.querySelector('[data-sw-row="version"] strong')?.textContent).toBe('StreamPulse 0.2.8')
-    expect(host.textContent?.match(/0\.2\.8/g)).toHaveLength(2) // the version card and the v0.2.8 release row
+    expect(host.textContent?.match(/0\.2\.8/g)).toHaveLength(1) // the version card; every release is on the site
     expect(host.querySelector('[data-sw-row="whatsNew"] .pulse-changelog-version')).toBeNull()
   })
 
-  it('lands #moments-storage on My Moments history in Privacy & data, taking focus only when the address changes after load', async () => {
+  it('lands #moments-storage on My Moments history, under the list in My Moments, taking focus only when the address changes after load', async () => {
     const flush = async () => { for (let k = 0; k < 4; k++) await act(async () => { await Promise.resolve() }) }
     // Opened at the address: the row is lit, and focus stays where the browser put it.
     window.history.replaceState(null, '', '/options/index.html#moments-storage')
     const opened = await mount(<StreamPulsePage />)
     await flush()
     expect(window.location.hash).toBe('#moments-storage')
-    expect(opened.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Privacy & data')
+    expect(opened.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('My Moments')
     expect(opened.querySelector('[data-sw-row="history"]')?.hasAttribute('data-found')).toBe(true)
     expect(opened.querySelector('[role="tabpanel"]')!.contains(document.activeElement)).toBe(false)
-    // The page's own intro: nothing here opens somewhere else.
-    expect(opened.querySelector('.pulse-sw-intro')?.textContent).toBe('What Pulse keeps, and how to remove it.')
     for (const cleanup of cleanups.splice(0)) cleanup()
 
     // Reached from another section: the row is lit and focus moves into it.
@@ -256,14 +277,14 @@ describe('settings page stylesheet', () => {
     expect(rulesFor(hostStyles, '.pulse-settings-choice-grid[data-kind="density"] button:focus-visible').join('')).toMatch(/outline-offset:\s*2px/)
   })
 
-  it('reads the section intro at 13 px on the page, between the hints and the section heading', () => {
-    expect(rulesFor(hostStyles, '.pulse-sw[data-sw-surface="page"] .pulse-sw-intro').join('')).toMatch(/font-size:\s*13px/)
-    expect(rulesFor(SETTINGS_WINDOW_CSS, '.pulse-sw-hint').join('')).toMatch(/font-size:\s*11px/)
-    expect(rulesFor(hostStyles, '.pulse-sw[data-sw-surface="page"] .pulse-sw-h').join('')).toMatch(/font-size:\s*22px/)
+  it('reads the section intro at 14 px, between the hints and the section heading', () => {
+    expect(rulesFor(SETTINGS_WINDOW_CSS, '.pulse-sw .pulse-sw-intro').join('')).toMatch(/font-size:\s*14px/)
+    expect(SETTINGS_WINDOW_CSS).toContain('.pulse-sw :is(.pulse-sw-hint, .pulse-sw-card .pulse-settings-hint) { font-size: 13px; }')
+    expect(rulesFor(SETTINGS_WINDOW_CSS, '.pulse-sw .pulse-sw-h').join('')).toMatch(/font-size:\s*28px/)
   })
 
   it('puts the skip link on the strong accent, which white text reads on at 4.5:1', () => {
-    expect(rulesFor(hostStyles, '.pulse-settings-skip-link').join('')).toMatch(/background:\s*var\(--pulse-accent-strong, #7c3aed\)/)
+    expect(rulesFor(hostStyles, '.pulse-settings-skip-link').join('')).toMatch(/background:\s*var\(--pulse-accent-strong, #fff\)/)
   })
 
   it('sets setting names at 14 px semibold and hints at 13 px, with sentence-case card titles', () => {

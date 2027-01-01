@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Locator, Page, Worker } from '@playwright/test'
 import { test, expect } from '../helpers/testFixtures.ts'
-import { EARLY_ACCESS, LOOKS_BUTTON, OFFER_LINE } from '../helpers/earlyAccess.ts'
+import { EARLY_ACCESS, OFFER_LINE, USE_BUTTON } from '../helpers/earlyAccess.ts'
 import { EXTENSION_DIST_DIR } from '../helpers/extensionContext.ts'
 
 // §6/§7 evidence uses the actual packaged options page and worker. These are
@@ -158,6 +158,8 @@ for (const state of CASES) {
     const expectedLink = mismatchRepresentable ? state.link : 'Billing and receipts on Stripe'
     // The card shows where it has something to say: a member, a past member, or why this browser was signed out.
     const expectCard = Boolean(expectedPrincipal || expectedLink) || state.setup === 'revoked'
+    // A member's one button rests once their look is on Twitch.
+    const member = expectedJourney === 'active'
     const membership = snapshot(state)
     const requests: Array<{ path: string; method: string; status: number }> = []
     await extension.context.route(`${API}/v1/**`, async route => {
@@ -214,11 +216,13 @@ for (const state of CASES) {
       await expect(page.locator('.pulse-supporter-stage-status')).toHaveCount(expectCard ? 0 : 1)
       // While membership can't be read the looks are paused: the banner promises no try, and has no button.
       // During early access the looks are lent through it instead, so the banner keeps its early-access line and button.
-      if (expectedJourney === 'membership-unknown') await expect(page.locator('.pulse-supporter-stage-status')).toHaveText(EARLY_ACCESS ? OFFER_LINE : "Supporter isn't on sale yet.")
+      if (expectedJourney === 'membership-unknown') await expect(page.locator('.pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
       if (expectedPrincipal === '') {
         // A trial is opt-in and local. Never offer it on billing, revocation or unknown membership cards.
-        const offer = EARLY_ACCESS ? LOOKS_BUTTON : 'Start 14-day trial'
-        await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText(expectCard || (expectedJourney === 'membership-unknown' && !EARLY_ACCESS) ? [] : [offer])
+        await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText(member ? ['On Twitch now'] : expectCard ? [] : [USE_BUTTON])
+        if (member) await expect(page.locator('[data-supporter-use]')).toHaveAttribute('aria-disabled', 'true')
+        // Unread membership pauses the one button too.
+        if (expectedJourney === 'membership-unknown' && !EARLY_ACCESS) await expect(page.locator('[data-supporter-use]')).toBeDisabled()
         if (expectedLink) {
           const door = journey.getByRole('button', { name: expectedLink, exact: true }).or(journey.getByRole('link', { name: expectedLink, exact: true }))
           await expect(door).toHaveCount(1)
@@ -289,46 +293,40 @@ for (const state of CASES) {
         await expect(page.locator('.pulse-supporter-card')).toHaveCount(1)
         await expect(page.locator('.pulse-supporter-stage-status')).toHaveCount(state.setup === 'revoked' ? 0 : 1)
         if (state.setup === 'unlinked') await expect(journey.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
-        // During early access nothing is locked and Equip look saves in this profile.
-        if (EARLY_ACCESS) await expect(studio.locator('.pulse-supporter-lock-note')).toHaveCount(0)
-        else await expect(studio.locator('.pulse-supporter-lock-note')).toHaveText('Supporter looks. Click any to try it here.')
-        await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(EARLY_ACCESS ? 1 : 0)
         await expect(studio.locator('[data-supporter-finish-intent]')).toHaveCount(0)
-        // Each starter brings its own wallpaper (call 7 ★B), so the start (Swirling stars) is no tile and none reads
-        // Previewing; the default look in use is no tile either.
+        // No saved looks, so no tile claims to be on Twitch.
         await expect(studio.locator('[data-chip]')).toHaveCount(0)
-        await expect(studio.locator('.pulse-supporter-look-row > legend', { hasText: /^Motion$/ })).toHaveCount(1)
         await expect(studio.getByText(/^(Trying|Sample look)$/)).toHaveCount(0)
       }
       if (expectedJourney === 'membership-unknown' && EARLY_ACCESS) {
         // Early access lends the looks through a read that failed (Aron, 9 Dec: they all paused), and draws
         // no header light, so there's no Header style row.
         await expect(studio.getByRole('group', { name: 'Header style', exact: true })).toHaveCount(0)
-        for (const name of ['Your looks', 'Motion']) await expect(studio.getByRole('group', { name, exact: true })).toHaveJSProperty('disabled', false)
-        for (const set of await studio.locator('.pulse-wallpaper-set').all()) await expect(set).toHaveJSProperty('disabled', false)
+        await studio.getByRole('button', { name: /^Fine-tune/ }).click()
+        await expect(studio.locator('fieldset:disabled')).toHaveCount(0)
       } else if (expectedJourney === 'membership-unknown') {
         // Tabs filter the library without applying a look. Membership gates the choices in every tab.
         const library = studio.locator('.pulse-wallpaper-library')
         const pictures = library.getByRole('group', { name: 'All wallpapers', exact: true })
-        await expect(pictures.getByRole('radio')).toHaveCount(24)
+        await expect(pictures.getByRole('radio')).toHaveCount(25)
+        await studio.getByRole('button', { name: /^Fine-tune/ }).click()
         const sets = [
-          ...['Your looks', 'Motion'].map(name => studio.getByRole('group', { name, exact: true })),
+          ...['Motion', 'Title colour'].map(name => studio.locator('fieldset', { has: page.locator('legend', { hasText: name }) })),
           pictures,
         ]
         for (const group of sets) {
           await expect(group).toHaveJSProperty('disabled', true)
           for (const control of await group.locator('input, button').all()) await expect(control).toBeDisabled()
         }
-        await library.getByRole('tab', { name: /^Emotes/ }).click()
-        const filtered = library.getByRole('group', { name: 'Emotes wallpapers', exact: true })
-        await expect(filtered.getByRole('radio')).toHaveCount(5)
+        await library.getByRole('tab', { name: /^Your emotes/ }).click()
+        const filtered = library.getByRole('group', { name: 'Your emotes', exact: true })
+        await expect(filtered.getByRole('radio')).toHaveCount(6)
         await expect(filtered).toHaveJSProperty('disabled', true)
         for (const control of await filtered.locator('input, button').all()) await expect(control).toBeDisabled()
-        await library.getByRole('tab', { name: /^All,/ }).click()
-        await expect(studio.getByRole('group', { name: 'Islands', exact: true })).toHaveJSProperty('disabled', false)
+        await library.getByRole('tab', { name: 'All', exact: true }).click()
         await expect(studio.locator('[data-supporter-perk="backdrop"]')).toHaveCount(0)
         await expect(studio.locator('[data-chip]')).toHaveCount(0)
-        await expect(studio.getByRole('button', { name: /Equip look|Save for when|Use .*when Supporter starts|Clear choice/ })).toHaveCount(0)
+        await expect(studio.getByRole('button', { name: /Save for when|Use .*when Supporter starts|Clear choice/ })).toHaveCount(0)
       }
     }
     const views: Array<Record<string, unknown>> = []

@@ -97,7 +97,7 @@ export default function LiveCollectionWarmup({
 
       <div className="mt-4">
         <div className="mb-1.5 flex justify-between text-xs font-bold uppercase tracking-wide text-zinc-400">
-          <span>Minute buckets</span>
+          <span>Minutes counted</span>
           <span>
             {progress.readyMinutes} / {progress.targetMinutes}
           </span>
@@ -119,7 +119,7 @@ export default function LiveCollectionWarmup({
                   ? 'border-emerald-400/50 bg-emerald-400/80'
                   : 'border-white/10 bg-white/[0.04]'
               }`}
-              title={i < progress.readyMinutes ? 'Minute bucket ready' : 'Waiting for minute boundary'}
+              title={i < progress.readyMinutes ? 'Minute counted' : 'Not counted yet'}
             />
           ))}
         </div>

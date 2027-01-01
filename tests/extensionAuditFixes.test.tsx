@@ -73,8 +73,8 @@ describe('extensionAuditFixes (2026-09-04 audit resolution verification)', () =>
       root.render(<Probe />)
       await Promise.resolve()
     })
-    // The panel stays violet; the reader's accent paints only the active tab and the Hub button.
-    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#8b5cf6')
+    // The panel stays neutral; the reader's accent paints only the active tab and the Hub button.
+    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#ffffff')
     expect(document.documentElement.style.getPropertyValue('--pulse-user-accent')).toBe('#ea580c')
 
     sync.themePreference = 'azure'
@@ -86,7 +86,7 @@ describe('extensionAuditFixes (2026-09-04 audit resolution verification)', () =>
     })
     expect(host.querySelector('span')?.getAttribute('data-accent')).toBe('azure')
     // Repainted on document root:
-    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#8b5cf6')
+    expect(document.documentElement.style.getPropertyValue('--pulse-accent')).toBe('#ffffff')
     expect(document.documentElement.style.getPropertyValue('--pulse-user-accent')).not.toBe('#ea580c')
   })
 

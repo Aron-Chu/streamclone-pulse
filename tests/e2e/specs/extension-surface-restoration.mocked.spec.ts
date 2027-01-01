@@ -28,6 +28,8 @@ for (const placement of ['sidebar', 'right', 'bottom'] as const) {
     await expect(root.getByRole('combobox', { name: 'Default chart range' })).toHaveCount(0)
     await extension.page.keyboard.press('Escape')
     await expect(root.locator('#pulse-sw[open]')).toHaveCount(0)
+    // Twitch's own reset: without our !important the menu falls back to Times New Roman.
+    await extension.page.addStyleTag({ content: 'html,body,div{font:inherit}' })
     const range = root.getByRole('combobox', { name: 'Chart time range' })
     await range.click()
     const menu = root.getByRole('listbox', { name: 'Chart time range' })
@@ -86,12 +88,12 @@ test('spikes use contrasting symbols and preserve interaction', async ({ extensi
   await openTwitchChannel(extension.page)
   await waitForPulseRoot(extension.page)
   await extension.page.getByRole('button', { name: 'Show spike markers', exact: true }).click()
-  // An emote spike shows the face of the emote that led it; other spikes are a
-  // ring in their lane colour. The amber diamond is gone.
+  // Every spike shows the busiest emote of its minute, or its line's icon when
+  // none was recorded. Never a circle.
   const marker = extension.page.locator('[data-chart-moment-marker] [data-spike-symbol]').first()
   await expect(marker).toBeVisible()
-  await expect(marker).toHaveAttribute('data-spike-symbol', /^(face|ring)$/)
-  await expect(extension.page.locator('[data-spike-symbol="diamond"]')).toHaveCount(0)
+  await expect(marker).toHaveAttribute('data-spike-symbol', /^(face|icon)$/)
+  await expect(extension.page.locator('[data-chart-moment-marker] > circle')).toHaveCount(0)
   await extension.page.screenshot({ animations: 'disabled', path: info.outputPath('spike-symbols.png') })
   const hit = marker.locator('..')
   await hit.focus()

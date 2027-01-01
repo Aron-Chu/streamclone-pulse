@@ -156,16 +156,17 @@ describe('moment markers on the locked point', () => {
     />,
   )
 
-  it('lights the picked moment, not a neighbour sharing its drawn point', () => {
+  // Two moments on one drawn point share a spot, so only one emote shows: the picked one, else the stronger.
+  it('shows the picked moment, not a neighbour sharing its drawn point', () => {
     const html = render(findChartIndexByOffset(rollups.map(rollup => rollup.offsetSeconds), A, { bucketed: true }))
     expect(attr(html, 'data-chart-locked-index')).toBe('10')
     expect(markerState(html, A)).toBe('active')
-    expect(markerState(html, B)).toBe('resting')
+    expect(markerState(html, B)).toBeNull()
   })
 
   it('lights the moment in the pinned bucket after a chart pick', () => {
     const html = render(43)
-    expect(markerState(html, A)).toBe('resting')
+    expect(markerState(html, A)).toBeNull()
     expect(markerState(html, B)).toBe('active')
     expect(markerState(render(null), A)).toBe('resting')
   })

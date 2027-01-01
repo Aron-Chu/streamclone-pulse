@@ -57,7 +57,10 @@ test('Undo puts back a note kept on this device, for two minutes', async ({ exte
   const moments = await extension.context.newPage()
   await moments.goto(`chrome-extension://${extension.extensionId}/options/index.html#moments`)
   // ★M1: the one Saved card's ··· holds its note.
-  await moments.locator('.pl-mm-grid .pulse-mm-more').first().click()
+  const more = moments.locator('.pl-mm-grid .pulse-mm-more').first()
+  const size = (await more.boundingBox())!
+  expect(Math.min(size.width, size.height), 'the ··· is big enough to press').toBeGreaterThanOrEqual(24)
+  await more.click()
   await moments.locator('.pl-mm-menu').getByRole('button', { name: /^(Edit note|Note)$/ }).click()
   await moments.getByLabel('Your note').fill('clutch round')
   await moments.getByRole('button', { name: 'Save changes', exact: true }).click()

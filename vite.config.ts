@@ -40,10 +40,13 @@ function chromeExtensionPlugin() {
       await viteBuild({ configFile: resolve(__dirname, 'vite.wallpaper.config.ts') })
       // Emote City's drawing, asked for by the wallpaper engine the first time it draws Emote City; part of neither twitch.js nor wallpaper.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.wallpaperCity.config.ts') })
+      // The six redrawn wallpapers, asked for the same way the first time it draws one of them.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.wallpaperScenes.config.ts') })
       // Isolated from the main Twitch bundle; the worker registers it only
       // when a trusted list has entries to show.
       await viteBuild({ configFile: resolve(__dirname, 'vite.chatBadges.config.ts') })
-      // Chat effects (`gold:wave: hi`), registered while the viewer has them on; never part of content/twitch.js.
+      // Chat effects (`gold:wave: hi`), registered while the viewer has them on, with the frames' stylesheet in its own file; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.chatFrames.config.ts') })
       await viteBuild({ configFile: resolve(__dirname, 'vite.chatEffects.config.ts') })
       // Moment pictures, injected while Pulse shows; never part of content/twitch.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.momentFrames.config.ts') })
@@ -53,6 +56,8 @@ function chromeExtensionPlugin() {
       await viteBuild({ configFile: resolve(__dirname, 'vite.settingsWindow.config.ts') })
       // The panel's Stream recap and Past streams, injected when the panel first shows either; never part of content/twitch.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.recap.config.ts') })
+      // The recap's cover, Watch the best 5, watched card and story, injected with the recap; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.recapBest.config.ts') })
       // The panel's edit mode (hold to move), injected on the first hold or Arrange press; never part of content/twitch.js.
       await viteBuild({ configFile: resolve(__dirname, 'vite.panelArrange.config.ts') })
       // The top of the live panel (the emote tube and its widgets), injected when the panel first shows it; never part of content/twitch.js.
@@ -64,10 +69,19 @@ function chromeExtensionPlugin() {
       await viteBuild({ configFile: resolve(__dirname, 'vite.streamers.config.ts') })
       // The top's smaller widgets (Also in this game, Chant now, While you were away, Next moment), injected the first time one shows.
       await viteBuild({ configFile: resolve(__dirname, 'vite.topMore.config.ts') })
-      // The press of Twitch's own Clip control, injected when the pointer or focus first reaches the bar's Clip button.
+      // The selected replay handoff is injected only into the new, validated Twitch tab.
       await viteBuild({ configFile: resolve(__dirname, 'vite.clipPress.config.ts') })
       // The Chat tab's While you were away card, injected the first time it shows.
       await viteBuild({ configFile: resolve(__dirname, 'vite.awayCard.config.ts') })
+      // The panel's look: its glass bar and Stream light, injected once the panel is on the page; never part of content/twitch.js.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.glass.config.ts') })
+      // Catch up, the card that reacts to a spike and the Mini dock; then see-through chat in theatre mode, for the people who turn it on.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.liveCards.config.ts') })
+      await viteBuild({ configFile: resolve(__dirname, 'vite.theatreChat.config.ts') })
+      // How the panel moves.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.motion.config.ts') })
+      // Settings > Chat (every chat effect, drawn), injected when the Settings window opens.
+      await viteBuild({ configFile: resolve(__dirname, 'vite.chatPage.config.ts') })
 
       const dist = resolve(__dirname, 'dist')
       mkdirSync(dist, { recursive: true })
@@ -79,8 +93,7 @@ function chromeExtensionPlugin() {
       )
       // window-frame: My Moments framed in the panel's Settings window (src/windowFrame/).
       // window-frame/supporter: Supporter framed in the same window (board supporter-door ★2A).
-      // window-frame/in-chat: In chat framed beside it (board widgets-clip round 2 ★7A).
-      const pages = ['popup/index.html', 'options/index.html', 'window-frame/index.html', 'window-frame/supporter.html', 'window-frame/in-chat.html'] as const
+      const pages = ['popup/index.html', 'options/index.html', 'window-frame/index.html', 'window-frame/supporter.html'] as const
       for (const page of pages) {
         copyToDist(__dirname, page)
       }
@@ -88,6 +101,12 @@ function chromeExtensionPlugin() {
       for (const size of [16, 48, 128]) {
         copyFileSync(resolve(__dirname, `public/icons/icon${size}.png`), resolve(dist, `icons/icon${size}.png`))
       }
+      // Twitch brings Inter for the panel; our own pages (popup, options, window-frame) load this copy, or they fall back to the system font.
+      const inter = resolve(__dirname, 'node_modules/@fontsource-variable/inter')
+      mkdirSync(resolve(dist, 'fonts'), { recursive: true })
+      copyFileSync(resolve(inter, 'files/inter-latin-wght-normal.woff2'), resolve(dist, 'fonts/inter.woff2'))
+      copyFileSync(resolve(inter, 'LICENSE'), resolve(dist, 'fonts/Inter-LICENSE.txt'))
+      writeFileSync(resolve(dist, 'fonts/inter.css'), "@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url(inter.woff2) format('woff2')}\n")
     },
   }
 }
@@ -125,7 +144,6 @@ export default defineConfig({
         ),
         'window-frame/window-frame': resolve(__dirname, 'src/windowFrame/windowFrame.tsx'),
         'window-frame/supporter': resolve(__dirname, 'src/windowFrame/supporterFrame.tsx'),
-        'window-frame/in-chat': resolve(__dirname, 'src/windowFrame/inChatFrame.tsx'),
       },
       output: sharedOutput,
     },

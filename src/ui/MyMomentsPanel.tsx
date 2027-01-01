@@ -137,7 +137,7 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
     if (!open || !view || !bar || !shell) return
     const fit = () => {
       const top = shell.querySelector('.pulse-panel-body')?.getBoundingClientRect().top ?? shell.getBoundingClientRect().top
-      view.style.height = `${Math.max(120, bar.getBoundingClientRect().top - top)}px`
+      view.style.height = `${Math.max(120, bar.getBoundingClientRect().bottom + 14 - top)}px`
     }
     fit()
     view.querySelector<HTMLElement>('.pulse-mm-back')?.focus({ preventScroll: true })
@@ -190,6 +190,8 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
   }, [open])
 
   // Focus goes into a ··· menu as it opens.
+  // A removed card takes its ··· with it, so focus waits on Undo.
+  useEffect(() => { if (note?.undo) root.current?.querySelector<HTMLElement>('.pulse-mm-status button')?.focus({ preventScroll: true }) }, [note])
   useEffect(() => { if (menu) root.current?.querySelector<HTMLElement>('.pulse-mm-menu button')?.focus({ preventScroll: true }) }, [menu?.key])
 
   function back() {
@@ -314,7 +316,7 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
     if (menu?.key === key || !view) { setMenu(null); return }
     const box = view.getBoundingClientRect(), at = opener.getBoundingClientRect()
     const right = box.right - at.right
-    setMenu({ key, row, saved: isSaved, opener, style: at.bottom + 112 > box.bottom ? { bottom: box.bottom - at.top + 4, right } : { top: at.bottom - box.top + 4, right } })
+    setMenu({ key, row, saved: isSaved, opener, style: at.bottom + 190 > box.bottom ? { bottom: box.bottom - at.top + 4, right } : { top: at.bottom - box.top + 4, right } })
   }
 
   /** A menu item: the menu closes, focus goes back to its ···, then the item runs. */
@@ -347,8 +349,6 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
     if (!done) { setNote({ text: 'Couldn’t remove it.' }); return }
     keep(null, item.id)
     setNote({ text: 'Removed.', undo: () => void save(row, item.id) })
-    // The card and its ··· are gone, so focus waits on Undo.
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.pulse-mm-status button')?.focus({ preventScroll: true }))
   }
 
   /** History's Save, and Undo of a remove (`restoreOf`: the worker puts back the note it kept on this device). */
@@ -393,7 +393,7 @@ function MomentsView({ open, onClose, login, contextVodId, vodId, vodOriginDelta
             {state === 'loading' ? <ul className="pulse-mm-strip" aria-hidden="true">{[0, 1, 2].map(n => <li key={n} className="pulse-mm-card pulse-mm-wait"><i /><span /></li>)}</ul>
               : saved.length ? <ul ref={strip} className="pulse-mm-strip" data-more={ends[1] || undefined} onKeyDown={onStripKey}>
                 {saved.map(row => <Card key={row.id} row={row} minute={minuteOf(row, minutes)} shot={shotOf(row, pictures)} more={more} onOpen={openPanelMomentReplay} />)}</ul>
-                : <div className="pulse-mm-note"><p>Nothing saved on this channel yet.</p><p className="pulse-mm-hint">Press the bookmark on a moment and it shows here.</p></div>}
+                : <div className="pulse-mm-note"><p>Nothing saved on this channel yet.</p><p className="pulse-mm-hint">Press Save on a moment and it shows here.</p></div>}
             {ready?.more ? <p className="pulse-mm-hint pulse-mm-more-hint">The newest {LIMIT} are here; the full page has the rest.</p> : null}
           </>}
           {watched.length ? <>

@@ -167,9 +167,9 @@ describe('route-level error boundary', () => {
 
 describe('error reporting', () => {
   it('reports a page reached by an in-app link once', async () => {
-    // /docs opens Help, whose footer links to Status.
+    // The page's text, its menu and its footer all link to Status.
     renderAt('/docs')
-    fireEvent.click(await screen.findByRole('link', { name: 'Status' }))
+    fireEvent.click((await screen.findAllByRole('link', { name: 'Status' }))[0]!)
 
     expect(await screen.findByRole('heading', { name: 'Something went wrong' })).toBeTruthy()
     expect(sentry.captureException).toHaveBeenCalledTimes(1)

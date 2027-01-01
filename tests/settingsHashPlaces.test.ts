@@ -6,11 +6,13 @@ import { libraryViewFromHash } from '../src/options/MyMomentsPage.tsx'
 describe('places inside a settings section', () => {
   afterEach(() => { window.location.hash = '' })
 
-  it('#moments-history opens My Moments; #moments-storage opens Privacy & data, where My Moments history now lives', () => {
+  it('#moments-history and #moments-storage open My Moments, where its history settings live; #account opens Supporter with no sign-in in the build', () => {
     window.location.hash = '#moments-history'
     expect(initialSection()).toBe('moments')
     window.location.hash = '#moments-storage'
-    expect(initialSection()).toBe('privacy')
+    expect(initialSection()).toBe('moments')
+    window.location.hash = '#account'
+    expect(initialSection()).toBe('supporter')
     window.location.hash = '#pulse-background'
     expect(initialSection()).toBe('pulse')
   })

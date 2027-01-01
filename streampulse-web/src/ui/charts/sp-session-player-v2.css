@@ -1,0 +1,80 @@
+/* Session layout v2: player (session motion picks, 11 Dec). Scope every rule under [data-session-layout="v2"]. */
+
+/* ★ L1, picture first (MomentVodPanel `pictureFirst`, board #lock .pv): the minute's preview picture fills the 16:9
+   box at once with a chip and a centred Play; the paused player is prepared behind it and fades in when Twitch's
+   player says it is ready; Play brings the spinner to the middle; a player that doesn't load leaves the picture with
+   "The player didn't load" and Retry. Opacity only; the box never changes size, so nothing around it moves. */
+[data-session-layout="v2"] .mpl-box.mpl-pf { background: #000; }
+[data-session-layout="v2"] .mpl-pf > * { position: absolute; }
+[data-session-layout="v2"] .mpl-pf-pic {
+  inset: 0; background-repeat: no-repeat; opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+[data-session-layout="v2"] .mpl-pf-pic.on { opacity: 1; }
+/* the last minute's picture, held while this minute's is fetched and decoded: it dims after 60 ms (a quick swap never
+   flickers), so it never reads as the new minute; the new picture comes back up to full over 160 ms */
+[data-session-layout="v2"] .mpl-pf-pic.on.held { opacity: .6; transition: opacity 140ms ease-out 60ms; }
+/* no picture: plain dark, with a chip that says why (never a blurred cover) */
+[data-session-layout="v2"] .mpl-pf-pic.none { background: #141417; }
+[data-session-layout="v2"] .mpl-pf-chip {
+  left: 8px; bottom: 8px; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 3px 6px; border-radius: 4px; background: rgb(9 9 11 / .86);
+  font-size: 11.5px; line-height: 16px; color: var(--sp-text-1, #ededef); pointer-events: none;
+  animation: mpl-pf-in 160ms ease-out both;
+}
+/* the player layer: hidden and inert until ready (a hidden frame never takes a click) */
+[data-session-layout="v2"] .mpl-pf-ply { inset: 0; opacity: 0; pointer-events: none; transition: opacity 80ms ease-out; }
+[data-session-layout="v2"] .mpl-pf-ply.on { opacity: 1; pointer-events: auto; transition-duration: 220ms; }
+/* loading: a small ring in the corner while the paused player is prepared, in the middle after Play */
+[data-session-layout="v2"] .mpl-pf-spin {
+  inset: 0; display: grid; place-items: center; color: #a970ff; pointer-events: none;
+  animation: mpl-pf-in 160ms ease-out both;
+}
+[data-session-layout="v2"] .mpl-pf-spin svg { width: 34px; height: 34px; animation: mpl-pf-turn 900ms linear infinite; }
+[data-session-layout="v2"] .mpl-pf-spin.small { inset: auto 8px 8px auto; }
+[data-session-layout="v2"] .mpl-pf-spin.small svg { width: 18px; height: 18px; }
+/* Play on the picture */
+[data-session-layout="v2"] .mpl-pf .mpl-pfp {
+  left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; margin: 0; padding: 0 16px 0 14px;
+  border: 1px solid rgb(255 255 255 / .18); border-radius: 999px; background: rgb(9 9 11 / .72);
+  color: #fff; font: inherit; font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer;
+  animation: mpl-pf-in 160ms ease-out both; transition: background-color 120ms ease-out;
+}
+[data-session-layout="v2"] .mpl-pf .mpl-pfp svg { width: 13px; height: 13px; flex: none; }
+[data-session-layout="v2"] .mpl-pf .mpl-pfp:hover { background: rgb(9 9 11 / .88); }
+[data-session-layout="v2"] .mpl-pf .mpl-pfp:focus-visible { outline: 2px solid var(--sp-focus, #99f6e4); outline-offset: 2px; }
+/* the player didn't load: the picture stays, the middle says so, with Retry */
+[data-session-layout="v2"] .mpl-pf .mpl-pff {
+  left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: inline-flex; align-items: center; gap: 2px; height: 44px; padding: 0 4px 0 14px; border-radius: 999px;
+  background: rgb(9 9 11 / .88); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14);
+  font-size: 13px; color: var(--sp-text-2, #b4b4bb); white-space: nowrap;
+  animation: mpl-pf-in 160ms ease-out both;
+}
+[data-session-layout="v2"] .mpl-pf .mpl-pff button {
+  position: relative; isolation: isolate; height: 44px; margin: 0; padding: 0 12px; border: 0; background: none;
+  color: var(--sp-text-1, #ededef); font: inherit; font-weight: 600; cursor: pointer;
+}
+[data-session-layout="v2"] .mpl-pf .mpl-pff button::before {
+  content: ""; position: absolute; z-index: -1; left: 2px; right: 2px; top: 7px; bottom: 7px; border-radius: 999px;
+  background: rgb(255 255 255 / .08); transition: background-color 120ms ease-out;
+}
+[data-session-layout="v2"] .mpl-pf .mpl-pff button:hover::before { background: rgb(255 255 255 / .14); }
+[data-session-layout="v2"] .mpl-pf .mpl-pff button:focus-visible { outline: none; }
+[data-session-layout="v2"] .mpl-pf .mpl-pff button:focus-visible::before { outline: 2px solid var(--sp-focus, #99f6e4); outline-offset: 2px; }
+@keyframes mpl-pf-in { from { opacity: 0; } }
+@keyframes mpl-pf-turn { to { transform: rotate(360deg); } }
+/* reduced motion: the picture and the player still swap, without the fade */
+@media (prefers-reduced-motion: reduce) {
+  [data-session-layout="v2"] .mpl-pf-pic,
+  [data-session-layout="v2"] .mpl-pf-ply,
+  [data-session-layout="v2"] .mpl-pf .mpl-pfp { transition: none; }
+  [data-session-layout="v2"] .mpl-pf-chip,
+  [data-session-layout="v2"] .mpl-pf-spin svg,
+  [data-session-layout="v2"] .mpl-pf-spin,
+  [data-session-layout="v2"] .mpl-pf .mpl-pfp,
+  [data-session-layout="v2"] .mpl-pf .mpl-pff { animation: none; }
+  /* the held picture still waits 60 ms, then dims at once */
+  [data-session-layout="v2"] .mpl-pf-pic.on.held { transition: opacity 0s linear 60ms; }
+}

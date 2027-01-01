@@ -88,7 +88,7 @@ test.describe('StreamPulse final visual, interaction & failure-state audit', () 
     await saveScreenshot(extension.page, '18-recap-progressive-disclosure-initial.png', shell)
 
     // Open a moment in the card above the Top Moments list.
-    const momentRow = extension.page.locator(`#${PULSE_ROOT_ID} .pulse-moment-row-button`).first()
+    const momentRow = extension.page.locator(`#${PULSE_ROOT_ID} :is(.pulse-moment-row-button, [data-recap-cover] .prb-li)`).first()
     await expect(momentRow).toBeVisible()
     await momentRow.click()
 

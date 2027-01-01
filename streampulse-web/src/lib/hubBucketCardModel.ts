@@ -215,23 +215,37 @@ function locale(format?: HubCardFormatOptions): string | string[] {
   return format?.locale ?? []
 }
 
-export function hubCardClock(ms: number, format?: HubCardFormatOptions): string {
-  return new Date(ms).toLocaleTimeString(locale(format), clockOptions(format))
+/** One formatter per locale and zone: making one is the dear part, and the graph's readout asks on every bar (12-30). */
+const clocks = new Map<string, Intl.DateTimeFormat>()
+function clockFormatter(format?: HubCardFormatOptions): Intl.DateTimeFormat {
+  const key = `${format?.locale ?? ''}|${format?.timeZone ?? ''}`
+  let made = clocks.get(key)
+  if (!made) clocks.set(key, made = new Intl.DateTimeFormat(locale(format), clockOptions(format)))
+  return made
 }
 
-/** "12:00–12:06 PM" when both ends share the day period, else "11:54 AM–12:00 PM". */
+export function hubCardClock(ms: number, format?: HubCardFormatOptions): string {
+  // toLocaleTimeString says this for a bad time; a formatter throws on it.
+  return Number.isFinite(ms) ? clockFormatter(format).format(ms) : 'Invalid Date'
+}
+
+/** "12–12:06 PM" when both ends share the day period, else "11:54 AM–12 PM": a whole hour drops its ":00" beside AM or PM. */
 export function hubCardClockRange(start: number, end: number, format?: HubCardFormatOptions): string {
-  const formatter = new Intl.DateTimeFormat(locale(format), clockOptions(format))
+  const formatter = clockFormatter(format)
   const a = formatter.formatToParts(new Date(start))
   const b = formatter.formatToParts(new Date(end))
   const period = (parts: Intl.DateTimeFormatPart[]) => parts.find(part => part.type === 'dayPeriod')?.value
-  const bare = (parts: Intl.DateTimeFormatPart[]) => parts
-    .filter(part => part.type !== 'dayPeriod')
+  const text = (parts: Intl.DateTimeFormatPart[], withPeriod: boolean) => parts
+    .filter((part, i) => {
+      if (part.type === 'dayPeriod') return withPeriod
+      if (!period(parts)) return true
+      return !(part.type === 'minute' && part.value === '00') && !(parts[i + 1]?.type === 'minute' && parts[i + 1]!.value === '00')
+    })
     .map(part => part.value)
     .join('')
+    .replace(/\u202f/g, ' ')
     .trim()
-  if (period(a) && period(a) === period(b)) return `${bare(a)}–${hubCardClock(end, format)}`
-  return `${hubCardClock(start, format)}–${hubCardClock(end, format)}`
+  return `${text(a, !period(a) || period(a) !== period(b))}–${text(b, true)}`
 }
 
 /** The viewer's short zone name ("MST"); same rule as ActivityBucketInspector. */

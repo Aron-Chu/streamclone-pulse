@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { t } from '../ui/uiText.ts'
 import { POLICY_LINKS } from '../shared/portalLinks.ts'
 import type { PageParts } from '../ui/settingsWindow/sections.tsx'
-import { ROWS, SECTIONS, type RowId } from '../ui/settingsWindow/settingsIndex.ts'
+import { ACCOUNT_PAGE, ROWS, SECTIONS, type RowId } from '../ui/settingsWindow/settingsIndex.ts'
 import { SettingsPage, type PageFrame, type PageSection, type PageSectionId } from '../ui/settingsWindow/SettingsWindow.tsx'
 import { SupporterBanner } from './SupporterCrownBanner.tsx'
 
@@ -20,13 +20,12 @@ const toKey = (section: PageSection): PageKey => section === 'panel' ? 'pulse' :
 /**
  * Addresses that name a place inside a section. They stay in the address:
  * #pulse-background lands on the panel title (PulseBanner.tsx), #moments-history
- * opens My Moments on History, #moments-storage lights My Moments history in
- * Privacy & data.
+ * opens My Moments on History, #moments-storage lights its history storage.
  */
-const PLACES: ReadonlyMap<string, PageKey> = new Map([['wallpapers', 'supporter'], ['pulse-background', 'pulse'], ['moments-history', 'moments'], ['moments-storage', 'privacy']])
+const PLACES: ReadonlyMap<string, PageKey> = new Map([['wallpapers', 'supporter'], ['pulse-background', 'pulse'], ['moments-history', 'moments'], ['moments-storage', 'moments']])
 
 function keys(developer: boolean): PageKey[] {
-  return [...SECTIONS.map(item => toKey(item.id)), 'supporter', 'moments', ...(developer ? ['developer' as const] : [])]
+  return [...SECTIONS.map(item => toKey(item.id)), 'supporter', 'moments', ...(ACCOUNT_PAGE ? ['account' as const] : []), ...(developer ? ['developer' as const] : [])]
 }
 
 export function initialSection(developer = false): PageKey {
@@ -34,6 +33,8 @@ export function initialSection(developer = false): PageKey {
   const hash = window.location.hash.replace(/^#/, '')
   // Help & Feedback is gone (2026-10-11): an old #help link lands on Updates & help.
   if (hash === 'help') return 'updates'
+  // No sign-in in this build: what there is of an account is on Supporter.
+  if (hash === 'account' && !ACCOUNT_PAGE) return 'supporter'
   return PLACES.get(hash) ?? (keys(developer).includes(hash as PageKey) ? hash as PageKey : 'pulse')
 }
 
@@ -57,7 +58,7 @@ export function SettingsHostShell({
   useParts = noParts,
 }: {
   /**
-   * The section's page-side content: Account & sign-in, My Moments, Developer.
+   * The section's page-side content: Supporter, My Moments, Account, Developer.
    * `supporterPerks` is the banner's membership check, shared so the page polls once; undefined until it answers.
    */
   children?: ReactNode | ((activeSection: PageKey, supporterPerks: boolean | undefined) => ReactNode)
@@ -97,7 +98,7 @@ export function SettingsHostShell({
   /**
    * Pointing at or focusing anything that opens a section starts loading its
    * code: a sidebar tab, the Supporter banner, or a link on the page such as
-   * My Moments' Connect account (#supporter).
+   * My Moments' Connect account (#account).
    */
   function preloadSection(event: SyntheticEvent): void {
     const opener = event.target instanceof Element ? event.target.closest('[data-sw-section], [data-settings-host-banner], a[href^="#"]') : null
@@ -148,8 +149,9 @@ export function SettingsHostShell({
   }
 
   const tabs: PageFrame['tabs'] = [
-    { id: 'supporter', name: ROWS.account.label },
+    { id: 'supporter', name: 'Supporter' },
     { id: 'moments', name: ROWS.moments.label },
+    ...(ACCOUNT_PAGE ? [{ id: 'account' as const, name: ROWS.account.label }] : []),
     ...(developer ? [{ id: 'developer' as const, name: 'Developer' }] : []),
   ]
 
@@ -164,7 +166,7 @@ export function SettingsHostShell({
         land={land}
         after={<>
           {/* Under the section's last card, and only while sales are open. My Moments is a working page; the row stays off it. */}
-          {activeSection !== 'supporter' && activeSection !== 'moments'
+          {activeSection !== 'supporter' && activeSection !== 'moments' && activeSection !== 'account'
             ? <SupporterBanner onOpen={() => { focusTab.current = true; navigateToSection('supporter') }} onPerks={setSupporterPerks} />
             : null}
           <footer className="pulse-host-footer">

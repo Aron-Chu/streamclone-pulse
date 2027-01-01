@@ -205,7 +205,7 @@ export function HubV5ChannelMinutes({ id, channel, state, motion }: {
     const cWords = !busy ? null : busy.index === LAST ? 'the busiest minute in this window' : `busiest ${formatHubInt(busy.value)}/min, ${LAST - busy.index} min ${ago}`
     lines = <>
       {v ? <p>Viewers <b>{formatHubInt(v.now)}</b>, {vWords}.</p> : <p>Viewers weren’t sampled in these minutes.</p>}
-      {end.chat != null ? <p>Chat <b>{formatHubInt(end.chat)}/min</b> and emotes <b>{end.emotes != null ? `${formatHubInt(end.emotes)}/min` : 'not measured'}</b>{fresh ? '' : ` at ${latest}`}{cWords ? `, ${cWords}` : ''}.</p>
+      {end.chat != null ? <p>Latest minute{fresh ? '' : ` (${latest})`}: chat <b>{formatHubInt(end.chat)}/min</b>, emotes <b>{end.emotes != null ? `${formatHubInt(end.emotes)}/min` : 'not measured'}</b>{cWords ? `, ${cWords}` : ''}.</p>
         : <p>Chat wasn’t measured in the latest minute.</p>}
     </>
   }

@@ -87,13 +87,13 @@ describe('resolveJumpMomentAction', () => {
     expect(action).toEqual({ kind: 'open-vod-tab', vodId: '555', offsetSeconds: 339 })
   })
 
-  it('does not seek a VOD route from its unvalidated URL candidate', () => {
-    const action = resolveJumpMomentAction({
-      context: { kind: 'vod', vodId: '666' },
-      payloadMode: 'live_dvr',
-      liveCurrentOffset: 500,
-      offsetSeconds: 400,
-    })
-    expect(action).toEqual({ kind: 'open-analytics', offsetSeconds: 400 })
+  it.each([
+    ['live, not linked yet', { payloadMode: 'live_dvr', liveCurrentOffset: 500 }],
+    ['live, linked to another VOD', { payloadMode: 'live_dvr', payloadVodId: '777' }],
+    ['over, not linked', {}],
+    ['over, linked to another VOD', { payloadVodId: '777' }],
+  ] as const)('on a VOD page it can’t match, neither seeks nor opens a tab (%s)', (_, payload) => {
+    const action = resolveJumpMomentAction({ context: { kind: 'vod', vodId: '666' }, ...payload, offsetSeconds: 400 })
+    expect(action).toEqual({ kind: 'vod-unlinked', offsetSeconds: 400 })
   })
 })

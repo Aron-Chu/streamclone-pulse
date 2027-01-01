@@ -9,8 +9,11 @@ import type { RankedFacet, RankedScope } from './discoveryRanked'
 
 /** A day row's first read, and each read after it as the row scrolls sideways. */
 export const RIVER_DAY_LIMIT = 20
-/** "Best of <month>": a past month's biggest. */
-export const RIVER_BEST_LIMIT = 10
+/** "Best of <month>": how many of the month's biggest are read, and how many the row shows. */
+export const RIVER_BEST_LIMIT = 40
+export const RIVER_BEST_SHOWN = 8
+/** Fewer moments than this is no "best of": the month's day rows already show them all. */
+export const RIVER_BEST_MIN = 3
 /** The game colours the river has: the biggest four games get one each. */
 export const RIVER_GAME_SLOTS = 4
 /** The query the phone layout starts at (the archive's). */
@@ -52,7 +55,7 @@ export function riverMonthDays(month: string, archiveFrom: string, today: string
   return out
 }
 
-/** The read that fills a month: its days' counts and biggest (the calendar), its games, and its 10 biggest. */
+/** The read that fills a month: its days' counts and biggest (the calendar), its games, and its biggest. */
 export function riverMonthScope(month: string, archiveFrom: string, throughExclusive: string, categoryId: string, creator: string): RankedScope | null {
   if (!riverValidMonth(month)) return null
   const start = `${month}-01`, end = `${nextMonth(month)}-01`
@@ -60,6 +63,20 @@ export function riverMonthScope(month: string, archiveFrom: string, throughExclu
   if (from >= to) return null
   return { from, to, creator, category: '', categoryMissing: false, sort: 'volume', version: 2, limit: RIVER_BEST_LIMIT, ...(categoryId ? { categoryId } : {}) }
 }
+
+/**
+ * The month's best row: each streamer's biggest moment, so one busy chat doesn't fill it. When the biggest come from
+ * fewer than three streamers (or one was asked for), they are shown as they are.
+ */
+export function riverBestPicks<T extends { login: string }>(items: readonly T[]): { picks: T[]; perStreamer: boolean } {
+  const seen = new Set<string>()
+  const first = items.filter(item => !seen.has(item.login) && seen.add(item.login))
+  const perStreamer = first.length >= RIVER_BEST_MIN
+  return { picks: (perStreamer ? first : items).slice(0, RIVER_BEST_SHOWN), perStreamer }
+}
+
+/** True while the month's read ends before the month does: its best is the best so far. */
+export const riverMonthRunning = (month: string, scope: Pick<RankedScope, 'to'>) => scope.to.startsWith(month)
 
 /** The read that fills one day's row, biggest or newest first. */
 export function riverDayScope(day: string, order: 'biggest' | 'newest', categoryId: string, creator: string): RankedScope {
@@ -92,8 +109,12 @@ export const riverDayLong = (day: string) => LONG_DAY.format(at(day)).replace(',
 export const riverDateLong = (day: string) => DAY_MONTH_YEAR.format(at(day))
 /** "November" / "Nov". */
 export const riverMonthName = (month: string, short = false) => (short ? MONTH_SHORT : MONTH_LONG).format(at(`${month}-01`))
-/** A day row's heading: Today and Yesterday by name, with the date beside them; any other day by its date. */
-export function riverDayName(day: string, today: string): { name: string; date: string | null } {
+/**
+ * A day row's heading: Today and Yesterday by name, with the date beside them; any other day by its date. When it is
+ * another date where the viewer is, those two say their UTC date instead: "Today" would name the viewer's tomorrow.
+ */
+export function riverDayName(day: string, today: string, viewerToday = today): { name: string; date: string | null } {
+  if (viewerToday !== today && (day === today || day === riverAddDays(today, -1))) return { name: riverDayLabel(day), date: 'UTC' }
   if (day === today) return { name: 'Today', date: riverDayLabel(day) }
   if (day === riverAddDays(today, -1)) return { name: 'Yesterday', date: riverDayLabel(day) }
   return { name: riverDayLabel(day), date: null }
@@ -220,8 +241,8 @@ export const riverMomentDay = (at: number | undefined): string | null => at != n
 
 const COUNT = new Intl.NumberFormat('en-GB')
 /**
- * A day row's line, every number the server's: its moments and its biggest (the month's read), or
- * with a search, how many of the loaded ones match (a search can't count what isn't loaded).
+ * A day row's line, the server's count of its moments, or with a search, how many of the loaded ones
+ * match (a search can't count what isn't loaded). Its first card already says the biggest.
  */
 export function riverDayMeta(info: RiverDayInfo, loaded: { shown: number; items: number; more: boolean } | null, query: string): string {
   if (info.state === 'pending') return ''
@@ -231,14 +252,119 @@ export function riverDayMeta(info: RiverDayInfo, loaded: { shown: number; items:
     if (!loaded) return ''
     return loaded.more ? `${COUNT.format(loaded.shown)} match among the first ${COUNT.format(loaded.items)} loaded` : `${COUNT.format(loaded.shown)} of ${COUNT.format(total)} moments match`
   }
-  const best = info.best, who = best ? best.displayName || best.login : ''
-  const peak = best && Number.isFinite(best.chatPerMin) ? COUNT.format(Math.round(best.chatPerMin)) : null
-  return `${COUNT.format(total)} moment${total === 1 ? '' : 's'}${peak && who ? ` · biggest ${peak} by ${who}` : ''}`
+  return `${COUNT.format(total)} moment${total === 1 ? '' : 's'}`
+}
+
+/** What a card's graph draws as its line, and whether that is the count its headline names. */
+export interface RiverGraph { line: 'chat' | 'emotes'; named: boolean }
+/** The Live now graphs' key, true of every graph drawn: a card with too few emotes to draw keeps chat as its line, whatever its headline says. */
+export function riverGraphKey(graphs: readonly RiverGraph[]): string {
+  if (!graphs.length) return ''
+  const line = graphs[0]!.line
+  const what = graphs.every(graph => graph.line === line)
+    ? line === 'chat' ? 'the line is chat a minute and the bars are emotes' : 'the line is emotes a minute and the bars are chat'
+    : graphs.every(graph => graph.named) ? 'the line is what the headline counts, chat or emotes a minute, and the bars are the other'
+      : 'the line is chat or emotes a minute and the bars are the other'
+  return `On the graphs, ${what}. Dashes are the stream’s earlier average.`
+}
+
+/** How many days "Search older days" reads at a press. */
+export const RIVER_SEARCH_STEP = 7
+export interface RiverSearch {
+  /** The days with a match, newest first. */
+  found: string[]
+  /** The oldest day read with no day above it still unread or reading (a failed one is in `failed`); null until one has answered. */
+  back: string | null
+  /** How many days were read down to `back`. */
+  read: number
+  /** The fewest moments read of a day that has more, or null when every day read was read to its end. */
+  depth: number | null
+  /** The next days to read, newest first. */
+  next: string[]
+  /** Days read in part, the least read first. */
+  deeper: string[]
+  /** Days whose read failed, newest first. */
+  failed: string[]
+  /** Days read in part whose next page failed. */
+  cut: string[]
+  /** Days being read now. */
+  reading: string[]
+}
+type SearchedRead<T> = { status: 'loading' | 'ready' | 'error'; items: readonly T[]; cursor: string | null; more: boolean; error: string }
+/** How far a search has got through `days` (newest first) and where it matched. */
+export function riverSearch<T>(days: readonly string[], readOf: (day: string) => SearchedRead<T> | undefined, hit: (item: T) => boolean): RiverSearch {
+  const out: RiverSearch = { found: [], back: null, read: 0, depth: null, next: [], deeper: [], failed: [], cut: [], reading: [] }
+  const partial: { day: string; items: number }[] = []
+  let unbroken = true
+  for (const day of days) {
+    const read = readOf(day)
+    if (read?.status === 'error') { out.failed.push(day); continue }
+    if (read?.status !== 'ready') {
+      unbroken = false
+      if (read) out.reading.push(day)
+      else if (out.next.length < RIVER_SEARCH_STEP) out.next.push(day)
+      continue
+    }
+    if (unbroken) { out.back = day; out.read += 1 }
+    if (read.items.some(hit)) out.found.push(day)
+    if (read.more) out.reading.push(day)
+    else if (read.error) out.cut.push(day)
+    if (read.cursor || read.error) partial.push({ day, items: read.items.length })
+  }
+  partial.sort((a, b) => a.items - b.items)
+  out.depth = partial.length ? partial[0]!.items : null
+  out.deeper = partial.map(item => item.day).filter(day => !out.cut.includes(day))
+  return out
+}
+
+/** Days by name, newest first, with days in a row as one stretch: "Fri 26 Dec and Mon 22 to Wed 24 Dec". */
+export function riverDaysNamed(days: readonly string[]): string {
+  const runs: string[][] = []
+  for (const day of days) {
+    const run = runs[runs.length - 1]
+    if (run && riverAddDays(run[run.length - 1]!, -1) === day) run.push(day)
+    else runs.push([day])
+  }
+  const names = runs.map(run => {
+    const newest = riverDayLabel(run[0]!)
+    if (run.length === 1) return newest
+    const oldest = riverDayLabel(run[run.length - 1]!)
+    return `${run[0]!.slice(0, 7) === run[run.length - 1]!.slice(0, 7) ? oldest.slice(0, oldest.lastIndexOf(' ')) : oldest} to ${newest}`
+  })
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? ''
+}
+
+export interface RiverSearchStatus {
+  /** Set when nothing matched: final only once the whole archive was read. */
+  none: string
+  /** What was read, then what is still being read. */
+  checked: string
+  /** What couldn't be read. "Try again" reads these. */
+  missed: string
+  /** All of it, as the page says it aloud. */
+  said: string
+}
+/** What a search has and hasn't checked. The page and the announcement both read this, so they can't disagree. */
+export function riverSearchStatus(search: RiverSearch, { asked, none, waiting, order }: { asked: string; none: boolean; waiting: boolean; order: 'biggest' | 'newest' }): RiverSearchStatus {
+  const { back, depth, next, failed, cut, reading } = search
+  const whole = depth == null && !next.length && !failed.length && !reading.length
+  const several = search.read > 1
+  const inside = several ? failed.filter(day => day > back!) : []
+  const beyond = failed.filter(day => !inside.includes(day))
+  const checked = waiting ? 'Searching…' : whole ? 'Checked every moment in the archive.' : back == null ? ''
+    : `Checked ${depth == null ? 'every moment' : `${several ? 'each day’s' : 'the'} ${COUNT.format(depth)} ${order} moments`} ${several ? 'back to' : 'on'} ${riverDayLabel(back)}${inside.length ? `, except ${riverDaysNamed(inside)}` : ''}.`
+  const missed = [beyond.length ? `We couldn’t check ${riverDaysNamed(beyond)}.` : '', cut.length ? `We couldn’t check the rest of ${riverDaysNamed(cut)}.` : ''].filter(Boolean).join(' ')
+  const status = {
+    none: !none || waiting ? '' : whole ? `No moments match “${asked}”.` : `No matches for “${asked}” so far.`,
+    checked: [checked, !waiting && reading.length ? `Still checking ${riverDaysNamed(reading)}.` : ''].filter(Boolean).join(' '),
+    missed,
+  }
+  return { ...status, said: [status.none || (none || waiting ? '' : `Showing moments that match “${asked}”.`), status.checked, status.missed].filter(Boolean).join(' ') }
 }
 
 /** What the phone's month bar says you're on: Live now, a month, or a day by name. */
-export function riverMarkLabel(mark: RiverMark, today: string): string {
+export function riverMarkLabel(mark: RiverMark, today: string, viewerToday = today): string {
   if (mark === 'live') return 'Live now'
   if (riverValidMonth(mark)) return riverMonthName(mark)
-  return riverValidDay(mark) ? riverDayName(mark, today).name : ''
+  return riverValidDay(mark) ? riverDayName(mark, today, viewerToday).name : ''
 }

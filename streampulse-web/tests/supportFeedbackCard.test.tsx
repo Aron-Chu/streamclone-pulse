@@ -808,7 +808,7 @@ describe('page outline', () => {
     expect(document.querySelectorAll('h1')).toHaveLength(1)
     // "Private" only while the form can take a message.
     expect([...document.querySelectorAll('h2')].map((heading) => heading.textContent))
-      .toEqual(['Install', 'Fix problems', 'Ask us', key ? 'Send private feedback' : 'Send feedback'])
+      .toEqual(['Install', 'Fix problems', 'Use the Hub', 'What the numbers mean', 'Guides', 'Ask us', key ? 'Send private feedback' : 'Ask a question', 'API'])
     expect(document.getElementById('feedback')!.getAttribute('aria-labelledby')).toBe('feedback-title')
     // The extension is also built for Edge and Firefox, so the title area does not say Chrome.
     expect(screen.getByTestId('help-page').querySelector('header')!.textContent).not.toContain('Chrome')
@@ -823,12 +823,28 @@ describe('/help sections', () => {
     }
     expect(screen.getByRole('heading', { name: 'The Chat / Pulse switch is missing' })).toBeTruthy()
     const status = screen.getByTestId('help-status')
-    expect(within(status).getByRole('link', { name: /service status/ }).getAttribute('href')).toBe('/status')
-    expect(within(screen.getByRole('navigation', { name: 'On this page' })).getAllByRole('link').map((link) => link.getAttribute('href')))
-      .toEqual(['#install', '#hub', '#guides', '#fix', '#switch', '#coverage', '#billing-email', '#ask'])
+    expect(within(status).getByRole('link', { name: 'Service status' }).getAttribute('href')).toBe('/status')
+    expect([...screen.getByRole('navigation', { name: 'On this page' }).querySelectorAll(':scope > ol a')].map((link) => link.getAttribute('href')))
+      .toEqual(['#install', '#fix', '#switch', '#coverage', '#twitch-access', '#billing-email', '#hub', '#numbers', '#guides', '#ask', '#api'])
+  })
+
+  it('keeps the developer reference out of the problems, at the foot of the page', () => {
+    render(<MemoryRouter><Help /></MemoryRouter>)
+    const api = document.getElementById('api')!
+    expect(api.closest('#fix')).toBeNull()
+    expect(document.getElementById('feedback')!.compareDocumentPosition(api) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('names in the security note only the places this build has', () => {
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '')
+    vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', '')
+    render(<MemoryRouter><Help /></MemoryRouter>)
+    expect(screen.getByTestId('help-security-report').textContent).toMatch(/Don't post vulnerability details in public issues\./)
   })
 
   it('sends security reports to GitHub private vulnerability reporting', () => {
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '1x00000000000000000000AA')
+    vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', 'https://discord.gg/sp-test-code')
     render(<MemoryRouter><Help /></MemoryRouter>)
     const security = screen.getByTestId('help-security-report')
     expect(security.textContent).not.toMatch(/has not been published/)
@@ -850,15 +866,15 @@ describe('/help sections', () => {
       .toBe('Ask in public on Discord or GitHub, or send the team a private message with the form below.')
   })
 
-  it('before launch says the private form opens soon and lists where to ask in public once', () => {
+  it('without a form titles the card for what it does and lists where to ask in public once', () => {
     vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '')
     vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', 'https://discord.gg/sp-test-code')
     render(<MemoryRouter><Help /></MemoryRouter>)
     const card = screen.getByTestId('help-feedback')
-    expect(within(card).getByRole('heading', { level: 2 }).textContent).toBe('Send feedback')
+    expect(within(card).getByRole('heading', { level: 2 }).textContent).toBe('Ask a question')
     expect(screen.getByTestId('help-feedback-sub').textContent)
-      .toBe('Our private form opens soon. Until then, you can ask in public.')
-    expect(card.textContent).not.toMatch(/Send private feedback|isn't taking messages/)
+      .toBe('Post in public, or email the team.')
+    expect(card.textContent).not.toMatch(/Send (private )?feedback|opens soon|isn't taking messages/)
     expect(screen.queryByTestId('feedback-private-note')).toBeNull()
     expect(screen.queryByTestId('help-ask-public')).toBeNull()
     expect(screen.getByTestId('help-ask-intro').textContent).toBe('Ask in public on Discord or GitHub. The links are below.')
@@ -881,25 +897,28 @@ describe('/help feedback form', () => {
     expect(screen.getByLabelText('I consent to being contacted at this email about this report.')).toBeTruthy()
   })
 
-  it('before launch (no site key) lists only the public places to ask, Discord first', () => {
+  it('before launch (no site key) lists the public places to ask, Discord first, then the private email', () => {
     vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '')
     vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', 'https://discord.gg/sp-test-code')
     render(<MemoryRouter><Help /></MemoryRouter>)
     const off = screen.getByTestId('support-form-unavailable')
     expect(screen.queryByTestId('support-form')).toBeNull()
-    // The header says the form opens soon; the card does not repeat an outage message.
+    // Nothing failed, so there is no outage message.
     expect(off.textContent).not.toMatch(/unavailable|try again later/i)
     expect(within(off).queryByRole('button', { name: 'Copy safe diagnostics' })).toBeNull()
-    expect(within(off).getByTestId('feedback-public-alternatives').textContent).toMatch(/^Public alternatives\. Anyone can read these/)
+    expect(within(off).getByTestId('feedback-public-alternatives').textContent)
+      .toMatch(/^Anyone can read Discord and GitHub posts.*Email is private, for privacy, legal, billing and refund questions\./)
     const links = within(off).getAllByRole('link')
     expect(links.map(link => link.getAttribute('aria-label'))).toEqual([
       'Ask in Discord (public, opens in a new tab)',
       'Open a public issue on GitHub (opens in a new tab)',
+      null,
     ])
+    expect(links[2]!.getAttribute('href')).toBe('mailto:privacy@streampulse.stream')
     expect(links[0]!.textContent).toBe('Ask in Discord')
     expect(links[0]!.getAttribute('href')).toBe('https://discord.gg/sp-test-code')
     // Both open in a new tab, so both carry the same outward arrow.
-    for (const link of links) expect(link.querySelector('svg.lucide-arrow-up-right')).toBeTruthy()
+    for (const link of links.slice(0, 2)) expect(link.querySelector('svg.lucide-arrow-up-right')).toBeTruthy()
   })
 
   it('keeps the full unavailable panel, diagnostics included, when a configured build finds the form off', async () => {
@@ -926,12 +945,12 @@ describe('/help feedback form', () => {
       .filter(a => !a.closest('header, footer, nav'))).toHaveLength(1)
   })
 
-  it('says the private form opens soon, not that it is down, before launch', () => {
+  it('promises no form, and reports no outage, before launch', () => {
     vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '')
     render(<MemoryRouter><Help /></MemoryRouter>)
     expect(screen.getByTestId('support-form-unavailable')).toBeTruthy()
     expect(screen.getByTestId('help-feedback-sub').textContent)
-      .toBe('Our private form opens soon. Until then, you can ask in public.')
+      .toBe('Post in public, or email the team.')
     const head = screen.getByRole('heading', { level: 1 }).parentElement!
     expect(head.textContent).not.toMatch(/Tell the StreamPulse team here|Private feedback|isn't taking messages|right now/)
   })

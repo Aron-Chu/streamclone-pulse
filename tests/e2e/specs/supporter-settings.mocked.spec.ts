@@ -1,24 +1,14 @@
 import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../helpers/testFixtures.ts'
-import { EARLY_ACCESS, EARLY_SKIP, LOOKS_BUTTON, OFFER_LINE } from '../helpers/earlyAccess.ts'
+import { EARLY_ACCESS, EARLY_SKIP, OFFER_LINE, TRIAL_LINE, TRYING_LINE, USE_BUTTON } from '../helpers/earlyAccess.ts'
 import { linkDevice, serveMembership, supporterBody } from '../helpers/supporterMembership.ts'
 import { backToSupporter, startTesterLink } from '../helpers/testerLink.ts'
 
 const WIDE_EMOTE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="106" height="32" viewBox="0 0 106 32"><rect width="106" height="32" rx="6" fill="#9146ff"/></svg>'
 
-/**
- * Your looks (one page since the wallpaper rehaul, 11 Dec): the four look tiles (a Save look button, when one shows, is not a tile) sit four across, or in two even
- * columns at 480 px or narrower, none left alone on a line. The Paint row went on 10 Dec (★P1): a paint is picked through its look.
- */
-async function expectLooksInPairs(page: Page, narrow: boolean) {
-  const looks = await page.getByRole('group', { name: 'Your looks', exact: true }).locator('.pulse-supporter-look-tiles > :not(.pulse-supporter-save-look)').evaluateAll(tiles => tiles.map(tile => Math.round(tile.getBoundingClientRect().left)))
-  expect(looks.length, 'Looks').toBe(4)
-  if (narrow) expect(new Set(looks).size, 'Looks').toBe(2)
-  else expect([2, 4], 'Looks').toContain(new Set(looks).size)
-}
-
-/** A look tile, clicked the way a person does: on the tile, not its 1px radio. */
-const lookTile = (page: Page, name: string) => page.locator('label.pulse-supporter-look-tile', { has: page.locator(`input[value="look-${name}"]`) })
+/** Fine-tune's parts, in order, and a control in one of them, clicked the way a person does: on the label, not its 1px radio. */
+const openFineTune = (page: Page) => page.getByRole('button', { name: /^Fine-tune/ }).click()
+const picture = (page: Page, key: string) => page.locator('label.pulse-wallpaper-pic', { has: page.locator(`input[value="wallpaper-${key}"]`) })
 
 test('packaged supporter settings stay local, accessible and responsive', async ({ extension, prepare }, info) => {
   await prepare()
@@ -28,105 +18,78 @@ test('packaged supporter settings stay local, accessible and responsive', async 
   await extension.context.route('https://cdn.7tv.app/emote/**', route => route.fulfill({ contentType: 'image/svg+xml', body: WIDE_EMOTE_SVG }))
   const before = await extension.serviceWorker.evaluate(() => chrome.storage.sync.get(null))
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  await expect(page.getByRole('heading', { name: 'Account & Supporter' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Make Pulse yours' })).toBeVisible()
   const signIn = ['tester', 'public'].includes(process.env.PULSE_EXTENSION_TWITCH_SIGNIN ?? '')
-  await expect(page.getByRole('tab', { name: signIn ? 'Account & sign-in' : 'Account & Supporter' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Supporter', exact: true })).toHaveAttribute('aria-selected', 'true')
 
-  // A (1 Dec): nothing is on sale while signed out, so the banner is the sample: "Make Pulse yours",
-  // one explicit trial offer and a separate preview that never starts the clock.
-  await expect(page.locator('.pulse-settings-workspace-heading p')).toHaveText('Supporter looks and your StreamPulse account.')
-  const banner = page.locator('.pulse-supporter-card')
-  await expect(banner).toHaveCount(1)
-  await expect(banner).toHaveAttribute('data-supporter-card', 'offer')
-  await expect(banner.locator('.pulse-supporter-stage-label')).toHaveText('Supporter')
-  await expect(banner.locator('.pulse-supporter-stage-title')).toHaveText('Make Pulse yours')
-  await expect(banner.locator('.pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
-  // It wears Swirling stars, drawn behind it.
-  await expect(banner).toHaveAttribute('data-supporter-wallpaper', 'swirl')
-  await expect(banner.locator('.pulse-supporter-stage-art canvas.pulse-supporter-stage-wallpaper')).toHaveAttribute('data-drawn', 'true')
-  // One column: no sample beside the page. The wallpaper's live preview sits beside the pictures alone (Sample ★A, 22 Dec).
-  await expect(page.locator('.pulse-supporter-settings').locator('aside:not(.pulse-wallpaper-aside), .pulse-settings-preview')).toHaveCount(0)
-  await expect(banner.locator('[data-supporter-preview]')).toHaveCount(1)
-  await expect(page.locator('.pulse-wallpaper-aside [data-supporter-preview]')).toHaveCount(1)
-  // Looks is one page under the banner (wallpaper rehaul, 11 Dec): no tabs and no disclosure to find it behind.
+  // One offer, one preview and one button (Supporter board, 27 Dec).
+  const offer = page.locator('.pulse-supporter-card')
+  await expect(offer).toHaveCount(1)
+  await expect(offer).toHaveAttribute('data-supporter-card', 'offer')
+  await expect(offer.locator('.pulse-supporter-stage-title')).toHaveText('Make Pulse yours')
+  await expect(offer.locator('.pulse-supporter-stage-lead')).toHaveText(`Every number stays free. Supporter changes how it looks. ${OFFER_LINE}`)
+  await expect(offer.locator('.pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
+  // The offer draws no picture of its own: the page's one preview sits beside the pictures.
+  await expect(offer.locator('canvas, [data-supporter-preview]')).toHaveCount(0)
+  await expect(page.locator('[data-supporter-preview]')).toHaveCount(1)
   const studio = page.locator('.pulse-supporter-studio')
-  const [bannerBox, studioBox] = [(await banner.boundingBox())!, (await studio.boundingBox())!]
-  expect(Math.abs(studioBox.width - bannerBox.width)).toBeLessThanOrEqual(1)
-  expect(studioBox.y).toBeGreaterThanOrEqual(bannerBox.y + bannerBox.height - 1)
+  const aside = page.getByRole('complementary', { name: 'Live preview' })
+  await expect(aside.locator('.pulse-wallpaper-preview')).toHaveAttribute('data-supporter-wallpaper', 'swirl')
+  await expect(aside.locator('canvas.pulse-wallpaper-preview-art')).toHaveAttribute('data-drawn', 'true')
+  const [offerBox, studioBox] = [(await offer.boundingBox())!, (await studio.boundingBox())!]
+  expect(studioBox.y).toBeGreaterThanOrEqual(offerBox.y + offerBox.height - 1)
   await expect(studio.locator('[role="tab"]:not(.pulse-wallpaper-tab)')).toHaveCount(0)
-  await expect(studio.locator('.pulse-supporter-library-count')).toHaveText(/^24 wallpapers in 6 families$/)
-  const footline = page.locator('[data-supporter-footline]')
-  await expect(page.locator('.pulse-supporter-help')).toHaveCount(signIn ? 1 : 0)
-  if (signIn) {
-    await expect(footline).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Continue with Twitch' })).toBeVisible()
-  } else {
-    await expect(footline).toHaveText('Privacy')
-    await expect(footline.getByRole('link')).toHaveText(['Privacy'])
-  }
-  // The wallpaper's live preview names itself (Sample ★A, 22 Dec).
-  const headings = ['Account & Supporter', 'Make Pulse yours', 'Looks', 'Live preview']
-  if (signIn) headings.push('Account')
-  await expect(page.locator('.pulse-supporter-settings').getByRole('heading')).toHaveText(headings)
-  await expect(page.locator('.pulse-supporter-studio').getByRole('group', { name: 'Wallpaper', exact: true })).toBeVisible()
-  // The small panel in the banner: made-up numbers, tagged Sample once, in the banner's look (Glass, Afterglow).
-  const preview = banner.locator('[data-supporter-sample] [data-supporter-preview]')
-  // During early access the starter look is a draft of your own until Equip look, so the preview reads trying.
+  // What Supporter adds: three things, the first the number of wallpapers in the grid.
+  await expect(page.getByRole('list', { name: 'What Supporter adds' }).locator('li > b')).toHaveText(['24 wallpapers', 'Matching title', 'Crest and name in chat'])
+  await expect(studio.locator('.pulse-wallpaper-pic')).toHaveCount(25)
+  // The sign-in and Account help are on Account, which this build has only with Twitch sign-in.
+  await expect(page.locator('.pulse-supporter-help')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Continue with Twitch' })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Account', exact: true })).toHaveCount(signIn ? 1 : 0)
+  // Privacy is linked once, in the page's footer.
+  await expect(page.locator('.pulse-supporter-settings .pulse-supporter-policies')).toHaveCount(0)
+  // The offer's own heading is the page's. The account has a page of its own.
+  await expect(page.locator('.pulse-supporter-settings').getByRole('heading')).toHaveText(['Make Pulse yours'])
+  // The preview: the panel's title and three made-up numbers, in the start look.
+  const preview = aside.locator('[data-supporter-preview]')
+  // During early access the start look is a draft of your own until it is used, so the preview reads trying.
   await expect(preview).toHaveAttribute('data-supporter-preview', EARLY_ACCESS ? 'trying' : 'sample')
-  await expect(banner.getByText('Sample', { exact: true })).toHaveCount(1)
-  await expect(preview.locator('.pulse-supporter-sample-spike')).toHaveCount(0)
   await expect(preview.locator('.pulse-supporter-sample-metrics dd')).toHaveText(['29.9K', '198', '185'])
-  // Signal wears Aurora since looks hold their wallpaper (call 7 ★B), so over Swirling stars the paint is named.
-  await expect(banner.locator('.pulse-supporter-stage-now')).toHaveText('Showing Swirling stars · Glass')
-  // No line of light on the sample (Aron, 9 Dec), so no Replay under it.
+  // No line of light on it (Aron, 9 Dec).
   await expect(preview.locator('.pulse-banner-art')).toHaveCount(0)
   await expect(preview.locator('.pulse-paint').first()).toHaveAttribute('data-finish', 'glass')
-  await expect(preview.getByText(/only you|Sample look/i)).toHaveCount(0)
-  await expect(preview.locator('[data-supporter-perk-names], [data-supporter-crest-stage]')).toHaveCount(0)
-  await expect(banner.locator('[data-afterglow-replay]')).toHaveCount(0)
   expect(await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).toEqual({})
   // The journey stays in the page, hidden, for its state.
   const journey = page.locator('.pulse-journey')
   await expect(journey).toHaveAttribute('data-journey-state', 'signed-out')
   await expect(journey).toBeHidden()
-  // One filled trial button, a separate preview action, no price or checkout.
+  // One filled button, which says what it starts, and no price tag or checkout.
   await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
-  await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText([EARLY_ACCESS ? LOOKS_BUTTON : 'Start 14-day trial'])
-  await expect(banner.getByRole('button', { name: LOOKS_BUTTON, exact: true })).toBeVisible()
+  await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText([USE_BUTTON])
+  await expect(studio.getByText(TRIAL_LINE, { exact: true })).toHaveCount(EARLY_ACCESS ? 0 : 1)
   await expect(page.locator('[data-offer-price], [data-offer-terms]')).toHaveCount(0)
-  await expect(page.getByText('US$4.99', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('US$4.99', { exact: false })).toHaveCount(EARLY_ACCESS ? 0 : 1)
   await expect(page.getByRole('button', { name: /Become a Supporter|Connect this extension|Restore my Supporter|Use a StreamPulse website account/ })).toHaveCount(0)
-  await expect(page.getByText(EARLY_ACCESS ? 'free during early access' : 'No card or automatic renewal.', { exact: false })).toHaveCount(1)
   await expect(page.getByText('Concept · not built')).toHaveCount(0)
-  // The lock note leaves the sales line to the banner. During early access nothing is locked: Equip look saves in
-  // this profile. The start (Swirling stars, Glass) is no tile, since each starter brings its own wallpaper (call 7 ★B),
-  // so none reads Previewing; the default look in use is no tile either, so none reads Equipped.
-  if (EARLY_ACCESS) await expect(studio.locator('.pulse-supporter-lock-note')).toHaveCount(0)
-  else await expect(studio.locator('.pulse-supporter-lock-note')).toHaveText('Supporter looks. Click any to try it here.')
-  await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(EARLY_ACCESS ? 1 : 0)
-  await expect(studio.locator('[data-chip]')).toHaveCount(0)
-  // The default look in use is named under the tiles instead; a locked visitor wears none.
-  await expect(studio.locator('[data-supporter-equipped-look]')).toHaveCount(EARLY_ACCESS ? 1 : 0)
+  // No saved looks and no made-up ones: Gold leaf, Signal and Bloom went on 27 Dec.
+  await expect(studio.locator('[data-supporter-tiles="looks"], input[name="supporter-look"], [data-chip]')).toHaveCount(0)
+  await expect(studio.getByText(/Gold leaf|Signal|Bloom/)).toHaveCount(0)
   await expect(studio.locator('[data-supporter-finish-intent]')).toHaveCount(0)
-  await expect(studio.locator('.pulse-supporter-look-set > legend, .pulse-supporter-look-row > legend')).toHaveText(['Your looks', 'Motion', 'Islands'])
-  await expect(page.locator('input[name="supporter-finish"]')).toHaveCount(0)
-  await expectLooksInPairs(page, false)
-  await expect(page.locator('input[name="supporter-look"]:checked')).toHaveCount(0)
-  await expect(studio.locator('[data-preview-finish]')).toHaveAttribute('data-preview-finish', 'glass')
+  // The finer controls are behind one row, closed on arrival.
+  await expect(studio.locator('.pulse-supporter-look')).toHaveCount(0)
+  await openFineTune(page)
+  await expect(studio.locator('.pulse-supporter-look fieldset > legend')).toHaveText([/^Picture/, /^Motion/, /^Cards/, /^Title colour/])
+  await expect(studio).toHaveAttribute('data-preview-finish', 'glass')
   await expect(page.locator('input[name="supporter-style"], .pulse-supporter-backdrop')).toHaveCount(0)
   await expect(page.getByRole('group', { name: 'Wave' })).toHaveCount(0)
-  // The looks button takes you to Looks, its first look tile focused (none is checked yet).
-  await banner.getByRole('button', { name: LOOKS_BUTTON, exact: true }).click()
-  await expect(page.locator('input[name="supporter-look"][value="look-Gold leaf"]')).toBeFocused()
 
   await page.screenshot({ path: info.outputPath('supporter-settings.png'), fullPage: true, animations: 'disabled' })
 
-  // Paint, motion and the backdrop stay local while closed (proved after reload). Bloom brings the Halo paint and Terrazzo (Memphis retired 22 Dec).
-  await lookTile(page, 'Bloom').click()
-  await expect(page.locator('input[name="supporter-look"][value="look-Bloom"]')).toBeChecked()
-  await expect(banner).toHaveAttribute('data-supporter-wallpaper', 'terrazzo')
-  await expect(preview.locator('.pulse-paint').first()).toHaveAttribute('data-finish', 'halo')
-  await expect(preview.getByText('Trying', { exact: true })).toHaveCount(0)
+  // A picture, its title colour and motion stay local while closed (proved after reload). Ringed planet brings the Gold title.
+  await picture(page, 'planet').click()
+  await expect(page.locator('input[value="wallpaper-planet"]')).toBeChecked()
+  await expect(aside.locator('.pulse-wallpaper-preview')).toHaveAttribute('data-supporter-wallpaper', 'planet')
+  await expect(preview.locator('.pulse-paint').first()).toHaveAttribute('data-finish', 'etched')
   // The motion segments sit over a 1px radio, so click the segment like a person does.
   await page.getByRole('group', { name: 'Motion' }).locator('label', { hasText: 'Still' }).click()
   await expect(page.getByRole('group', { name: 'Motion' }).getByRole('radio', { name: 'Still motion', exact: true })).toBeChecked()
@@ -134,151 +97,136 @@ test('packaged supporter settings stay local, accessible and responsive', async 
   await expect(preview.locator('.pulse-supporter-sample-head .pulse-paint')).toHaveAttribute('data-sheen', 'none')
   await expect(preview.locator('.pulse-banner-art')).toHaveCount(0)
   await expect(page.getByText(/signature emote/i)).toHaveCount(0)
-  await page.screenshot({ path: info.outputPath('supporter-settings-halo.png'), fullPage: true, animations: 'disabled' })
+  await page.screenshot({ path: info.outputPath('supporter-settings-planet.png'), fullPage: true, animations: 'disabled' })
   for (const width of [320, 360, 390, 480, 768]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
     // No Looks choice may spill its label past its own border, even where the page does not scroll.
-    expect(await page.locator('.pulse-supporter-look-row :is(label, button)').evaluateAll(choices => choices.filter(choice => choice.scrollWidth > choice.clientWidth + 1).map(choice => choice.textContent))).toEqual([])
-    await expectLooksInPairs(page, width <= 480)
+    expect(await page.locator('.pulse-supporter-look :is(label, button), .pulse-supporter-use button').evaluateAll(choices => choices.filter(choice => choice.scrollWidth > choice.clientWidth + 1).map(choice => choice.textContent))).toEqual([])
     await page.screenshot({ path: info.outputPath(`supporter-settings-${width}.png`), fullPage: true, animations: 'disabled' })
   }
   await page.reload()
-  // Nothing tried was kept: the banner's look (Swirling stars, Glass, Calm, Afterglow) is back, and it is no tile.
-  await expect(page.locator('input[name="supporter-look"]:checked')).toHaveCount(0)
-  await expect(banner).toHaveAttribute('data-supporter-wallpaper', 'swirl')
-  await expect(studio.locator('[data-preview-finish]')).toHaveAttribute('data-preview-finish', 'glass')
+  // Nothing tried was kept: the start look (Swirling stars, Violet, Calm) is back.
+  await expect(aside.locator('.pulse-wallpaper-preview')).toHaveAttribute('data-supporter-wallpaper', 'swirl')
+  await expect(studio).toHaveAttribute('data-preview-finish', 'glass')
+  await openFineTune(page)
   await expect(page.locator('input[name="supporter-motion"][value="motion-shimmer"]')).toBeChecked()
   expect(await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_FINISH_INTENT' }))).toEqual({ type: 'SUPPORTER_FINISH_INTENT', finish: null })
   const after = await extension.serviceWorker.evaluate(() => chrome.storage.sync.get(null))
   expect(after).toEqual(before)
-  // An earlier explicit choice can only be inspected or removed while closed (and nothing is closed during early access).
+  // An earlier explicit choice can only be inspected or removed until free looks are on (and nothing is closed
+  // during early access).
   if (!EARLY_ACCESS) {
-  const savedEarlier = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_FINISH_INTENT', finish: 'halo' }))
-  expect(savedEarlier).toMatchObject({ type: 'SUPPORTER_FINISH_INTENT', finish: 'halo', setAt: expect.any(Number) })
-  const expires = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(savedEarlier.setAt + 7 * 86_400_000)
-  await page.reload()
-  const earlier = page.locator('[data-supporter-finish-intent="halo"]')
-  await expect(earlier).toHaveText(`Saved earlier: Halo, until ${expires}. Remove`)
-  await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(0)
-  await earlier.getByRole('button', { name: 'Remove', exact: true }).click()
-  await expect(earlier).toHaveCount(0)
-  expect(await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_FINISH_INTENT' }))).toEqual({ type: 'SUPPORTER_FINISH_INTENT', finish: null })
+    const savedEarlier = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_FINISH_INTENT', finish: 'halo' }))
+    expect(savedEarlier).toMatchObject({ type: 'SUPPORTER_FINISH_INTENT', finish: 'halo', setAt: expect.any(Number) })
+    const expires = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(savedEarlier.setAt + 7 * 86_400_000)
+    await page.reload()
+    const earlier = page.locator('[data-supporter-finish-intent="halo"]')
+    await expect(earlier).toHaveText(`Saved earlier: a rose title, until ${expires}. Remove`)
+    await earlier.getByRole('button', { name: 'Remove', exact: true }).click()
+    await expect(earlier).toHaveCount(0)
+    expect(await page.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_FINISH_INTENT' }))).toEqual({ type: 'SUPPORTER_FINISH_INTENT', finish: null })
   }
   await page.getByRole('tab', { name: 'Privacy & data', exact: true }).click()
   await expect(page).toHaveURL(/#privacy$/)
   await page.goBack()
-  await expect(page.getByRole('heading', { name: 'Account & Supporter' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Make Pulse yours' })).toBeVisible()
 })
 
-test('Your look tiles work from the keyboard and show where focus is', async ({ extension, prepare }) => {
+test('the pictures and Fine-tune work from the keyboard and show where focus is', async ({ extension, prepare }) => {
   await prepare()
   const page = extension.page
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  // Each tile's radio is a 1px transparent input: the tile's outline is the only focus indicator.
+  // Each choice's radio is a 1px transparent input: its label's outline is the only focus indicator.
   const tile = (radio: Locator) => radio.locator('xpath=ancestor::label[1]')
-  const you = page.locator('[data-supporter-sample] [data-supporter-preview]')
-  const looks = page.getByRole('group', { name: 'Your looks', exact: true })
-  const motion = page.getByRole('group', { name: 'Motion' })
-  // The try-on starts on the banner's look (A, 1 Dec): Swirling stars, Glass paint and Calm motion. Each starter brings
-  // its own wallpaper (call 7 ★B), so no tile is checked yet.
-  // During early access a tile's name also says Previewing or Equipped, as for a member.
-  const goldLeaf = looks.getByRole('radio', { name: /^Gold leaf\b/ })
-  const signal = looks.getByRole('radio', { name: /^Signal\b/ })
-  const calm = motion.getByRole('radio', { name: 'Calm motion', exact: true })
-  await expect(looks.locator('input:checked')).toHaveCount(0)
-  await expect(calm).toBeChecked()
-  await expect(tile(goldLeaf)).toHaveCSS('outline-style', 'none')
+  const you = page.locator('[data-supporter-preview]')
+  const pictures = page.getByRole('group', { name: 'All wallpapers', exact: true })
+  const reach = async (target: Locator) => {
+    for (let stop = 0; stop < 40 && !(await target.evaluate(input => input === document.activeElement)); stop++) await page.keyboard.press('Tab')
+    await expect(target).toBeFocused()
+  }
+  const swirl = pictures.locator('input[value="wallpaper-swirl"]')
+  await expect(swirl).toBeChecked()
+  await expect(tile(swirl).locator('.pulse-wallpaper-pic-art')).toBeVisible()
 
-  // The banner's looks button, pressed from the keyboard, lands on the first look tile.
-  await page.locator('.pulse-supporter-card').getByRole('button', { name: LOOKS_BUTTON, exact: true }).focus()
+  // Tab from the family tabs lands on the picture being tried; an arrow key moves the choice, and the preview follows.
+  await page.getByRole('tab', { name: 'All', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(swirl).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(swirl).not.toBeChecked()
+  const next = pictures.locator('input:checked')
+  await expect(next).toBeFocused()
+  const key = (await next.getAttribute('value'))!.replace('wallpaper-', '')
+  await expect(page.locator('.pulse-wallpaper-preview')).toHaveAttribute('data-supporter-wallpaper', key)
+
+  // Tab reaches the one button, then Fine-tune, which opens with Enter and keeps focus.
+  const use = page.locator('[data-supporter-use]')
+  await reach(use)
+  await expect(use).not.toHaveCSS('outline-style', 'none')
+  const fine = page.getByRole('button', { name: /^Fine-tune/ })
+  await reach(fine)
+  await expect(fine).toHaveAttribute('aria-expanded', 'false')
   await page.keyboard.press('Enter')
-  await expect(goldLeaf).toBeFocused()
-  await expect(tile(goldLeaf)).toHaveCSS('outline-style', 'solid')
-  // An arrow key moves the choice to the next tile, the outline follows it, and the preview shows its paint.
-  await page.keyboard.press('ArrowRight')
-  await expect(signal).toBeChecked()
-  await expect(signal).toBeFocused()
-  await expect(tile(signal)).toHaveCSS('outline-style', 'solid')
-  await expect(tile(goldLeaf)).toHaveCSS('outline-style', 'none')
-  await expect(you.locator('.pulse-paint').first()).toHaveAttribute('data-finish', 'glass')
-  await page.keyboard.press('ArrowRight')
-  const bloom = looks.getByRole('radio', { name: /^Bloom\b/ })
-  await expect(bloom).toBeChecked()
-  await expect(bloom).toBeFocused()
-  await expect(tile(bloom)).toHaveCSS('outline-style', 'solid')
-  await expect(tile(signal)).toHaveCSS('outline-style', 'none')
-  await expect(you.locator('.pulse-paint').first()).toHaveAttribute('data-finish', 'halo')
-  await expect(you.getByText('Trying', { exact: true })).toHaveCount(0)
+  await expect(fine).toHaveAttribute('aria-expanded', 'true')
+  await expect(fine).toBeFocused()
 
-  // Tab, past the Wallpaper part, reaches the checked Motion pill (Bloom's Still); an arrow key moves it and the preview follows.
+  // The checked Motion pill; an arrow key moves it and the preview follows.
+  const motion = page.getByRole('group', { name: 'Motion' })
+  const calm = motion.getByRole('radio', { name: 'Calm motion', exact: true })
   const still = motion.getByRole('radio', { name: 'Still motion', exact: true })
-  for (let stop = 0; stop < 30 && !(await still.evaluate(input => input === document.activeElement)); stop++) await page.keyboard.press('Tab')
+  await expect(calm).toBeChecked()
+  await reach(calm)
+  await expect(tile(calm)).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('ArrowLeft')
   await expect(still).toBeChecked()
   await expect(still).toBeFocused()
   await expect(tile(still)).toHaveCSS('outline-style', 'solid')
+  await expect(tile(calm)).toHaveCSS('outline-style', 'none')
   await expect(you.locator('.pulse-supporter-sample-head .pulse-paint')).toHaveAttribute('data-sheen', 'none')
+
+  // Title colour last: its checked choice follows the picture, and an arrow key picks one by hand.
+  const colour = page.locator('input[name="supporter-title-colour"]:checked')
+  await expect(colour).toHaveValue('follow')
+  await reach(page.locator('input[name="supporter-title-colour"][value="follow"]'))
   await page.keyboard.press('ArrowRight')
-  await expect(calm).toBeChecked()
-  await expect(calm).toBeFocused()
-  await expect(tile(calm)).toHaveCSS('outline-style', 'solid')
-  await expect(tile(still)).toHaveCSS('outline-style', 'none')
-  await expect(you.locator('.pulse-supporter-sample-head .pulse-paint')).toHaveAttribute('data-sheen', 'sweep')
+  await expect(colour).toHaveValue('glass')
+  await expect(tile(colour)).toHaveCSS('outline-style', 'solid')
+  await expect(you.locator('.pulse-paint').first()).toHaveAttribute('data-finish', 'glass')
 })
 
-test('the Trying line sits under the banner while a non-Supporter tries a look, and Reset puts it all back', async ({ extension, prepare }, info) => {
+test('someone who can only look tries a picture here and nothing reaches Twitch', async ({ extension, prepare }, info) => {
   test.skip(EARLY_ACCESS, EARLY_SKIP)
   await prepare()
+  // A payment under review: neither a member nor someone free looks are for, even with them turned on before.
+  await extension.serviceWorker.evaluate(() => chrome.storage.local.set({ supporterLooksTrialStartedAt: Date.now() - 20 * 86_400_000 }))
+  await linkDevice(extension.serviceWorker)
+  await serveMembership(extension.context, () => supporterBody('review', 0))
   const page = extension.page
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  const bar = page.locator('.pulse-supporter-trying')
   const studio = page.locator('.pulse-supporter-studio')
-  await expect(studio).toBeVisible()
-  // Nothing tried yet: no line, and no Try on my panel anywhere (A1: trying never reaches the Twitch panel).
-  await expect(bar).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^(Try on my panel|Stop trying)$/ })).toHaveCount(0)
-  // Pressing a picture tries it (Browsing ★A, 22 Dec).
-  await studio.locator('label', { has: page.locator('input[value="wallpaper-aurora"]') }).click()
-  await expect(studio.locator('input[value="wallpaper-aurora"]')).toBeChecked()
-  await expect(bar).toBeVisible()
-  await expect(bar).toHaveAttribute('role', 'status')
-  await expect(bar.locator('.pulse-supporter-trying-text b')).toHaveText('Trying Aurora')
-  await expect(bar.locator('.pulse-supporter-trying-text span')).toHaveText("Only here. Your Twitch panel doesn't change.")
-  // Between the banner and the library (A, 1 Dec); Reset is its one button and it is not filled.
-  expect(await bar.evaluate(element => element.previousElementSibling?.classList.contains('pulse-supporter-card'))).toBe(true)
-  expect(await bar.evaluate(element => element.nextElementSibling?.classList.contains('pulse-supporter-studio'))).toBe(true)
-  await expect(bar.getByRole('button')).toHaveText(['Reset'])
-  await expect(bar.locator('.pulse-primary-btn')).toHaveCount(0)
+  await expect(studio).toHaveAttribute('data-supporter-perks', 'locked')
+  const line = studio.locator('.pulse-supporter-use-line').filter({ hasText: TRYING_LINE })
+  await expect(line).toBeVisible()
+  await expect(line).toHaveAttribute('role', 'status')
+  await expect(page.locator('[data-supporter-use]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^(Try on my panel|Stop trying|Revert|Save look)$/ })).toHaveCount(0)
+  await picture(page, 'aurora').click()
+  await expect(page.locator('.pulse-wallpaper-preview')).toHaveAttribute('data-supporter-wallpaper', 'aurora')
   // Nothing was written for the panel to read.
   expect(await extension.serviceWorker.evaluate(() => chrome.storage.local.get('pulseWallpaperTrial'))).toEqual({})
-  // No motion at rest.
-  expect(await bar.evaluate(element => getComputedStyle(element).animationName)).toBe('none')
-  await expect(bar.locator('.pulse-paint')).toHaveCount(0)
-  await bar.screenshot({ path: info.outputPath('trying-line.png') })
+  expect(await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseWallpaper'))).toEqual({})
 
-  await bar.getByRole('button', { name: 'Reset', exact: true }).click()
-  await expect(bar).toHaveCount(0)
-  await expect(studio.locator('input[value="look-Gold leaf"]')).toBeFocused()
-  // Back to the banner's Swirling stars.
-  await expect(page.locator('.pulse-supporter-card')).toHaveAttribute('data-supporter-wallpaper', 'swirl')
-  // A look in its own wallpaper is named by itself.
-  await lookTile(page, 'Bloom').click()
-  await expect(bar.locator('.pulse-supporter-trying-text b')).toHaveText('Trying Bloom')
-  await bar.getByRole('button', { name: 'Reset', exact: true }).click()
-  await expect(bar).toHaveCount(0)
-
-  // At phone width the banner stacks (words and Try the looks first, then the small panel) and the pictures go two a row.
+  // At phone width the preview is over the pictures, which go two a row, and nothing scrolls sideways.
   await page.setViewportSize({ width: 390, height: 844 })
-  await studio.locator('label', { has: page.locator('input[value="wallpaper-aurora"]') }).click()
-  await expect(bar).toBeVisible()
-  const cta = (await page.locator('.pulse-supporter-card').getByRole('button', { name: 'Try the looks', exact: true }).boundingBox())!
-  const small = (await page.locator('.pulse-supporter-card .pulse-supporter-stage-panel').boundingBox())!
-  expect(small.y).toBeGreaterThanOrEqual(cta.y + cta.height)
+  const aside = (await page.locator('.pulse-wallpaper-aside').boundingBox())!
+  const first = (await studio.locator('.pulse-wallpaper-pic').first().boundingBox())!
+  expect(first.y).toBeGreaterThanOrEqual(aside.y + aside.height - 1)
   const tops = await studio.locator('.pulse-wallpaper-pic').evaluateAll(tiles => tiles.slice(0, 3).map(tile => Math.round(tile.getBoundingClientRect().top)))
   expect(tops[0]).toBe(tops[1])
   expect(tops[2]).toBeGreaterThan(tops[0])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
-  await bar.screenshot({ path: info.outputPath('trying-line-phone.png') })
+  await page.screenshot({ path: info.outputPath('look-only-phone.png') })
 })
 
 /** Record what the page asks the browser to open, then open it as usual. */
@@ -315,15 +263,18 @@ test('account settings connect through the packaged worker and disconnect', asyn
   await expect(page.getByText('ABCDE-12345', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Reopen streampulse.stream' })).toHaveAttribute('href', 'https://streampulse.stream/account/link-device#code=ABCDE12345')
   expect(await page.locator('body').innerText()).not.toContain('c'.repeat(64))
+  // The connection is on Account; a build without that page shows it under Supporter.
+  await page.evaluate(() => { location.hash = '#account' })
   await expect(page.locator('[data-row="account"]')).toContainText('Connected to this extension', { timeout: 12000 })
   await expect(page.getByText('An invited tester’s StreamPulse account.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await page.getByRole('button', { name: 'Confirm sign out', exact: true }).click()
+  await expect(page.locator('[data-row="account"]')).toHaveCount(0)
+  await backToSupporter(page)
   await expect(page.locator('[data-journey-state="signed-out"]')).toBeAttached()
-  // Signed out again, it is the same not-on-sale page as a fresh install: the banner and its one button
-  // (Try the looks, or Pick your look during early access), no buy button.
+  // Signed out again, it is the same not-on-sale page as a fresh install: its one button, and no buy button.
   await expect(page.locator('.pulse-journey')).toHaveAttribute('data-offer-state', 'not-on-sale')
-  await expect(page.getByRole('button', { name: LOOKS_BUTTON, exact: true })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: USE_BUTTON, exact: true })).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Connect this extension', exact: true })).toHaveCount(0)
 })
@@ -339,12 +290,13 @@ test('unmounted account backend produces a clear unavailable state', async ({ ex
   await expect(tester.getByRole('button', { name: 'Connect tester account', exact: true })).toHaveCount(0)
 })
 
-test('a Supporter’s Equip look keeps keyboard focus through its save', async ({ extension, prepare }) => {
+test('a Supporter’s Use on Twitch keeps keyboard focus through its save', async ({ extension, prepare }) => {
   await prepare()
   await linkDevice(extension.serviceWorker)
   await serveMembership(extension.context, () => supporterBody('active', 2))
   const page = extension.page
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+  await openFineTune(page)
   const backdrop = page.getByRole('checkbox', { name: 'Header light', exact: true })
   await expect(backdrop).toBeChecked()
   const status = page.locator('.pulse-supporter-studio .pulse-supporter-save-status')
@@ -355,25 +307,23 @@ test('a Supporter’s Equip look keeps keyboard focus through its save', async (
     chrome.storage.sync.set = ((items: Record<string, unknown>) => new Promise(resolve => setTimeout(resolve, 400)).then(() => original(items))) as typeof chrome.storage.sync.set
   })
   const focused = () => page.evaluate(() => document.activeElement?.tagName === 'BUTTON' ? document.activeElement.textContent : document.activeElement?.tagName)
-  const equip = page.getByRole('button', { name: /^(Equip look|Saving\.\.\.)$/ })
+  const equip = page.getByRole('button', { name: /^(Use on Twitch|Saving\.\.\.|On Twitch now)$/ })
   // Afterglow is the default, so the backdrop starts on.
   for (const mode of ['off', 'afterglow'] as const) {
     await backdrop.setChecked(mode !== 'off')
     await equip.focus()
     await page.keyboard.press('Space')
-    // While it saves: Equip look stays reachable, focus stays put, and the old result is cleared.
+    // While it saves: the button stays reachable, focus stays put, and the old result is cleared.
     await expect(equip).toHaveAttribute('aria-busy', 'true')
     await expect(status).toHaveText('')
     // Read at once, not retried: the button itself is never disabled, only the rows above it pause.
     expect(await equip.evaluate(button => (button as HTMLButtonElement).disabled)).toBe(false)
     expect(await focused()).toBe('Saving...')
-    await expect(status).toHaveText(/^Equipped: /)
-    // The buttons leave once the look is worn: focus moves to the look tile now worn (or the first look tile), not the page.
-    await expect(equip).toHaveCount(0)
-    expect(await page.evaluate(() => {
-      const studio = document.querySelector('.pulse-supporter-studio')
-      return document.activeElement === (studio?.querySelector('input[name="supporter-look"]:checked') ?? studio?.querySelector('input[name="supporter-look"]'))
-    })).toBe(true)
+    await expect(status).toHaveText('Your look is on your Twitch panel.')
+    // The same button stays, says the look is on, and keeps focus.
+    await expect(equip).toHaveText('On Twitch now')
+    await expect(equip).toHaveAttribute('aria-disabled', 'true')
+    await expect(equip).toBeFocused()
     await expect(backdrop).toBeChecked({ checked: mode !== 'off' })
     expect(await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).toMatchObject({ pulseBanner: { mode } })
   }
@@ -392,9 +342,8 @@ test('the Stripe billing door keeps keyboard focus while it opens and reports a 
   })
   const page = extension.page
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
-  const account = page.locator('section').filter({ has: page.getByRole('heading', { level: 3, name: 'Account', exact: true }) })
-  // Stripe is the membership card's one door; the Account card has no billing row.
-  await expect(account.locator('[data-row="billing"]')).toHaveCount(0)
+  // Stripe is the membership card's one door; no account row repeats it.
+  await expect(page.locator('[data-row="billing"]')).toHaveCount(0)
   // The ↗ is hidden from the accessible name.
   const manage = page.locator('.pulse-journey').getByRole('button', { name: 'Billing and receipts on Stripe', exact: true })
   const status = page.locator('.pulse-journey-status')
@@ -414,5 +363,5 @@ test('the Stripe billing door keeps keyboard focus while it opens and reports a 
   await expect(manage).toBeFocused()
   expect(portals).toBe(1)
   // Reported beside the button, not in the Account card further down.
-  await expect(account.locator('[data-account-notice]')).not.toContainText('Could not open subscription management')
+  await expect(page.locator('[data-account-notice]').filter({ hasText: 'Could not open subscription management' })).toHaveCount(0)
 })

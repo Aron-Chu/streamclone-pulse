@@ -67,13 +67,29 @@ https://github.com/user-attachments/assets/69834076-7779-465e-bdc9-0233dab14694
 
 https://github.com/user-attachments/assets/1f1bcd41-759b-44d1-9348-af862460074b
 
-<p align="center"><sub>Wallpapers behind the panel, a painted header, and emote rain when chat spikes. The rain is shown in the Settings preview. Try the looks on Twitch for 14 days in this browser.</sub></p>
+<p align="center"><sub>Wallpapers behind the panel, a painted header, and emote rain when chat spikes. The rain is shown in the Settings preview. Try the looks on Twitch free until Supporter goes on sale.</sub></p>
 
 ---
 
 ## What’s new
 
 <sub>The panel pictures show version 0.3.1 with sample data. Check your browser’s store for the version available to you.</sub>
+
+<details open>
+<summary><b>0.3.4</b> · A new look, better recaps and Catch up</summary>
+
+The panel is black, with a glass bar that floats over it. A past stream’s recap lists its best minutes, and **Watch** plays them one after another when the replay is available. **Catch up** does the same when you join a live stream late, then takes you back to live.
+
+**Settings → Chat** adds 20 frames for chat messages. **Settings → Chart** can show chat, emotes or viewers on their own. Supporter looks no longer stop after 14 days.
+
+</details>
+
+<details>
+<summary><b>0.3.3</b> · Two new wallpapers</summary>
+
+**Emote reel** and **Emote harbour** join the wallpaper library. Settings shows all 24 wallpapers as pictures, with a live preview.
+
+</details>
 
 <details>
 <summary><b>0.3.2</b> · Performance fixes</summary>
@@ -91,15 +107,15 @@ Open the gear in the Pulse panel, choose **Panel**, then use **Language** at the
 
 **Browser default** follows your browser when supported. Choose **English**, **Español**, **Português (Brasil)**, **日本語** or **繁體中文** to override it. Open panels update without refreshing Twitch. The preference uses browser extension sync storage.
 
-Translations cover the main settings, live stats, replay controls and trial. Some advanced controls, errors and release notes remain in English. StreamPulse keeps chat messages, channel names, saved notes and emote names as written.
+Translations cover the main settings, live stats, replay controls and Supporter looks. Some advanced controls, errors and release notes remain in English. StreamPulse keeps chat messages, channel names, saved notes and emote names as written.
 
 ### Try Supporter looks
 
-1. Open **Supporter** in the Twitch panel or **Account & Supporter** on the extension page. **Try the looks** lets you preview colors and wallpapers without starting the trial.
-2. Select **Start 14-day trial**, choose a look and click **Equip look**. The card shows when the trial ends.
-3. At the end of 14 days, the panel returns to its regular appearance. You can still preview looks in Settings. The chart, replays and saved moments remain available.
+1. Open **Supporter** in the Twitch panel or on the extension page. **Try the looks** lets you preview colors and wallpapers before anything changes on Twitch.
+2. Pick a wallpaper and click **Use on Twitch**. Your panel wears it from then on.
+3. Looks are free until Supporter goes on sale. The chart, replays and saved moments stay free either way.
 
-The trial applies to this browser profile. Its start time is stored locally and survives restarts. It doesn’t require a card, bill you, renew, or grant a public chat badge. Paid checkout is unavailable.
+Free looks apply to this browser profile and survive restarts. They don’t require a card, bill you or grant a public chat badge. Paid checkout is unavailable.
 
 ### Make a Twitch clip
 

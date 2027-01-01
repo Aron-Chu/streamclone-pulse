@@ -1,6 +1,7 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { startTransition, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { usePublicHubData } from '../../../hooks/usePublicHubData'
 
-const ENGLISH_DEMO_FALLBACK = 'A short demo of the extension beside Twitch chat: chat floods, Pulse marks the spike and jumps the video to just before it. It plays when this section is in view and JavaScript is available.'
+const ENGLISH_DEMO_FALLBACK = 'A 20-second video of the extension beside Twitch chat: the panel takes new backgrounds, marks the minute chat spikes, and that moment becomes a clip. It plays when this section is in view and JavaScript is available.'
 
 /**
  * Heavy illustrative UI loads near its section, not on every public route. The
@@ -18,7 +19,22 @@ export function DeferredDemo({ children, fallbackText = ENGLISH_DEMO_FALLBACK }:
     return () => observer.disconnect()
   }, [])
   const fallback = <p className="sl-demo-placeholder">{fallbackText}</p>
-  return <div ref={host}><Suspense fallback={fallback}>{visible ? children : fallback}</Suspense></div>
+  return <div ref={host} style={{ scrollMarginTop: '4.5rem' }}><Suspense fallback={fallback}>{visible ? children : fallback}</Suspense></div>
+}
+
+/** What the page was built with: no numbers yet. */
+const NOT_READ = { data: null, loadSource: null, hubEndpointOk: false, loading: true, dataAsOf: null } as const
+
+/**
+ * The home page's one Hub read, for the English page and its translations: one bounded snapshot, not a poll loop.
+ * A return visit has numbers saved from the last one. They wait for the served page to be taken over: a first draw
+ * that differs from it makes React throw the page away and start again, and so does an urgent update (12-30).
+ */
+export function useHomeHub() {
+  const read = usePublicHubData({ pollMs: 0, activityWindow: '30m', projection: 'tickers' })
+  const [takenOver, setTakenOver] = useState(() => typeof document === 'undefined' || !document.querySelector('.sp-landing'))
+  useEffect(() => startTransition(() => setTakenOver(true)), [])
+  return takenOver ? read : { ...read, ...NOT_READ }
 }
 
 /** How long the home page's one Hub read may say who is live. */

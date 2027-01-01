@@ -321,7 +321,10 @@ function computeMostReactedHeat(payload: PulsePayload): LiveHeatResult {
     }
   }
   const derived = deriveLiveHeat(toLiveHeatInputFromExtension(payload))
-  const points = withStreamEdges(finalizeMostReactedPoints(derived.points, rollups), extensionPayloadStreamEdges(payload))
+  const finalized = withStreamEdges(finalizeMostReactedPoints(derived.points, rollups), extensionPayloadStreamEdges(payload))
+  // Neighbouring minutes of one reaction take one place here too, as with server peaks.
+  const kept = new Set(payload.isLive ? dedupeLiveMomentPoints(finalized, derived.completedRollupCount) : finalized)
+  const points = finalized.filter(point => kept.has(point))
   return {
     ...derived,
     visible: points.length > 0,
@@ -357,6 +360,89 @@ function isChatSpikeReason(reason: string, reasonLabel?: string): boolean {
   if (normalized === 'chat_spike') return true
   const label = (reasonLabel ?? '').trim().toLowerCase()
   return label.includes('chat') && label.includes('spike')
+}
+
+/** An average minute of the stream so far, over the minutes that were read. */
+export interface UsualMinute {
+  chat: number
+  emotes: number
+  minutes: number
+}
+
+/**
+ * Null until enough minutes were read to call any pace usual, and while they
+ * leave out more than a tenth of the time since recording started: the last
+ * hour on its own says nothing about a stream that was busier before it.
+ */
+export function usualMinute(
+  payload: Pick<PulsePayload, 'rollups' | 'fullRollups' | 'coverageStartOffsetSeconds' | 'coverage'>,
+): UsualMinute | null {
+  // A live poll carries the last hour; it wins over the older whole-stream copy.
+  const byMinute = new Map<number, ExtensionRollup>()
+  for (const rollup of [...payload.fullRollups ?? [], ...payload.rollups]) byMinute.set(Math.round(rollup.offsetSeconds / 60), rollup)
+  const recordedFrom = (payload.coverageStartOffsetSeconds ?? payload.coverage?.coverageStartOffsetSeconds ?? 0) / 60
+  const since = Math.max(...byMinute.keys()) + 1 - recordedFrom
+  if (byMinute.size < since * 0.9) return null
+  let chat = 0
+  let emotes = 0
+  let minutes = 0
+  for (const rollup of byMinute.values()) {
+    const rollupChat = rollup.chatCount ?? 0
+    const rollupEmotes = rollupEmoteTotal(rollup)
+    // An unread minute is not a quiet one, so it never lowers the average.
+    if (rollup.missing || rollup.unrecorded || !(rollupChat > 0 || rollupEmotes > 0 || (rollup.viewerSamples ?? 0) > 0)) continue
+    chat += rollupChat
+    emotes += rollupEmotes
+    minutes += 1
+  }
+  return minutes < LIVE_HEAT_MIN_COMPLETED_ROLLUPS ? null : { chat: chat / minutes, emotes: emotes / minutes, minutes }
+}
+
+/** The figure a moment was picked for. Null for a viewer or hand-picked one, or when that figure wasn't read. */
+function momentSignal(point: LiveHeatPoint): { kind: 'chat' | 'emotes'; count: number } | null {
+  if (point.missing || point.collecting) return null
+  if (isEmoteSpikeReason(point.reason) || isEmoteSpikeReason(point.reasonLabel ?? '')) {
+    return point.emoteCountUnknown ? null : { kind: 'emotes', count: point.emoteCount }
+  }
+  if (isChatSpikeReason(point.reason, point.reasonLabel)) {
+    return point.chatCountUnknown ? null : { kind: 'chat', count: point.chatCount }
+  }
+  return null
+}
+
+export interface TimesUsual {
+  kind: 'chat' | 'emotes'
+  /** "6.8×", and "12×" from ten up. */
+  text: string
+}
+
+/**
+ * How far a moment ran above the stream's usual minute. Null when it can't be
+ * said: it isn't above usual, or it is further above than one minute can be
+ * above an average it is part of, so that average missed most minutes.
+ */
+export function momentTimesUsual(point: LiveHeatPoint, usual: UsualMinute | null): TimesUsual | null {
+  const signal = momentSignal(point)
+  const base = signal && usual ? usual[signal.kind] : 0
+  if (!signal || !usual || !(base > 0)) return null
+  const times = signal.count / base
+  if (times < 1.05 || times > usual.minutes) return null
+  return { kind: signal.kind, text: `${times < 9.95 ? times.toFixed(1) : Math.round(times)}×` }
+}
+
+/**
+ * True when none of the listed moments is a real jump: in a very quiet chat a
+ * few messages count as a spike. Below 5 a minute is always quiet, and below 10
+ * is unless it is three times the usual pace. Chat itself must be quiet too,
+ * whatever the moment was picked for.
+ */
+export function isQuietSoFar(points: LiveHeatPoint[], usual: UsualMinute | null): boolean {
+  if (!usual || points.length === 0) return false
+  const few = (count: number, pace: number): boolean => count < 5 || (count < 10 && count < pace * 3)
+  return points.every(point => {
+    const signal = momentSignal(point)
+    return signal != null && !point.chatCountUnknown && few(signal.count, usual[signal.kind]) && few(point.chatCount, usual.chat)
+  })
 }
 
 /** Rank by the spike's dominant signal — chat spikes by chat, emote spikes by emotes. */

@@ -6,59 +6,32 @@
  * docks the same box (Landing). The install button: hidden while the hero's install card is on
  * screen, so the page shows one at a time.
  */
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HubLiveChannel } from '../../../../lib/publicHub'
 import { InstallCta } from '../../InstallCta'
-import { SiteHeaderStepBack } from '../../SiteHeader'
+import { SiteHeaderStepBack, useBarCentre } from '../../SiteHeader'
 import { HubV5Icon } from './HubV5Icon'
 import { HubV5SearchBox } from './HubV5SearchBox'
+import type { SearchListState } from './hubSearchChoice'
 import type { HubSearchEmote, HubSearchGame } from './hubV5Model'
 import { useHubV5Search, useHubV5SearchStore } from './hubV5SearchStore'
 
 const LEAVE_MS = 200
 
-/** The bar the dock sits in: its parent, past a wrapper that only groups (display: contents, as the front page's). */
-function barOf(slot: HTMLElement): HTMLElement | null {
-  let bar = slot.parentElement
-  while (bar && getComputedStyle(bar).display === 'contents') bar = bar.parentElement
-  return bar
-}
-
-/**
- * The field on the bar's middle (11-18). Its slot is the room between the links and the buttons,
- * which is rarely centred, so the field moves toward the bar's centre line as far as the slot
- * allows, and sits right on it where the bar is wide enough. Written as --hv5-dock-shift on the
- * slot; the bars' CSS applies it. A full-width row has no room to move, so it reads 0 there.
- */
-function useBarCentre(slotRef: RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const slot = slotRef.current
-    const bar = slot ? barOf(slot) : null
-    if (!slot || !bar) return undefined
-    const place = () => {
-      const field = slot.firstElementChild
-      if (!(field instanceof HTMLElement)) return
-      const b = bar.getBoundingClientRect()
-      const s = slot.getBoundingClientRect()
-      const room = Math.max(0, (s.width - field.offsetWidth) / 2)
-      const want = b.left + b.width / 2 - (s.left + s.width / 2)
-      slot.style.setProperty('--hv5-dock-shift', `${Math.round(Math.max(-room, Math.min(room, want)))}px`)
-    }
-    place()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    const ro = new ResizeObserver(place)
-    ro.observe(bar)
-    ro.observe(slot)
-    return () => ro.disconnect()
-  }, [slotRef])
-}
-
-export function HubV5DockSearch({ live, games, emotes }: { live: readonly HubLiveChannel[]; games?: readonly HubSearchGame[]; emotes?: readonly HubSearchEmote[] }) {
+export function HubV5DockSearch({ live, games, emotes, list, alone = false }: {
+  live: readonly HubLiveChannel[]
+  games?: readonly HubSearchGame[]
+  emotes?: readonly HubSearchEmote[]
+  list?: SearchListState
+  /** The page has no search of its own, so a phone's button opens this field instead of going to the page's. */
+  alone?: boolean
+}) {
   const store = useHubV5SearchStore()
   const docked = useHubV5Search((s) => s.docked)
   const [open, setOpen] = useState(false)
   const [focused, setFocused] = useState(false)
-  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 719px)').matches)
+  // Starts as the served page has it (the effect below reads the real width): React keeps served attributes that differ.
+  const [phone, setPhone] = useState(false)
   const fieldRef = useRef<HTMLDivElement>(null)
   const blurTimer = useRef<number | undefined>(undefined)
   const shown = docked || focused
@@ -75,8 +48,7 @@ export function HubV5DockSearch({ live, games, emotes }: { live: readonly HubLiv
 
   const openSearch = useCallback(() => {
     if (phone && store.inputs.hero) {
-      // The phone bar scrolls away. Its reachable search action returns to
-      // the existing field instead of opening a row outside the viewport.
+      // A phone goes back to the page's own, larger field.
       store.inputs.hero.focus({ preventScroll: true })
       store.inputs.hero.scrollIntoView({ block: 'center', behavior: 'instant' })
     } else if (!open) setOpen(true)
@@ -111,7 +83,7 @@ export function HubV5DockSearch({ live, games, emotes }: { live: readonly HubLiv
         type="button"
         className="hv5-dock-btn"
         aria-label="Search streamers or games"
-        aria-expanded={phone ? undefined : open}
+        aria-expanded={phone && !alone ? undefined : open}
         hidden={!docked && !phone}
         data-docked={docked ? '' : undefined}
         onClick={openSearch}
@@ -137,7 +109,7 @@ export function HubV5DockSearch({ live, games, emotes }: { live: readonly HubLiv
           }, LEAVE_MS)
         }}
       >
-        <HubV5SearchBox live={live} variant="dock" games={games} emotes={emotes} />
+        <HubV5SearchBox live={live} variant="dock" games={games} emotes={emotes} list={list} />
       </div>
     </>
   )

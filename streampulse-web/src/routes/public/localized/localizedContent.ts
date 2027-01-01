@@ -34,12 +34,16 @@ export interface LocalizedSiteContent {
     openHubNote?: string
     desktopNote: (chrome: ReactNode, edge: ReactNode, firefox: ReactNode) => ReactNode
     scrollCue: string
+    /** Over the hero's side chat while a pointer holds it still. */
+    pausedNote: string
     demoTitle: string
     demoSample: string
     demoText: string
     demoFallback: string
     aboutTitle: string
     aboutText: string
+    /** What the website does with nothing installed, then what the extension adds. */
+    aboutWays: string
     guidesTitle: string
     /** Says which parts of the site are still English. */
     englishNote: string
@@ -48,21 +52,22 @@ export interface LocalizedSiteContent {
   }
   timestamps: {
     title: string
-    intro: ReactNode
+    /** One line above the builder. */
     builderIntro: string
     builder: TimestampBuilderCopy
+    /** Straight after the builder: how long a VOD stays up, and what the link can't do. */
+    retentionTitle: string
+    retention: readonly string[]
+    /** Before the link to Twitch's guide to on-demand content. */
+    retentionSource: string
+    twitchVodGuide: string
+    howTitle: string
+    how: ReactNode
     shareTip: string
     whichTimeTitle: string
     whichTime: readonly string[]
-    whyTitle: string
-    whyIntro: string
-    retention: readonly string[]
-    /** Before the link to Twitch's guide to on-demand content. */
-    whyOutro: string
-    twitchVodGuide: string
     checkTitle: string
     checkSteps: readonly string[]
-    backupNote: string
     exploreHub: string
     relatedLabel: string
     relatedMoments: string
@@ -74,20 +79,14 @@ export interface LocalizedSiteContent {
   moments: {
     title: string
     intro: string
+    /** The English guide's one example: a spike, its gaps, the replay, then the link. */
+    example: { title: string; steps: readonly ReactNode[]; findChannel: string; caption: string; figureNote: string }
     tocLabel: string
     toc: { coverage: string; data: string; review: string; save: string; editor: string; questions: string }
     coverage: { title: string; paragraphs: readonly ReactNode[] }
     /** Each item is a term in bold, then its text: a language that puts a space after the term ends the term with it. */
     data: { title: string; items: readonly { term: string; text: string }[] }
     review: { title: string; paragraphs: readonly string[] }
-    workedExample?: {
-      title: string
-      summary: string
-      uiPathLabel: string
-      uiPath: readonly string[]
-      steps: readonly ReactNode[]
-      note: string
-    }
     save: { title: string; paragraphs: readonly ReactNode[] }
     editor: { title: string; steps: readonly string[]; outro: string }
     questions: { title: string; items: readonly { question: string; answer: ReactNode }[] }

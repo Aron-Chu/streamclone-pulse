@@ -9,7 +9,7 @@ import { createMyMomentsRepository, useMomentMinutes, useSavedPictures } from '.
 
 export { createMyMomentsRepository, myMomentsProblem } from './myMomentsData.ts'
 
-/** Which My Moments view an address opens: #moments-history History, else Saved. (#moments-storage is Privacy & data's.) */
+/** Which My Moments view an address opens: #moments-history History, else Saved. (#moments-storage lights its storage, under it.) */
 export function libraryViewFromHash(hash: string): LibraryView {
   return hash === '#moments-history' ? 'recent' : 'saved'
 }
@@ -17,7 +17,7 @@ export function libraryViewFromHash(hash: string): LibraryView {
 /**
  * My Moments on the StreamPulse page, in one of its two parts
  * (LibraryWorkspace's `part`): Saved and History, or the storage controls
- * Privacy & data shows.
+ * under them.
  */
 export function MyMomentsPage({ part }: { part?: 'moments' | 'storage' }) {
   const [revision, setRevision] = useState(0)

@@ -174,6 +174,16 @@ describe('Discord entry points', () => {
   })
 })
 
+describe('Help names Discord only where its button is drawn', () => {
+  it.each(['', '1x00000000000000000000AA'])('leaves Discord out of Ask us without an invite (site key %j)', (key) => {
+    vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', '')
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', key)
+    render(<MemoryRouter><Help /></MemoryRouter>)
+    expect(document.getElementById('ask')!.textContent).not.toContain('Discord')
+    expect(document.getElementById('feedback')!.textContent).not.toContain('Discord')
+  })
+})
+
 describe('feedback and Discord beyond the landing page', () => {
   it('puts Discord last in the site header, after the install button, only with an invite', () => {
     vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', SHORT_INVITE)
@@ -202,7 +212,7 @@ describe('feedback and Discord beyond the landing page', () => {
     expect(discordLinks()).toEqual([bar])
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     const panel = screen.getByRole('dialog')
-    expect([...panel.querySelectorAll('nav a')].map((a) => a.textContent)).toEqual(['Hub', 'Moments', 'Help', 'Recaps', 'Status', 'Changelog', 'Privacy', 'Terms'])
+    expect([...panel.querySelectorAll('nav a')].map((a) => a.textContent)).toEqual(['Hub', 'Moments', 'Help', 'Recaps', 'Guides', 'Developers', 'Status', 'Changelog', 'Privacy', 'Terms'])
     const inMenu = panel.querySelector<HTMLAnchorElement>('a.site-menu__discord')!
     expect(inMenu.getAttribute('href')).toBe(SHORT_INVITE)
     expect(inMenu.target).toBe('_blank')
@@ -218,6 +228,7 @@ describe('feedback and Discord beyond the landing page', () => {
 
   it('points Terms contact at private feedback and Discord, keeping GitHub for security reports only', () => {
     vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', SHORT_INVITE)
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '1x00000000000000000000AA')
     render(<MemoryRouter><Terms /></MemoryRouter>)
     const contact = screen.getByTestId('terms-contact')
     const text = (contact.textContent ?? '').replace(/\s+/g, ' ')
@@ -232,10 +243,20 @@ describe('feedback and Discord beyond the landing page', () => {
 
   it('leaves Discord out of the Terms contact line without an invite', () => {
     vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', '')
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '')
     render(<MemoryRouter><Terms /></MemoryRouter>)
     const text = (screen.getByTestId('terms-contact').textContent ?? '').replace(/\s+/g, ' ')
-    expect(text).toContain('Product questions and bug reports: send private feedback.')
+    expect(text).toContain('Product questions and bug reports: see how to ask us.')
     expect(discordLinks()).toEqual([])
+  })
+
+  it('never offers private feedback in Terms while the form is off', () => {
+    vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', SHORT_INVITE)
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '')
+    render(<MemoryRouter><Terms /></MemoryRouter>)
+    const contact = screen.getByTestId('terms-contact')
+    expect(contact.textContent).not.toMatch(/private feedback/)
+    expect(within(contact).getByRole('link', { name: 'how to ask us' }).getAttribute('href')).toBe('/help#feedback')
   })
 })
 
@@ -262,13 +283,15 @@ describe('/discord page', () => {
     expect(screen.getByRole('link', { name: 'private feedback form' }).getAttribute('href')).toBe('/help#feedback')
   })
 
-  it('says the server is not open yet and points at the feedback form on Help without a valid invite', () => {
+  it('says the server is not open yet and points at Help without a valid invite', () => {
     vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', 'https://discord.gg/not a code')
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '')
     const redirect = vi.fn()
     render(<MemoryRouter><Discord redirect={redirect} /></MemoryRouter>)
     expect(screen.getByRole('heading', { level: 1, name: "The StreamPulse Discord isn't open yet" })).toBeTruthy()
     const page = screen.getByTestId('discord-page')
-    expect(within(page).getByRole('link', { name: 'Send feedback' }).getAttribute('href')).toBe('/help#feedback')
+    expect(within(page).getByRole('link', { name: 'Ways to ask us' }).getAttribute('href')).toBe('/help#feedback')
+    expect(page.textContent).not.toMatch(/private feedback/)
     expect(discordLinks()).toEqual([])
     expect(redirect).not.toHaveBeenCalled()
   })

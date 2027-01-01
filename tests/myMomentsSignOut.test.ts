@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SupporterAccountCoordinator } from '../src/background/supporterAccount.ts'
 import { forgetAccountScope, handleMyMoments } from '../src/background/myMoments.ts'
+import { oweAccountForget } from '../src/background/accountDataForgets.ts'
 import { emptyPersonalData, type PersonalData } from '../src/background/myMomentsStore.ts'
+import { privateRecords } from './helpers/privateRecords.ts'
 
 /**
  * Only an explicit, confirmed Sign out or Sign out everywhere removes this
@@ -23,6 +25,7 @@ const f = vi.hoisted(() => ({
   data: new Map<string, PersonalData>(),
   pages: vi.fn(),
 }))
+vi.mock('../src/background/privateExtensionStorage.ts', () => import('./helpers/privateRecords.ts'))
 vi.mock('../src/background/supporterAccountRuntime.ts', () => ({
   bindAccountDataForget: (forget: (accountId: string) => void) => { f.forget = forget },
   supporterAccount: {
@@ -58,6 +61,7 @@ beforeEach(() => {
   clock = Date.now()
   stored = credentials()
   f.data.clear()
+  privateRecords.clear()
   f.pages.mockReset()
   request = vi.fn()
   vi.stubGlobal('chrome', {})
@@ -65,7 +69,7 @@ beforeEach(() => {
     read: async () => stored, write: async value => { stored = value },
     request: (path, body) => request(path, body), now: () => clock,
     // The runtime's wiring: the port calls whatever myMoments bound.
-    accountForgotten: id => f.forget?.(id),
+    accountForgotten: id => f.forget?.(id), accountForgetOwed: oweAccountForget,
   })
   f.data.set(accountScope, { ...emptyPersonalData(), preferences: { captureHistory: true, retentionDays: 30 }, history: [watched], notes: { 'bk-1': 'private note' } })
   f.data.set(localScope, { ...emptyPersonalData(), bookmarks: [deviceSave], notes: { 'local:1': 'device note' } })
@@ -168,13 +172,14 @@ describe('only a confirmed sign-out removes an account’s local copy', () => {
     expect(f.data.get(accountScope)?.history).toHaveLength(1)
   })
 
-  it('runs after a My Moments request already under way, so that request cannot write the copy back', async () => {
+  for (const noted of [true, false]) it(`runs after a My Moments request already under way, so that request cannot write the copy back${noted ? '' : ' (storage could not note it)'}`, async () => {
     let release!: () => void
     const page = { items: [{ id: 'bk-1', login: 'xqc', streamId: '123456', offsetSeconds: 1, label: 'x', notes: '', createdAt: new Date().toISOString() }] }
     f.pages.mockResolvedValue(page)
     f.pages.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(page) }))
     const edit = handleMyMoments({ type: 'MY_MOMENTS', action: 'mutate', scope: accountScope, command: { kind: 'edit', id: 'bk-1', note: 'written late' } }, {})
     await settle()
+    if (noted) await oweAccountForget(accountId)
     const removal = forgetAccountScope(accountId)
     release()
     await edit

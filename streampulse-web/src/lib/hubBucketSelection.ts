@@ -189,6 +189,8 @@ export interface HubChartBridge {
   stepBar?(ms: number, dir: -1 | 1): Pick<HubBucketSelectionValue, 't' | 'endT' | 'barMinutes'> | null
   /** Zoom (animated) so that [startMs, endMs) fills the plot. */
   zoomToMs?(startMs: number, endMs: number): void
+  /** False when `zoomToMs` would not bring the graph closer. */
+  canZoomToMs?(startMs: number, endMs: number): boolean
   /** Focus the plot (where focus goes back when the card closes). */
   focusPlot?(): void
 }
@@ -212,6 +214,19 @@ export function setHubChartBridge(next: HubChartBridge | null): () => void {
 
 export function getHubChartBridge(): HubChartBridge | null {
   return bridge
+}
+
+/**
+ * The chart's bar holding `ms` at its settled level, from the chart's own stepper (the bar after it, one back;
+ * or at the end the bar before it, one on). A pick's time can sit just past the newest bar: it takes the newest.
+ */
+export function wireBarFor(ms: number, pick: boolean): Pick<HubBucketSelectionValue, 't' | 'endT' | 'barMinutes'> | null {
+  if (!bridge?.stepBar) return null
+  const after = bridge.stepBar(ms, 1)
+  if (after) return bridge.stepBar(after.t, -1)
+  const before = bridge.stepBar(ms, -1)
+  const bar = before ? bridge.stepBar(before.t, 1) : null
+  return bar ?? (pick ? before : null)
 }
 
 /** Notified when the bridge is registered or removed. */

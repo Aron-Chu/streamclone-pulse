@@ -19,6 +19,12 @@ describe('pollDelay', () => {
     expect(computeJitteredDelayMs(45_000, 3, () => 0.5)).toBe(120_000) // capped
   })
 
+  it('stops growing at two minutes, spread by jitter, however long the outage', () => {
+    for (const failures of [4, 10, 500]) expect(computeJitteredDelayMs(30_000, failures, () => 0.5)).toBe(120_000)
+    expect(computeJitteredDelayMs(30_000, 500, () => 0)).toBe(102_000)
+    expect(computeJitteredDelayMs(30_000, 500, () => 1)).toBe(138_000)
+  })
+
   it('parses Retry-After seconds', () => {
     expect(parseRetryAfterMs('30')).toBe(30_000)
     expect(parseRetryAfterMs('0')).toBe(1_000)

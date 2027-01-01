@@ -10,6 +10,9 @@ import {
 } from '../helpers/assertions.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 
+/** A local stand-in for the fixture's one emote picture, so its host is never asked. */
+const EMOTE_PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
 interface ChartProbe {
   svg: { x: number; y: number; width: number; height: number } | null
   lockedIndex: string | null
@@ -118,29 +121,30 @@ test.describe('chart preview/lock interactions', () => {
       .poll(async () => (await probeChart(extension.page)).svg, { timeout: 20_000 })
       .not.toBeNull()
 
-    // The panel settles about 3 px sideways just after the chart mounts. Measure
-    // once it stops, or the second click can land on the neighbouring bucket.
-    let lastX = Number.NaN
-    await expect
-      .poll(
-        async () => {
-          const x = (await probeChart(extension.page)).svg?.x ?? Number.NaN
-          const settled = x === lastX
-          lastX = x
-          return settled
-        },
-        { timeout: 5_000, intervals: [150] },
-      )
-      .toBe(true)
-
-    const probe = await probeChart(extension.page)
-    expect(probe.svg).not.toBeNull()
-    const box = probe.svg!
-    const midX = box.x + box.width * 0.5
-    const midY = box.y + box.height * 0.5
+    // Press the middle of the graph where it is now. The panel settles about 3 px
+    // sideways just after the chart mounts, and a pick scrolls it up until the
+    // card clears the bottom bar, so measure once it stops or the press can land
+    // on a neighbouring bucket or below the graph.
+    const pressMiddle = async () => {
+      let last = ''
+      await expect
+        .poll(
+          async () => {
+            const svg = (await probeChart(extension.page)).svg
+            const place = svg ? `${svg.x},${svg.y}` : ''
+            const settled = place !== '' && place === last
+            last = place
+            return settled
+          },
+          { timeout: 5_000, intervals: [150] },
+        )
+        .toBe(true)
+      const box = (await probeChart(extension.page)).svg!
+      await extension.page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5)
+    }
 
     // Click → lock appears.
-    await extension.page.mouse.click(midX, midY)
+    await pressMiddle()
     await expect
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .not.toBeNull()
@@ -149,13 +153,13 @@ test.describe('chart preview/lock interactions', () => {
     expect(locked.activeOffset).toBeTruthy()
 
     // Second click on the same bucket releases the lock.
-    await extension.page.mouse.click(midX, midY)
+    await pressMiddle()
     await expect
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .toBeNull()
 
     // Click again to lock, then Escape releases it.
-    await extension.page.mouse.click(midX, midY)
+    await pressMiddle()
     await expect
       .poll(async () => (await probeChart(extension.page)).lockedIndex, { timeout: 5_000 })
       .not.toBeNull()
@@ -286,7 +290,7 @@ test.describe('chart preview/lock interactions', () => {
     await openTwitchChannel(extension.page)
     await waitForPulseRoot(extension.page)
 
-    const mostReactedRow = extension.page.locator(`#${PULSE_ROOT_ID} .pulse-moment-row-button`).first()
+    const mostReactedRow = extension.page.locator(`#${PULSE_ROOT_ID} :is(.pulse-moment-row-button, [data-recap-cover] .prb-li)`).first()
     await expect(mostReactedRow).toBeVisible()
     await mostReactedRow.click()
     await expect(extension.page.locator(`#${PULSE_ROOT_ID} [aria-label^="Selected moment at"]`)).toHaveCount(1)
@@ -743,9 +747,15 @@ test.describe('chart preview/lock interactions', () => {
       observedUrls.push(`${request.method()} ${request.url()}`)
     }
     extension.context.on('request', onRequest)
+    await extension.context.route('https://static-cdn.jtvnw.net/emoticons/v2/25/**', route => route.fulfill({ contentType: 'image/png', body: EMOTE_PICTURE }))
 
     try {
       await prepare({ scenario: 'live-ready', twitchKind: 'live' })
+      // The fixture uses remote emote URLs. Fulfil those images locally so a
+      // DNS failure cannot hide a console error from the chart interaction.
+      await extension.context.route('https://static-cdn.jtvnw.net/emoticons/**', route => route.fulfill({
+        contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" />',
+      }))
       await openTwitchChannel(extension.page)
       await waitForPulseRoot(extension.page)
 

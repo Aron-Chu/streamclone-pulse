@@ -72,6 +72,23 @@ describe('deriveLiveStats', () => {
     assert.deepEqual(buildSparkline(rollups, 3), [5, 6, 7])
   })
 
+  it('does not read a minute whose chat is not counted yet as silent', () => {
+    const rollups = makeRollups(8, i => (i === 7 ? { chatCount: 0, totalEmoteCount: 0, seventvEmoteCount: 0 } : { chatCount: 500 }))
+    const began = Date.parse(rollups[7]!.minuteTs!)
+    const running = deriveLiveStats({ state: 'live', rollups }, began + 65_000)
+    assert.equal(running.chatPerMin1m, 500)
+    assert.equal(running.chatPerMin5m, 500)
+    assert.equal(running.chatTrend, 'stable')
+    assert.equal(running.totalEmotePerMin, 4)
+    // A silent minute is a real 0: after a while, when the server says it is finished, or when the one before was silent too.
+    assert.equal(deriveLiveStats({ state: 'live', rollups }, began + 180_000).chatPerMin1m, 0)
+    rollups[7]!.finalized = true
+    assert.equal(deriveLiveStats({ state: 'live', rollups }, began + 65_000).chatPerMin1m, 0)
+    delete rollups[7]!.finalized
+    rollups[6]!.chatCount = 0
+    assert.equal(deriveLiveStats({ state: 'live', rollups }, began + 65_000).chatPerMin1m, 0)
+  })
+
   it('falls back to safe zeros when empty', () => {
     const stats = deriveLiveStats({ state: 'live', rollups: [] })
     assert.equal(stats.confidence, 'Waiting for first minute')

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 // This file is the switch-on build; every other test file runs with it off.
 vi.mock('../src/shared/accountSelfService.ts', () => ({
@@ -63,14 +63,18 @@ function worstCaseExport() {
 }
 
 describe('the export size cap', () => {
+  // Tens of megabytes: build and encode it once, before the timed tests.
+  let doc: ReturnType<typeof worstCaseExport>
+  let encoded: string
+  beforeAll(() => { doc = worstCaseExport(); encoded = goEncode(doc) }, 30_000)
+
   it('fits the largest export the server can write, with room left', () => {
-    const doc = worstCaseExport()
-    const wire = new TextEncoder().encode(goEncode(doc)).byteLength
+    const wire = new TextEncoder().encode(encoded).byteLength
     // The doc comment on EXPORT_MAX_BYTES quotes this bound.
     expect(wire).toBeLessThan(40 * MiB)
     expect(wire).toBeLessThan(EXPORT_MAX_BYTES)
     // The page gets it re-encoded by the worker (no escapes), then saves it indented.
-    const parsed = JSON.parse(goEncode(doc)) as unknown
+    const parsed = JSON.parse(encoded) as unknown
     const forPage = new TextEncoder().encode(JSON.stringify(parsed)).byteLength
     const saved = new TextEncoder().encode(JSON.stringify(parsed, null, 2)).byteLength
     expect(forPage).toBeLessThanOrEqual(wire)
@@ -79,7 +83,6 @@ describe('the export size cap', () => {
   })
 
   it('turns the server\'s own row cap (10,000 saves) into a too-large answer, not a broken file', () => {
-    const doc = worstCaseExport()
     const twice = { ...doc, bookmarks: [...doc.bookmarks, ...doc.bookmarks] }
     expect(new TextEncoder().encode(goEncode(twice)).byteLength).toBeGreaterThan(EXPORT_MAX_BYTES)
   })

@@ -200,7 +200,7 @@ describe('install CTAs across surfaces', () => {
     expect(PUBLIC_SITE.edgeAddonsListingUrl).toBe(EDGE_ADDONS_LISTING_URL)
     expect(edge.getAttribute('target')).toBe('_blank')
     expect(edge.getAttribute('rel')).toBe('noopener noreferrer')
-    expect(install.textContent).toContain('On a phone or tablet? Open this page on your computer.')
+    expect(install.textContent).toContain('on a computer, not a phone')
     expect(install.textContent).not.toContain('will appear here once its listing is verified')
   })
 

@@ -10,7 +10,8 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 export interface SpRange { startIndex: number; endIndex: number }
 export interface SpViewportSource {
   getTarget(): SpRange; getVisual(): SpRange
-  setTarget(next: SpRange, opts?: { animate?: boolean }): void
+  /** `tweenMs`: this jump's tween, over the store's own (★5A, session motion board 14 Dec: the range presets, 240 ms). */
+  setTarget(next: SpRange, opts?: { animate?: boolean; tweenMs?: number }): void
   subscribeTarget(cb: () => void): () => void
   subscribeFrame(cb: (visual: SpRange) => void): () => void
   subscribeSettle(cb: (settled: SpRange) => void): () => void
@@ -148,6 +149,8 @@ export interface SpLane {
   baseline?: string | false
   /** Head chip, values as passed; left out: the peak is the lane's plotted maximum; false: no chip. */
   caption?: SpCaption | false
+  /** What the chip calls a peak that covers more than the zoomed view ("stream peak"); the whole range says "peak". */
+  peakName?: string
   lines?: readonly SpLaneLine[]
   /**
    * The y-scale leaves out a few minutes far above the rest (laneScaleMax): those bars and lines run past the
@@ -292,11 +295,11 @@ export interface SpLayerContext {
 }
 
 export interface SpLayer {
-  /** Include a visible rates overlay in the shared axis without changing the series data. */
-  ratesMax?: number
   id: string
   panel: SpLayerPanel
   mode: SpLayerMode
+  /** A scaled layer that draws the bars itself, in the chart's own bar layer: under the lines, and in the level fade. */
+  bars?: boolean
   /** Default 'svg'. An html layer is an absolutely placed div over its panel. */
   surface?: 'svg' | 'html'
   /** Layers ignore the pointer; elements with class "spc-pe" opt in. */
@@ -364,6 +367,10 @@ export interface SpChartProps {
    */
   selSlide?: SpSelSlide | null
   layers?: readonly SpLayer[]
+  /** Px kept clear above the tallest rates bar, for marks that stand on bars (default 28). */
+  ratesHead?: number
+  /** false: a picked bar or range is framed and everything outside it keeps its colour (default true: dimmed). */
+  dimOutside?: boolean
   /** Below the axis (the host renders ChartNavigator). */
   navigator?: ReactNode
   /** Inside div[data-skeleton] while there is no data. */
@@ -373,6 +380,12 @@ export interface SpChartProps {
   onLevel?(levelMinutes: number): void
   onSettle?(range: SpRange): void
   onEscape?(): void
+  /** Dragging across the plot picks a range: always, or only at full view (where a drag has nothing to pan). */
+  dragPick?: 'always' | 'full'
+  /** A range pick began: drop the page's own bar selection. */
+  onRangeStart?(): void
+  /** The picked range, on whole bars, or null once it is gone. */
+  onRange?(range: SpSpanMs | null): void
 }
 
 export interface SpChartHandle {
@@ -384,4 +397,6 @@ export interface SpChartHandle {
   level(): SpLevelInfo | null
   frame(): SpFrame
   layout(): SpLayout | null
+  /** Drops a dragged range, as Escape does. */
+  clearRange(): void
 }

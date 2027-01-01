@@ -36,7 +36,6 @@ import {
   CHART_WINDOW_OPTIONS,
 } from '../src/ui/chatActivityEmotes.ts'
 import { makeFullHistoryActivation } from '../src/shared/fullHistoryAuth.ts'
-import { emoteSyncDotColor } from '../src/ui/emoteSync.ts'
 import type { PulsePayload } from '../src/shared/messages.ts'
 import { downsampleRollupsForChart } from '../src/ui/extensionChartPoints.ts'
 
@@ -892,13 +891,5 @@ describe('emoteAveragesFromRollups', () => {
       { ...minute(240, 12, 1), finalized: false },
     ]
     expect(emoteAveragesFromRollups(rollups, 5)).toMatchObject({ totalPerMin: 5, minutes: 2 })
-  })
-})
-
-describe('emoteSyncDotColor', () => {
-  it('maps sync tone to dot colors', () => {
-    expect(emoteSyncDotColor('ok')).toBe('#34d399')
-    expect(emoteSyncDotColor('warn')).toBe('#f97316')
-    expect(emoteSyncDotColor('muted')).toBe('#6b7280')
   })
 })

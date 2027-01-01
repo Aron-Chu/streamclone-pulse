@@ -51,12 +51,12 @@ function ChipPic({ emote, eager }: { emote: HubEmote; eager: boolean }) {
   if (!src) return <span className="hv5-emr-pic" aria-hidden="true" />
   return (
     <img
+      loading={eager ? 'eager' : 'lazy'}
       src={src}
       alt=""
       width={PIC_PX}
       height={PIC_PX}
       decoding="async"
-      loading={eager ? 'eager' : 'lazy'}
       referrerPolicy="no-referrer"
       onError={(event) => {
         if (src !== moving) setFailed(src)

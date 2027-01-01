@@ -213,6 +213,22 @@ describe('PulseEmoteImg', () => {
     await act(async () => { await Promise.resolve() })
     expect(container.querySelector('img')?.getAttribute('src')).toContain(COLD.id)
   })
+
+  it('tries a picture that failed again for the next moment, and not on a plain redraw', async () => {
+    const show = (retryKey: string) => act(async () => {
+      root.render(createElement(PulseEmoteImg, { emote: AWARE, backendUrl: 'https://api.streampulse.stream', eager: true, retryKey }))
+      await Promise.resolve()
+    })
+    await show('first')
+    for (let tries = 0; container.querySelector('img') && tries < 10; tries++) {
+      await act(async () => { container.querySelector('img')!.dispatchEvent(new Event('error')); await Promise.resolve() })
+    }
+    expect(container.querySelector('img')).toBeNull()
+    await show('first')
+    expect(container.querySelector('img')).toBeNull()
+    await show('second')
+    expect(container.querySelector('img')?.getAttribute('src')).toContain(AWARE.id)
+  })
 })
 
 describe('fallbackLabelLength', () => {

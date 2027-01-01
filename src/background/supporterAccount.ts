@@ -46,11 +46,14 @@ type Ports = {
    */
   readInstallationKey?: () => Promise<unknown>
   writeInstallationKey?: (value: null) => Promise<void>
+  /** Durably notes that `accountId`'s local copy is to be deleted. Awaited before the sign-in is cleared. */
+  accountForgetOwed?: (accountId: string) => Promise<void>
   /**
-   * This device left `accountId`: an explicit sign-out, Sign out everywhere,
-   * or the server rejecting its credential (401). The owner removes its local
+   * This device left `accountId`: an explicit sign-out or Sign out everywhere
+   * (never a rejected credential, see `rejected`). The owner removes its local
    * copy of that account's data. Called, never awaited, inside this queue: the
    * owner serializes the removal with work that itself waits on this queue.
+   * `accountForgetOwed` ran first, so a removal cut short is finished later.
    */
   accountForgotten?: (accountId: string) => void
 }
@@ -210,7 +213,7 @@ export class SupporterAccountCoordinator {
       const credentials = raw.kind === 'linked' ? linked(raw) : keptCredentials(raw)
       const refused = raw.kind === 'relink_required' && !credentials
       if (credentials?.accountId !== accountId && !refused) return this.perform('status', generation)
-      this.forgetAccount(accountId)
+      await this.forgetAccount(accountId)
       await this.ports.writeInstallationKey?.(null)
       await this.ports.writeIntent?.(null)
       this.lastProjection = undefined
@@ -275,7 +278,7 @@ export class SupporterAccountCoordinator {
   }
 
   /** Worker-only operation: serialize the complete request with rotation and disconnect. */
-  withCredential<T extends { status: number }>(operation: (token: string) => Promise<T>, accountId?: string, discardStale?: (result: T) => Promise<void>): Promise<T> {
+  withCredential<T extends { status: number }>(operation: (token: string, isCurrent: () => boolean) => Promise<T>, accountId?: string, discardStale?: (result: T) => Promise<void>): Promise<T> {
     const generation = this.generation
     const task = this.queue.then(async () => {
       const account = await this.perform('status', generation)
@@ -286,7 +289,7 @@ export class SupporterAccountCoordinator {
       if (accountId !== undefined && account.accountId !== accountId) throw new Error('account_identity_changed')
       const credentials = linked(await this.ports.read())
       if (!credentials || credentials.accountId !== account.accountId || generation !== this.generation) throw new Error('account_identity_changed')
-      const result = await operation(credentials.token)
+      const result = await operation(credentials.token, () => generation === this.generation)
       if (generation !== this.generation) { await discardStale?.(result).catch(() => undefined); throw new Error('account_identity_changed') }
       if (result.status === 401) {
         await this.rejected(credentials.accountId)
@@ -528,8 +531,9 @@ export class SupporterAccountCoordinator {
     return { state } as SupporterAccountState
   }
 
-  /** Best effort; a failure here never blocks signing out. */
-  private forgetAccount(accountId: string): void {
+  /** Best effort; a failure here never blocks signing out. The note comes first: it outlives a stopped worker. */
+  private async forgetAccount(accountId: string): Promise<void> {
+    await this.ports.accountForgetOwed?.(accountId).catch(() => undefined)
     try { this.ports.accountForgotten?.(accountId) } catch { /* the credential is still cleared */ }
   }
 
@@ -635,7 +639,7 @@ export class SupporterAccountCoordinator {
       this.lastProjection = undefined
       if (credentials) {
         // Before any network I/O: a failed revocation must not keep the copy.
-        this.forgetAccount(credentials.accountId)
+        await this.forgetAccount(credentials.accountId)
         return raw.kind === 'refreshing' ? this.revokeKept(credentials) : this.revoke(credentials.token)
       }
       if (raw.kind === 'refreshing') this.revocationUnconfirmed = true

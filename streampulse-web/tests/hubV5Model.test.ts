@@ -16,8 +16,10 @@ import {
   hubSearchEmotes,
   hubSearchGames,
   hubClock,
+  hubClockRange,
   hubSavedAt,
   hubSavedClock,
+  hubStaleAt,
   hubAvatarTone,
   hubMonogram,
   isLowMultiplier,
@@ -27,7 +29,6 @@ import {
   momentRowsV5,
   multiplierWords,
   rackFoot,
-  rackRowsFor,
   rankBusiest,
   searchChannels,
   searchEmotes,
@@ -158,8 +159,11 @@ describe('Busiest now', () => {
     expect(set.rows[0]!.href).toBe('/analytics/c/s-c')
     expect(busiestCue(set, W1 + 60_000)).toBe('live')
     expect(busiestCue(set, W1 + 10 * 60_000)).toBe('stale')
-    expect(busiestTip(set, 'stale')).toMatch(/^Not updated since /)
-    expect(busiestTip(set, 'live')).toContain('1 channel reported a different window and is left out.')
+    expect(busiestTip(set, 'stale')).toContain(`These numbers stopped at ${hubClock(W1)}, so chat may be different now.`)
+    // past the 3-minute rule the lines name the window's end instead of "live" (call 4A)
+    expect(hubStaleAt(set, W1 + 3 * 60_000)).toBeNull()
+    expect(hubStaleAt(set, W1 + 3 * 60_000 + 1)).toBe(W1)
+    expect(hubStaleAt({ windowEnd: NaN }, W1 + 10 * 60_000)).toBeNull()
   })
 
   it('is empty with no full window', () => {
@@ -169,12 +173,12 @@ describe('Busiest now', () => {
     expect(busiestCue(set, W1)).toBe('stale')
   })
 
-  it('says every tile shows Twitch’s live picture, whatever the basis (11-22)', () => {
+  it('explains itself in two short sentences, whatever the basis', () => {
     const set = rankBusiest([channel('a', {}, { currentPerMin: 300 })])
-    const picture = 'Each tile shows Twitch’s live picture, which can be a few minutes old; a channel Twitch has no picture for, or shows as offline, shows its profile picture.'
-    expect(busiestTip(set, 'live').split('\n').slice(-2)).toEqual(['Live means numbers under 3 minutes old.', picture])
-    expect(busiestTip(set, 'stale').split('\n').at(-1)).toBe(picture)
-    expect(busiestTip({ ...set, basis: 'avg_35' }, 'stale').split('\n').at(-1)).toBe(picture)
+    expect(busiestTip(set, 'live')).toBe(`Ranked by chat per minute over the last 5 full minutes (${hubClockRange(W0, W1)}). “Live” means the numbers are under 3 minutes old.`)
+    for (const tip of [busiestTip(set, 'live'), busiestTip(set, 'stale'), busiestTip({ ...set, basis: 'avg_35' }, 'stale')]) {
+      expect(tip.match(/\.(?= |$)/g)).toHaveLength(2)
+    }
   })
 })
 
@@ -282,11 +286,24 @@ describe('Top emotes and search', () => {
   })
 
   it('reads a login from what was typed and offers the open row', () => {
+    const live0 = [channel('xqc', { viewers: 5 }), channel('videos', { viewers: 1 })]
     expect(typedLogin('  https://www.twitch.tv/XQC/videos ')).toBe('xqc')
     expect(typedLogin('@Shroud')).toBe('shroud')
+    expect(typedLogin('https://m.twitch.tv/xqc?tt=1')).toBe('xqc')
+    // a video link or Twitch's own page names no channel
+    for (const link of ['https://www.twitch.tv/videos/2345678901', 'twitch.tv/directory/category/chess', 'https://clips.twitch.tv/SomeClip', 'https://youtube.com/@someone']) {
+      const read = searchChannels(live0, link)
+      expect(read.openLogin, link).toBeNull()
+      expect(read.channels, link).toEqual([])
+    }
     const live = [channel('xqc', { viewers: 5 }), channel('xqcow', { viewers: 9 })]
     const hit = searchChannels(live.slice().sort((a, b) => b.viewers - a.viewers), 'xqc')
-    expect(hit.channels.map((c) => c.login)).toEqual(['xqcow', 'xqc'])
+    // the exact name comes first even when a longer one is busier, so the row Enter opens leads the list
+    expect(hit.channels.map((c) => c.login)).toEqual(['xqc', 'xqcow'])
+    const mixed = [channel('theharbor', { viewers: 90 }), channel('harbor2', { viewers: 9 }), channel('harborlight', { viewers: 5 })]
+    expect(searchChannels(mixed, 'harb').channels.map((c) => c.login)).toEqual(['harbor2', 'harborlight', 'theharbor'])
+    // the exact name is never cut off by a short list of busier ones
+    expect(searchChannels(live.slice().sort((a, b) => b.viewers - a.viewers), 'xqc', 1).channels.map((c) => c.login)).toEqual(['xqc'])
     expect(hit.openLogin).toBeNull()
     expect(searchChannels(live, 'someone_else').openLogin).toBe('someone_else')
     expect(searchChannels(live, 'a b').empty).toBe(true)
@@ -350,18 +367,8 @@ describe('hub v5 rack (Where chat is)', () => {
   it('sums the games past the rows shown', () => {
     const all = [game('Game One', 50), game('Game Two', 30), game('Game Three', 12), game('Game Four', 8)]
     expect(rackFoot({ all }, 2)).toBe('The other 2 games: 20.0% of chat')
-    expect(rackFoot({ all }, 4)).toBe('Every game shown')
-  })
-
-  // 11-29 (Aron: "fill to the bottom"): as many 52-60 px rows as the list's height holds, 8 to 16
-  it('fills the list height with 8 to 16 rows', () => {
-    expect(rackRowsFor(0)).toBe(8)
-    expect(rackRowsFor(Number.NaN)).toBe(8)
-    expect(rackRowsFor(384)).toBe(8)
-    expect(rackRowsFor(520)).toBe(10)
-    expect(rackRowsFor(571)).toBe(10)
-    expect(rackRowsFor(572)).toBe(11)
-    expect(rackRowsFor(5000)).toBe(16)
+    // nothing left over: no line
+    expect(rackFoot({ all }, 4)).toBeNull()
   })
 
   it('makes initials from the first two words', () => {

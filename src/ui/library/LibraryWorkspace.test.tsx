@@ -229,14 +229,14 @@ describe('My Moments frontend', () => {
     // connect (a sign-in build keeps Connect account; tests/myMomentsDeviceOnly.test.tsx covers both).
     expect(container.textContent).toContain('stay in this browser')
     expect(container.textContent).not.toContain('Saved on this device')
-    expect(container.querySelector('a[href="#supporter"]')).toBeNull()
+    expect(container.querySelector('a[href="#account"]')).toBeNull()
 
     await act(async () => root?.unmount())
     document.body.replaceChildren()
     await render(withState('expired'))
     expect(container.textContent).toContain('Your account link expired')
     expect(container.textContent).not.toContain('No saves yet')
-    expect(container.querySelector('a[href="#supporter"]')).toBeTruthy()
+    expect(container.querySelector('a[href="#account"]')).toBeTruthy()
 
     await act(async () => root?.unmount())
     document.body.replaceChildren()
@@ -247,7 +247,7 @@ describe('My Moments frontend', () => {
     expect(container.textContent).toContain('Your account bookmarks could not be loaded')
     expect(container.textContent).not.toContain('No saves yet')
     // A transport failure is not something connecting an account will fix.
-    expect(container.querySelector('a[href="#supporter"]')).toBeNull()
+    expect(container.querySelector('a[href="#account"]')).toBeNull()
 
     await act(async () => root?.unmount())
     document.body.replaceChildren()
@@ -528,7 +528,7 @@ describe('My Moments picks (H1–H4)', () => {
       expect(backup.textContent).toContain('Save your moments and notes to a file, or load one from another browser.')
       expect([...backup.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Export', 'Import'])
       expect(backup.textContent).toContain('Import adds what’s new and skips moments you already have.')
-      // Clear history… sits in the My Moments history card (Privacy & data on the page); nothing watched, nothing to clear.
+      // Clear history… sits in the My Moments history card (under My Moments on the page); nothing watched, nothing to clear.
       const history = [...card('My Moments history').querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Clear history…')!
       expect(history.disabled).toBe(true)
     })

@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AnalyticsStreamDetail } from '../../api.ts'
 import AnalyticsChart from './AnalyticsChart.tsx'
@@ -9,13 +9,14 @@ vi.mock('../../hooks/useConsoleMotion.ts', () => ({
 
 afterEach(() => cleanup())
 
-function renderEmpty(sources: Array<{ source: string }>, canSync = false) {
+function renderEmpty(sources: Array<{ source: string }>, canSync = false, more: Partial<AnalyticsStreamDetail> = {}, onRefresh?: () => void) {
   const detail = {
     state: 'historical',
     stream: { streamId: 'empty-stream', startedAt: '2026-10-07T00:00:00.000Z' },
     rollups: [],
     topEmotes: [],
     sources,
+    ...more,
   } as unknown as AnalyticsStreamDetail
   return render(
     <AnalyticsChart
@@ -27,6 +28,7 @@ function renderEmpty(sources: Array<{ source: string }>, canSync = false) {
       viewMode="overview"
       onViewModeChange={vi.fn()}
       canSync={canSync}
+      onRefresh={onRefresh}
     />,
   )
 }
@@ -45,5 +47,14 @@ describe('AnalyticsChart empty state copy', () => {
     const { container } = renderEmpty([{ source: 'twitchtracker' }])
     expect(container.textContent).toContain('Chat & Emotes Offline')
     expect(container.textContent).not.toContain('No minute data')
+  })
+
+  it.each([['historical'], ['live']] as const)('says a failed read of a %s stream failed, never that nothing was recorded, and offers another try', (state) => {
+    const onRefresh = vi.fn()
+    const { container } = renderEmpty([], false, { state, minutesUnavailable: true, minutesReadFailed: true }, onRefresh)
+    expect(screen.getByRole('alert').textContent).toBe('Couldn’t load this stream’s chart.')
+    expect(container.textContent).not.toMatch(/No minute data|Waiting for|collecting/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(onRefresh).toHaveBeenCalledTimes(1)
   })
 })

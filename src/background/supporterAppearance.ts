@@ -1,4 +1,4 @@
-import { canTryLooks, readTrialEnd } from '../shared/supporterLooksTrial.ts'
+import { canTryLooks, readLooksOn } from '../shared/supporterLooksTrial.ts'
 import type { BackgroundResponse } from '../shared/messages.ts'
 import { supporterPerksAllowed, type SupporterEntitlement } from '../shared/supporterAccount.ts'
 import { supporterEarlyAccess, type EarlyFinish } from '../shared/supporterEarlyAccess.ts'
@@ -42,14 +42,12 @@ export async function supporterAppearanceReply(
   const unverified = entitlement.state === 'error' || (entitlement.state === 'unavailable' && entitlement.reason === 'temporarily_unavailable')
   if (unverified && !(earlyAccess && !lastMember)) return { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0, unverified: true }
   if (unverified || entitlement.state !== 'ready' || !supporterPerksAllowed(entitlement)) {
-    // The trial uses the same local finish and explicit borrowed-look signal.
+    // Free looks use the same local finish and explicit borrowed-look signal, for as long as nothing is on sale.
     // Only a verified member can get tenure, a shared mark or account benefits.
-    const until = !earlyAccess && canTryLooks(entitlement) ? await readTrialEnd().catch(() => 0) : 0
-    if (!earlyAccess && !until) return { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0 }
+    const free = earlyAccess || (canTryLooks(entitlement) && await readLooksOn().catch(() => false))
+    if (!free) return { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0 }
     const [finish, paint] = await Promise.all([readEarlyFinish(), readPaint()])
-    const validForMs = until ? Math.min(EARLY_ACCESS_VALID_MS, until - Date.now()) : EARLY_ACCESS_VALID_MS
-    if (validForMs <= 0) return { type: 'SUPPORTER_APPEARANCE', finish: null, validForMs: 0 }
-    return { type: 'SUPPORTER_APPEARANCE', finish, validForMs, paint, perks: true, early: true }
+    return { type: 'SUPPORTER_APPEARANCE', finish, validForMs: EARLY_ACCESS_VALID_MS, paint, perks: true, early: true }
   }
   const finish = entitlement.cosmetics?.enabled ? entitlement.cosmetics.finish : null
   const tenure = supporterTenureForMonths(entitlement.supportPeriods)

@@ -76,7 +76,7 @@ export async function captureRouteSurface(
         h1: [...document.querySelectorAll('h1')].map(node => node.textContent?.trim() ?? ''),
         bodyHead: text.slice(0, 320),
         // Matches the copy the local router renders for an unmatched route.
-        notFound: /page not found/i.test(text),
+        notFound: /page not found|there’s no page here/i.test(text),
         horizontalOverflow: document.documentElement.scrollWidth - window.innerWidth,
         scrollHeight: document.documentElement.scrollHeight,
       }

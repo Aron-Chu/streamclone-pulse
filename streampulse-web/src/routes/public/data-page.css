@@ -1,0 +1,119 @@
+/* The measured pages (DataPage.tsx). Cyan is a count, violet the highest one in a chart over time, as on the streamer pages. */
+.public-document.data-page { max-width: 58rem; margin-inline: auto; }
+.data-head { display: flex; align-items: center; gap: 0.9rem; }
+.data-head h1 { margin: 0; }
+.data-emote { flex: none; width: auto; max-width: 5rem; object-fit: contain; }
+.data-emote--missing { font-weight: 600; font-size: 0.95rem; color: #f4f4f7; }
+.public-document .data-dateline { max-width: none; margin: 0.5rem 0 0; font-size: 0.9rem; color: #a1a1aa; font-variant-numeric: tabular-nums; }
+.public-document .data-answer { max-width: 46rem; margin: 1.1rem 0 0; font-size: clamp(1.15rem, 1rem + 0.7vw, 1.4rem); line-height: 1.4; color: #e4e4e9; text-wrap: pretty; }
+.data-answer strong { color: #fff; font-weight: 700; }
+.public-document .data-proof { max-width: 46rem; margin: 0.5rem 0 0; font-size: 1rem; color: #d1d1db; }
+
+/* A number and its bar share one cell, the number at the bar's end. */
+.data-measure { display: flex; align-items: center; gap: 0.6rem; min-width: 15rem; font-variant-numeric: tabular-nums; }
+.data-measure__bar { flex: none; width: calc(var(--share) * 0.76); height: 0.7rem; border-radius: 2px; background: hsl(var(--sc-chart-1) / 0.8); }
+.data-more { margin: 0.5rem 0 0; }
+.data-more summary { width: fit-content; padding: 0.6rem 0; color: #5eead4; cursor: pointer; }
+.data-more summary:hover { color: #99f6e4; }
+
+.data-table__rate { color: #a1a1aa; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.public-document .data-sample { display: flex; flex-wrap: wrap; gap: 0 1.25rem; max-width: none; margin: 0; padding: 0; list-style: none; }
+.public-document .data-sample li { margin: 0; line-height: 2.2; }
+
+.data-days { max-width: none; margin: 1rem 0 0; }
+.data-days figcaption { font-size: 0.875rem; color: #a1a1aa; }
+.data-days__plot { display: flex; align-items: flex-end; gap: 3px; height: 6.5rem; margin-top: 0.6rem; border-bottom: 1px solid rgb(255 255 255 / 0.15); }
+.data-days__plot span { flex: 1 1 0; min-width: 0; border-radius: 3px 3px 0 0; background: hsl(var(--sc-chart-1) / 0.78); }
+.data-days__plot .is-top { background: hsl(var(--sc-chart-2)); }
+.data-days__axis--hours.data-days__axis { display: grid; grid-template-columns: repeat(4, 1fr); }
+.data-days__axis { display: flex; justify-content: space-between; margin-top: 0.3rem; font-size: 0.8rem; color: #a1a1aa; font-variant-numeric: tabular-nums; }
+
+.public-document .data-chips { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; max-width: none; margin: 0.6rem 0 0; padding: 0; list-style: none; }
+.public-document .data-chips li { display: flex; align-items: center; gap: 0.4rem; margin: 0; font-size: 0.95rem; line-height: 2; }
+.data-chips > li > :is(a, span):not(.data-chips__share) { font-weight: 600; color: #f4f4f7; }
+.public-document .data-left { max-width: none; margin: 0.6rem 0 0; padding: 0; list-style: none; }
+.public-document .data-left li { display: grid; grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr); align-items: baseline; gap: 0 0.9rem; margin: 0; padding: 0.25rem 0; line-height: 1.5; }
+.data-left > li > :first-child { justify-self: start; font-weight: 600; color: #f4f4f7; }
+.data-chips__share { font-size: 0.82rem; color: #a1a1aa; }
+
+/* With very large text a table can be wider than the page. It scrolls inside its own box, and words stay whole. */
+.recap-table-wrap:has(> .data-table) { overflow-x: auto; }
+.data-table th, .data-table td, .data-table th:nth-child(n), .data-table td:nth-child(n) { text-align: left; white-space: normal; overflow-wrap: normal; }
+.data-table .is-number:nth-child(n) { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table td.is-number:nth-child(n), .data-table td.is-nowrap:nth-child(n) { white-space: nowrap; }
+.data-table tbody th { background: none; font-size: 0.9rem; color: #f4f4f7; overflow-wrap: normal; }
+.data-table tr:last-child th { border-bottom: none; }
+.data-table a { color: #5eead4; text-decoration: underline; text-decoration-color: rgb(94 234 212 / 0.4); text-underline-offset: 3px; }
+.data-table a:hover { text-decoration-color: currentColor; }
+/* A taller target in the same row height. */
+.data-table a { display: inline-block; margin-block: -0.4rem; padding-block: 0.4rem; }
+/* A row we show but don't rank. */
+.data-table .is-outlier > * { border-top: 1px dashed rgb(255 255 255 / 0.22); color: #c9c9d2; }
+.data-table__emote { display: flex; min-width: 0; align-items: center; gap: 0.6rem; }
+.data-table__place { display: inline-block; min-width: 1.5rem; font-weight: 500; color: #a1a1aa; font-variant-numeric: tabular-nums; }
+
+/* One code's chats, folded. The whole row is the control. */
+.data-details { margin-top: 0.75rem; border-top: 1px solid rgb(255 255 255 / 0.08); }
+.data-detail { border-bottom: 1px solid rgb(255 255 255 / 0.08); scroll-margin-top: 5rem; }
+.data-detail summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.9rem; min-height: 2.75rem; padding: 0.6rem 0; cursor: pointer; list-style: none; }
+.data-detail summary::-webkit-details-marker { display: none; }
+.data-detail summary::before { content: ''; flex: none; align-self: center; width: 0.45rem; height: 0.45rem; margin: 0 0.15rem; border: solid #a1a1aa; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.data-detail[open] summary::before { transform: rotate(45deg); }
+.data-detail summary:hover h3 { color: #5eead4; }
+.public-document .data-detail h3 { margin: 0; font-size: 1rem; color: #f4f4f7; }
+.data-detail__body { padding: 0 0 1rem 1.65rem; }
+.public-document .data-detail__body p { margin: 0.6rem 0 0; font-size: 0.95rem; }
+
+.data-cite { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin: 0.75rem 0 1rem; }
+.data-cite cite { flex: 1 1 22rem; padding: 0.7rem 0.9rem; border: 1px solid rgb(255 255 255 / 0.12); border-radius: 8px; font-style: normal; font-size: 0.9rem; line-height: 1.5; color: #e4e4e9; overflow-wrap: anywhere; user-select: all; }
+.data-cite [role='status'] { font-size: 0.875rem; color: #a1a1aa; }
+
+.public-document .data-related ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin: 0; padding: 0; list-style: none; }
+.public-document .data-related li { margin: 0; line-height: 2.75; }
+
+/* Between a phone and a wide page the columns move closer, so every one of them fits. */
+@media (min-width: 640px) and (max-width: 860px) {
+  .recap-table.data-table :is(th, td) { padding-inline: 0.45rem; font-size: 0.82rem; }
+  .data-measure { min-width: 8rem; }
+}
+@media (min-width: 640px) and (max-width: 680px) {
+  .recap-table.data-table :is(th, td) { padding-inline: 0.25rem; }
+  .data-measure { min-width: 6.5rem; }
+}
+
+/* High contrast drops backgrounds, and here the background is the chart. */
+@media (forced-colors: active) {
+  .data-measure__bar, .data-days__plot span { forced-color-adjust: none; background: CanvasText; }
+  .data-days__plot .is-top { background: Highlight; }
+}
+
+/* Phones: one short row each. The name and its main number share a line, the rest sits under them in small text. */
+@media (max-width: 639px) {
+  .recap-table-wrap:has(> .data-table) { overflow-x: visible; }
+  .recap-table.data-table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.9rem; margin: 0; padding: 0.7rem 0; border: 0; border-bottom: 1px solid rgb(255 255 255 / 0.08); border-radius: 0; background: none; }
+  .recap-table.data-table tr:last-child { border-bottom: 0; }
+  .recap-table.data-table tr::before { content: ''; order: 2; flex: 0 0 100%; height: 0; }
+  .recap-table.data-table tbody th { flex: 1 1 min(9rem, 100%); min-width: 0; width: auto; padding: 0; border: 0; font-size: 0.95rem; }
+  .recap-table.data-table td { order: 3; width: auto; padding: 0; margin: 0; border: 0; font-size: 0.82rem; font-weight: 400; line-height: 1.5; color: #c9c9d2; overflow-wrap: anywhere; }
+  .recap-table.data-table td::before { content: attr(data-label) ' '; color: #a1a1aa; font-weight: 400; }
+  .recap-table.data-table td.is-main { order: 1; font-size: 0.95rem; font-weight: 600; color: #f4f4f7; }
+  .recap-table.data-table td.is-main::before { content: none; }
+  .recap-table.data-table td.is-main[data-unit]::after { content: ' ' attr(data-unit); font-size: 0.82rem; font-weight: 400; color: #a1a1aa; }
+  /* A row with a bar: the name keeps a column of its own, so every bar starts at the same place. */
+  .recap-table.data-table tr:has(.is-measure) th { flex: 0 0 min(9.5rem, 100%); }
+  .recap-table.data-table td.is-measure { display: flex; align-items: baseline; gap: 0.3rem; flex: 1 1 0; min-width: 0; }
+  .recap-table.data-table td.is-measure::after { flex: none; }
+  /* The padding keeps room for the number, so the longest bar can't break it over two lines. */
+  .data-measure { flex: 1 1 0; min-width: 0; gap: 0.45rem; padding-right: 2.4rem; }
+  .data-measure__bar { width: var(--share); height: 0.6rem; }
+  .data-measure__bar + span { flex: none; white-space: nowrap; }
+  .data-table__emote { overflow-wrap: anywhere; }
+  .data-detail__body { padding-left: 0; }
+  .data-days__plot { gap: 2px; height: 5.5rem; }
+}
+
+/* Too narrow for a bar worth reading: the number stands alone. */
+@media (max-width: 350px) {
+  .recap-table.data-table .data-measure { justify-content: flex-end; padding-right: 0; }
+  .recap-table.data-table .data-measure__bar { display: none; }
+}

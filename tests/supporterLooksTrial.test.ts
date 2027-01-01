@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { canTryLooks, LOOKS_TRIAL_KEY, LOOKS_TRIAL_MS, startLooksTrial, trialEnd } from '../src/shared/supporterLooksTrial.ts'
+import { canTryLooks, LOOKS_TRIAL_KEY, startLooksTrial } from '../src/shared/supporterLooksTrial.ts'
 import { supporterAppearanceReply } from '../src/background/supporterAppearance.ts'
 import type { SupporterEntitlement } from '../src/shared/supporterAccount.ts'
 
@@ -22,46 +22,42 @@ function setup(started?: unknown) {
 }
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
-describe('fourteen-day looks trial', () => {
-  it('requires explicit opt-in and grants only local appearance for exactly fourteen days', async () => {
+const DAY = 86_400_000
+describe('free looks until Supporter goes on sale', () => {
+  it('needs one explicit press, stays on this installation and has no end date', async () => {
     const { set, saved } = setup()
     const read = () => supporterAppearanceReply(signedOut, paint, async () => 'etched', false)
     expect(await read()).toEqual({ type: 'SUPPORTER_APPEARANCE', validForMs: 0, finish: null })
     expect(set).not.toHaveBeenCalled()
-    const end = now + 1_209_600_000
-    expect(await Promise.all([startLooksTrial(), startLooksTrial()])).toEqual([end, end])
+    await Promise.all([startLooksTrial(), startLooksTrial()])
     expect(set).toHaveBeenCalledTimes(1)
     expect(saved).toEqual({ [LOOKS_TRIAL_KEY]: now })
-    expect(await read()).toEqual({ type: 'SUPPORTER_APPEARANCE', validForMs: 60000, perks: true, early: true, finish: 'etched', paint: await paint() })
-    vi.setSystemTime(end - 370)
-    expect((await read()).validForMs).toBe(370)
-    vi.setSystemTime(end)
-    expect(await read()).toEqual({ type: 'SUPPORTER_APPEARANCE', validForMs: 0, finish: null })
-    expect(await startLooksTrial()).toBe(0)
+    const on = { type: 'SUPPORTER_APPEARANCE', validForMs: 60000, perks: true, early: true, finish: 'etched', paint: await paint() }
+    expect(await read()).toEqual(on)
+    vi.setSystemTime(now + 400 * DAY)
+    expect(await read()).toEqual(on)
+    await startLooksTrial()
     expect(set).toHaveBeenCalledTimes(1)
   })
-  it('has one millisecond left just before expiry, never extends on a second press, and confirms writes', async () => {
-    const { set, get } = setup(now)
-    const end = now + LOOKS_TRIAL_MS
-    vi.setSystemTime(end - 1)
-    expect((await supporterAppearanceReply(signedOut, paint, undefined, false)).validForMs).toBe(1)
-    expect(await startLooksTrial()).toBe(end)
+  it('gives the look back to anyone whose old 14 days had run out, and ends it once checkout opens', async () => {
+    const { set } = setup(now - 20 * DAY)
+    const none = { state: 'ready', status: 'none', checkoutEnabled: false, features: [] } as unknown as SupporterEntitlement
+    expect((await supporterAppearanceReply(none, paint, async () => 'halo', false))).toMatchObject({ perks: true, early: true, finish: 'halo' })
+    expect((await supporterAppearanceReply({ ...none, checkoutEnabled: true } as SupporterEntitlement, paint, async () => 'halo', false)).perks).toBeUndefined()
     expect(set).not.toHaveBeenCalled()
-    vi.setSystemTime(end)
-    expect(trialEnd(now, end)).toBe(0)
-    expect(await startLooksTrial()).toBe(0)
-    get.mockResolvedValueOnce({}).mockResolvedValueOnce({})
-    await expect(startLooksTrial()).rejects.toThrow('could not be confirmed')
   })
-
-  it('fails closed on clock reversal, corruption, unavailable storage and a failed write', async () => {
+  it('fails closed on unavailable storage and a failed write', async () => {
     const { set, get } = setup()
-    for (const started of [null, -2, 'today', NaN, Infinity, 3.5, now + 1, now - LOOKS_TRIAL_MS]) expect(trialEnd(started, now)).toBe(0)
     get.mockRejectedValueOnce(new Error('unavailable'))
     expect((await supporterAppearanceReply(signedOut, paint, undefined, false)).perks).toBeUndefined()
     set.mockRejectedValueOnce(new Error('storage full'))
     await expect(startLooksTrial()).rejects.toThrow('storage full')
     expect((await supporterAppearanceReply(signedOut, paint, undefined, false)).perks).toBeUndefined()
+  })
+  it('does not report looks as on when the write did not stick', async () => {
+    const { set } = setup()
+    set.mockResolvedValueOnce(undefined)
+    await expect(startLooksTrial()).rejects.toThrow('could not be confirmed')
   })
   it('never substitutes for membership, pending payment or an uncertain account', async () => {
     const { get } = setup(now)

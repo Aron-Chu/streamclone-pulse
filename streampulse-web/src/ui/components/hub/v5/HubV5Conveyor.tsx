@@ -9,15 +9,19 @@
  * are drawn, pauses off screen or in a hidden tab, and holds one still frame
  * under reduced motion.
  *
+ * Weak devices (12-30): while nobody points at the belt, each row is a layer the browser slides on its own (cruise()):
+ * the same row strips at the same speed, with no script and no repaint per frame. The canvas draws only while the
+ * pointer moves over the hero or an emote is lifted, and hands the rows back where they are.
+ *
  * S1 (11-19): it was 120 full-size pictures (most of them animated, 7TV at 4x)
  * fetched while the hub first drew, only to be drawn as 32 px stills at a third
  * of their strength. It now asks for the small still (Twitch static, 7TV 2x),
  * at low priority, once the page is idle, and its frame loop stops while it is
  * off screen or the tab is hidden instead of ticking on.
  *
- * An emote the hub flags as animated asks 7TV for its 2x still (_static), the
- * first frame the canvas would have drawn anyway, instead of the moving file;
- * if that still fails to load, it tries the moving file once.
+ * Every 7TV and BetterTTV emote is asked for as its still, the first frame the
+ * canvas would have drawn anyway, instead of the moving file; an emote with no
+ * still (it never moved), or one that fails to load, tries the plain file once.
  *
  * The Mix (round 4 hero board, Aron's pick 11-22) adds four things, each from
  * a person or the answer, never a timer:
@@ -32,17 +36,17 @@
  * search finds every emote by keyboard.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { sanitizeEmoteImageUrl } from '../../../../lib/emoteAssetUrl'
+import { sanitizeEmoteImageUrl, stillEmoteUrl } from '../../../../lib/emoteAssetUrl'
+import { hubBeltFpsCap } from '../../../../lib/hubBeltFps'
+import { weakDevice } from '../../../../lib/weakDevice'
 import type { HubActivityPoint } from '../../../../lib/publicHub'
 import {
-  CONVEYOR_SEP, conveyorCardWords, conveyorEmotes, conveyorPicKey, conveyorRng, emoteFlagKey, tilePicUrl,
+  CONVEYOR_SEP, conveyorCardWords, conveyorEmotes, conveyorPicKey, conveyorRng, tilePicUrl,
   type ConveyorEmote, type ConveyorShares, type ConveyorSpike,
 } from './hubV5EmoteMapModel'
 
 /** A conveyor picture, and the moving file to try once if its still fails. */
 type ConveyorPic = ConveyorEmote & { moving?: string }
-
-const NO_FLAGS: ReadonlySet<string> = new Set()
 
 const TILT = -0.12
 const SZ = 32
@@ -63,12 +67,19 @@ const SAME = 0.62
 const BIG = 1.15
 /** The row under the pointer. */
 const SLOW = 0.6
+/** Paints a second on a weak device, when the build sets no cap of its own. */
+const WEAK_FPS = 30
 /** Under this much of the mask an emote is too faint to point at: the clear oval and the faded edges. */
 const MASK_MIN = 0.3
 /** Drawn larger than its 72 px bake once lifted, so the lifted emote fetches a sharper file the first time. */
 const HI_H = 96
 
 const NO_SPIKES: ReadonlyMap<string, ConveyorSpike> = new Map()
+/** The sliding layers' pictures, over all rows: past this (48 MB of RGBA) the canvas keeps drawing instead. */
+const CRUISE_MAX_PX = 12 * 1024 * 1024
+/** The rows' lean from the pointer, at most (canvas pixels), so a leaning row still reaches the edges. */
+const LEAN_X = 10
+const LEAN_Y = 6
 /** The pictures wait for the page to be idle, but never longer than this after the hub's first data. */
 const IDLE_WAIT_MS = 2500
 
@@ -94,7 +105,9 @@ export interface HubV5ConveyorRefs {
 
 interface Sprite { w: number; ar: number; img: HTMLCanvasElement; e: ConveyorEmote; pic: string }
 interface Item { s: Sprite; o: number; ww: number }
-interface Row { seq: Item[]; len: number; y: number; dir: number; v: number; off: number; f: number }
+/** A row as a sliding layer: its element, its animation, and how long one length of the row takes. */
+interface Slide { el: HTMLElement; run: Animation; ms: number }
+interface Row { slide?: Slide; strip?: HTMLCanvasElement | null; seq: Item[]; len: number; y: number; dir: number; v: number; off: number; f: number }
 interface Box { l: number; t: number; r: number; b: number }
 
 function loadPicture(url: string, onload: (im: HTMLImageElement) => void, onerror?: (im: HTMLImageElement) => void, low = false): HTMLImageElement {
@@ -167,11 +180,9 @@ function bake(list: readonly ConveyorPic[]): { items: Sprite[]; total: number; r
   return S
 }
 
-export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_SPIKES, shares = null, onOpen }: {
+export function HubV5Conveyor({ points, refs, spikes = NO_SPIKES, shares = null, onOpen }: {
   points: readonly HubActivityPoint[]
   refs: HubV5ConveyorRefs
-  /** The hub's animated top emotes by emoteFlagKey (animatedFlags). */
-  animated?: ReadonlySet<string>
   /** Live emote spikes by picture (conveyorSpikes); none on a saved copy. */
   spikes?: ReadonlyMap<string, ConveyorSpike>
   /** The emote map's shares (conveyorShares), for the card. */
@@ -182,6 +193,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
   const fxRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const slidesRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const [list, setList] = useState<ConveyorPic[]>([])
   const [on, setOn] = useState(false)
@@ -196,16 +208,17 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
   // made of the first poll that lists emotes, so later polls never re-bake it
   useEffect(() => {
     if (list.length) return
-    // the small still: Twitch's static picture; 7TV's 2x still (_static) for an emote the hub flags as animated,
-    // else its 2x (a still emote's _static is a 404, and the bucket emotes carry no animated flag of their own)
+    // the small still, asked for first: the belt draws one frame, and the moving files were 4 MB of a first visit.
+    // Bucket emotes carry no animated flag, and 7TV and BetterTTV keep no still of an emote that never moved (a small
+    // 404), so the plain file stands by for those (bake).
     const next = conveyorEmotes(points).flatMap((e): ConveyorPic[] => {
       const moving = sanitizeEmoteImageUrl(tilePicUrl(e.url, SZ, false, false, 1.5))
       if (!moving) return []
-      const still = e.name && animated.has(emoteFlagKey(e.provider, e.name)) ? sanitizeEmoteImageUrl(tilePicUrl(e.url, SZ, false, true, 1.5)) : null
-      return [still && still !== moving ? { ...e, url: still, moving } : { ...e, url: moving }]
+      const still = sanitizeEmoteImageUrl(stillEmoteUrl(moving))
+      return [still ? { ...e, url: still, moving } : { ...e, url: moving }]
     })
     if (next.length) setList(next)
-  }, [points, animated, list.length])
+  }, [points, list.length])
 
   // the layer runs from the top of the hero to the line under it
   useEffect(() => {
@@ -225,12 +238,13 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
     const fx = fxRef.current
     const host = hostRef.current
     const canvas = canvasRef.current
+    const slides = slidesRef.current
     const card = cardRef.current
-    if (!mast || !fx || !host || !canvas || !card || !list.length) return undefined
+    if (!mast || !fx || !host || !canvas || !slides || !card || !list.length) return undefined
     const x = canvas.getContext?.('2d')
     if (!x) return undefined
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    let reduce = !!motion?.matches
+    let reduce = !!motion?.matches || document.documentElement.hasAttribute('data-calm')
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const cv = { w: 0, h: 0 }
     const fit = () => {
@@ -328,7 +342,33 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       const cl = (v: number) => Math.min(1, Math.max(0, v))
       return o * cl(Math.min(px, w - px) / (w * 0.07)) * cl(Math.min(py / 28, (h - py) / 64))
     }
+    let stripSpikes = NO_SPIKES
+    // A repeating row, including its gap, needs at most two draws. Keep a margin for larger
+    // spike pictures at the seam. Cap extra bitmap storage at 24 MiB of RGBA across all rows.
+    const stripHeight = Math.ceil(SZ * BIG) + 2
+    const rowStrip = (r: Row) => {
+      const width = Math.ceil((r.len + GAP) * dpr), height = Math.ceil(stripHeight * dpr)
+      if (width > 8192 || width * height * rows.length > 6 * 1024 * 1024) return null
+      const strip = document.createElement('canvas')
+      strip.width = width
+      strip.height = height
+      const g = strip.getContext('2d')
+      if (!g) return null
+      g.setTransform(width / (r.len + GAP), 0, 0, height / stripHeight, 0, 0)
+      for (const it of r.seq) {
+        const spike = stripSpikes.has(it.s.pic)
+        const scale = spike ? BIG : 1
+        g.globalAlpha = spike ? 1 : BASE
+        g.drawImage(it.s.img, GAP / 2 + it.o - it.ww * scale / 2, (stripHeight - SZ * scale) / 2, it.ww * scale, SZ * scale)
+      }
+      return strip
+    }
+    /** Whether a row's strip shows other spikes than the live ones. */
+    const stripStale = (r: Row, spikes: ReadonlyMap<string, ConveyorSpike>) =>
+      r.seq.some(({ s }) => spikes.has(s.pic) !== stripSpikes.has(s.pic))
     const lay = () => {
+      land()
+      dropSlides()
       rows = []
       R = conveyorRng(SEED)
       if (!S.items.length) return
@@ -360,7 +400,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
     /** The copy under a canvas point that is bright enough to point at; the lifted one keeps its lifted size. */
     const hitAt = (px: number, py: number, sticky: boolean): { r: Row; it: Item } | null => {
       if (!rows.length) return null
-      const ox = mx * 10, oy = my * 6
+      const ox = mx * LEAN_X, oy = my * LEAN_Y
       const [bx, by] = toBelt(px, py, ox, oy)
       if (sticky && H.it && H.r) {
         const cx = ix(H.r, H.it)
@@ -378,7 +418,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       return null
     }
     const rowAt = (py: number) => {
-      const [, by] = toBelt(P.x, py, mx * 10, my * 6)
+      const [, by] = toBelt(P.x, py, mx * LEAN_X, my * LEAN_Y)
       return rows.find((r) => Math.abs(by - r.y) <= ROW / 2) ?? null
     }
     const sharp = (s: Sprite) => {
@@ -465,10 +505,16 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       my += (ty - my) * k
       if (!H.pinned) setHover(P.in ? hitAt(P.x, P.y, true) : null)
       P.over = P.in ? rowAt(P.y) : null
-      const ox = mx * 10, oy = my * 6
+      const ox = mx * LEAN_X, oy = my * LEAN_Y
       lift = reduce ? (H.it ? 1 : 0) : lift + ((H.it ? 1 : 0) - lift) * Math.min(1, dt * 9)
       const { spikes } = live.current
       const same = H.it?.s
+      if (spikes !== stripSpikes) {
+        for (const r of rows) {
+          if (r.strip && stripStale(r, spikes)) r.strip = undefined
+        }
+        stripSpikes = spikes
+      }
       x.save()
       x.translate(w / 2 + ox, h / 2 + oy)
       x.rotate(TILT)
@@ -478,6 +524,19 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
         const target = r === H.r ? 0 : r === P.over ? SLOW : 1
         r.f += (target - r.f) * Math.min(1, dt * 6)
         r.off = (((r.off + r.v * r.dir * r.f * dt) % r.len) + r.len) % r.len
+        // A lift changes the opacity of every copy and draws over the row. Use the original
+        // sprite path for that interaction, a single still, or if a row exceeds the cache budget.
+        if (!same && !reduce && w > 0) {
+          if (r.strip === undefined) r.strip = rowStrip(r)
+          if (r.strip) {
+            x.globalAlpha = 1
+            const left = r.off - w * 0.35 - GAP / 2
+            const top = r.y - stripHeight / 2
+            x.drawImage(r.strip, left, top, r.len + GAP, stripHeight)
+            x.drawImage(r.strip, left - r.len, top, r.len + GAP, stripHeight)
+            continue
+          }
+        }
         for (const it of r.seq) {
           const cx = ix(r, it)
           if (cx < -it.ww * BIG || cx > w + it.ww * BIG || it === H.it) continue
@@ -510,9 +569,106 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
         x.restore()
       }
     }
+    const weak = weakDevice()
+    // The rows as layers the browser slides (12-30): no script and no canvas repaint while nobody points at the belt.
+    let cruising = false
+    let canCruise = typeof slides.animate === 'function'
+    /** Belt x the rows must cover, left and right: the tilted canvas's corners, plus the lean. */
+    const span = () => {
+      const half = (cv.w / 2) * Math.cos(TILT) + (cv.h / 2) * Math.abs(Math.sin(TILT)) + LEAN_X + LEAN_Y
+      return { lo: cv.w / 2 - half, hi: cv.w / 2 + half }
+    }
+    const wrap = (v: number, len: number) => ((v % len) + len) % len
+    /** From a row's offset to how far its layer has slid: draw() places a strip at off - this, less whole lengths. */
+    const shift = () => cv.w * 0.35 + GAP / 2 + span().lo
+    const slideOf = (r: Row): Slide | null => {
+      const strip = r.strip
+      const { lo, hi } = span()
+      if (!strip) return null
+      // the strip, then as much of it again as fills the hero while the first one leaves
+      const scale = strip.width / (r.len + GAP)
+      const tail = document.createElement('canvas')
+      tail.width = Math.min(strip.width, Math.ceil((hi - lo + GAP) * scale))
+      tail.height = strip.height
+      const g = tail.getContext('2d')
+      if (!g) return null
+      g.drawImage(strip, 0, 0)
+      const el = document.createElement('div')
+      strip.style.cssText = `left:0;width:${r.len + GAP}px;height:${stripHeight}px`
+      tail.style.cssText = `left:${r.len}px;width:${tail.width / scale}px;height:${stripHeight}px`
+      el.append(strip, tail)
+      slides.append(el)
+      const y = r.y - stripHeight / 2
+      const ends = [lo - r.len, lo].map((left) => ({ transform: `translate(${left}px, ${y}px)` }))
+      if (r.dir < 0) ends.reverse()
+      // a weak device moves the layers 30 times a second, as it would draw them, and all rows on the same tick
+      const ticks = Math.max(1, Math.round((r.len / r.v) * WEAK_FPS))
+      const ms = weak ? (ticks * 1000) / WEAK_FPS : (r.len / r.v) * 1000
+      const run = el.animate(ends, { duration: ms, iterations: Infinity, easing: weak ? `steps(${ticks})` : 'linear' })
+      run.pause()
+      return { el, run, ms }
+    }
+    const dropSlide = (r: Row) => {
+      r.slide?.run.cancel()
+      r.slide?.el.remove()
+      r.slide = undefined
+    }
+    function dropSlides() {
+      rows.forEach(dropSlide)
+    }
+    /** Nobody points at the belt, nothing is lifted, and the lean and the rows' speeds have settled. */
+    const settled = () => !P.in && !H.it && lift < 0.01
+      && Math.abs(tx - mx) < 0.02 && Math.abs(ty - my) < 0.02 && rows.every((r) => r.f > 0.99)
+    /** Hands the rows from the canvas to the layers, each where it is. False when it can't: the canvas goes on. */
+    const cruise = () => {
+      if (!canCruise || !rows.length || !cv.w) return false
+      const { lo, hi } = span()
+      canCruise = rows.every((r) => r.strip)
+        && rows.reduce((px, r) => px + r.strip!.width * r.strip!.height * (1 + (hi - lo) / r.len), 0) <= CRUISE_MAX_PX
+      if (!canCruise) return false
+      for (const r of rows) {
+        // a spike redraws a row's strip, so its layer is made again
+        if (r.slide && r.slide.el.firstChild !== r.strip) dropSlide(r)
+        r.slide ??= slideOf(r) ?? undefined
+        if (!r.slide) {
+          dropSlides()
+          canCruise = false
+          return false
+        }
+        const slid = wrap(r.off - shift(), r.len)
+        const at = ((r.dir > 0 ? slid : r.len - slid) / r.len) * r.slide.ms
+        r.slide.run.currentTime = weak ? (Math.floor((at * WEAK_FPS) / 1000) + 0.5) * (1000 / WEAK_FPS) : at
+      }
+      slides.style.transform = `translate(${mx * LEAN_X}px, ${my * LEAN_Y}px) rotate(${TILT}rad)`
+      for (const r of rows) r.slide!.run.play()
+      host.setAttribute('data-cruise', '')
+      cruising = true
+      return true
+    }
+    /** Back to the canvas, each row where its layer left it. */
+    function land() {
+      if (!cruising) return
+      cruising = false
+      for (const r of rows) {
+        if (!r.slide) continue
+        const gone = (Number(r.slide.run.currentTime ?? 0) / r.slide.ms) * r.len
+        r.slide.run.pause()
+        r.off = wrap((r.dir > 0 ? gone : -gone) + shift(), r.len)
+      }
+      host?.removeAttribute('data-cruise')
+    }
     // a frame now when the loop is not running (reduced motion), so the card and the colour still answer
     const still = () => {
-      if (!running && !dead && rows.length) draw(0)
+      if (cruising) {
+        // the pointer is back on the belt, or a spike changed: the canvas draws again
+        const { spikes } = live.current
+        if (settled() && !rows.some((r) => stripStale(r, spikes))) return
+        land()
+        draw(0)
+        run()
+        return
+      }
+      if (!running && visible && !dead && rows.length) draw(0)
     }
     // the frame loop runs only while the hero is on screen in a shown tab; it stops, not idles, otherwise
     let ready = false
@@ -520,30 +676,42 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       cancelAnimationFrame(raf)
       raf = 0
       running = false
+      if (cruising) {
+        if (reduce) land()
+        else {
+          // off screen or in a hidden tab the layers wait where they are
+          for (const r of rows) if (visible) r.slide?.run.play(); else r.slide?.run.pause()
+          return
+        }
+      }
       if (dead || reduce || !ready || !visible || !rows.length) return
       running = true
+      // A build may cap the paints (VITE_HUB_BELT_FPS, a look switch kept apart from the row cache); unset, every frame.
+      // A weak device draws 30 a second.
+      const cap = hubBeltFpsCap() || (weak ? WEAK_FPS : 0)
+      const interval = cap ? 1000 / cap : 0
       let t0 = performance.now()
+      let nextFrame = t0
       const step = (t: number) => {
-        const dt = Math.min(0.05, (t - t0) / 1000)
-        t0 = t
         if (dead || !visible) { raf = 0; running = false; return }
+        // Capped: pace paint independently from panel refresh rate. Speed follows elapsed time either way.
+        if (interval && t + 1 < nextFrame) { raf = requestAnimationFrame(step); return }
+        nextFrame = Math.max(nextFrame + interval, t)
+        const dt = Math.min(0.125, Math.max(0, t - t0) / 1000)
+        t0 = t
         draw(dt)
+        if (settled() && cruise()) { raf = 0; running = false; return }
         raf = requestAnimationFrame(step)
       }
       raf = requestAnimationFrame(step)
     }
-    const changeMotion = () => {
-      reduce = !!motion?.matches
-      run()
-      still()
-    }
-    motion?.addEventListener?.('change', changeMotion)
     const refit = () => {
       fit()
       place()
       lay()
       clearHover()
       draw(0)
+      run()
     }
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
       if (Math.abs(host.clientWidth - cv.w) > 2 || Math.abs(host.clientHeight - cv.h) > 2) refit()
@@ -555,8 +723,18 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
     const show = () => {
       const was = visible
       visible = seen && !document.hidden
-      if (visible && !was) run()
+      if (visible !== was) {
+        run()
+        still()
+      }
     }
+    const onMotion = () => {
+      reduce = !!motion?.matches || document.documentElement.hasAttribute('data-calm')
+      run()
+      still()
+    }
+    motion?.addEventListener('change', onMotion)
+    window.addEventListener('sp:motion', onMotion)
     const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
       seen = Boolean(entry?.isIntersecting)
       show()
@@ -585,8 +763,8 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
     const onDown = (event: PointerEvent) => { lastType = event.pointerType }
     const onEnter = () => { place() }
     const onMove = (event: PointerEvent) => {
-      // a little depth: the rows lean with the pointer
-      if (!reduce) {
+      // a little depth: the rows lean with the pointer (not with a finger, which is scrolling the page)
+      if (!reduce && event.pointerType !== 'touch') {
         const r = mast.getBoundingClientRect()
         tx = ((event.clientX - r.left) / r.width) * 2 - 1
         ty = ((event.clientY - r.top) / r.height) * 2 - 1
@@ -671,13 +849,16 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       running = false
       redraw.current = null
       stopIdle()
+      dropSlides()
+      host.removeAttribute('data-cruise')
       S.cancel()
       for (const im of hiLoads) im.onload = null
       cancelAnimationFrame(raf)
       ro?.disconnect()
       io?.disconnect()
-      motion?.removeEventListener?.('change', changeMotion)
       document.removeEventListener('visibilitychange', onVis)
+      motion?.removeEventListener('change', onMotion)
+      window.removeEventListener('sp:motion', onMotion)
       mast.removeEventListener('pointerdown', onDown)
       mast.removeEventListener('pointerenter', onEnter)
       mast.removeEventListener('pointermove', onMove)
@@ -695,6 +876,7 @@ export function HubV5Conveyor({ points, refs, animated = NO_FLAGS, spikes = NO_S
       <div ref={fxRef} className="hv5-hero-fx" aria-hidden="true">
         <div ref={hostRef} className={`hv5-hc-conv${on ? ' hv5-on' : ''}`}>
           <canvas ref={canvasRef} />
+          <div ref={slidesRef} className="hv5-hc-slides" />
         </div>
       </div>
       <div ref={cardRef} className="hv5-hc-card" aria-hidden="true" />

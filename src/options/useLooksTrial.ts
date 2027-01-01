@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react'
-import { LOOKS_TRIAL_KEY, readTrialEnd, startLooksTrial } from '../shared/supporterLooksTrial.ts'
+import { LOOKS_TRIAL_KEY, readLooksOn, startLooksTrial, stopLooksTrial } from '../shared/supporterLooksTrial.ts'
 
-/** Keep both settings surfaces in sync without a polling timer. */
+/** Whether free looks are on (undefined until read). Keeps both settings surfaces in sync without a polling timer. */
 export function useLooksTrial(eligible: boolean) {
-  const [until, setUntil] = useState<number | null>()
+  const [on, setOn] = useState<boolean>()
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
-    if (!eligible || typeof chrome === 'undefined' || !chrome.storage?.local || !chrome.storage.onChanged) { setUntil(undefined); setFailed(false); return }
+    if (!eligible || typeof chrome === 'undefined' || !chrome.storage?.local || !chrome.storage.onChanged) { setOn(undefined); setFailed(false); return }
     let alive = true
     let read = 0
     const refresh = () => {
       const current = ++read
-      void readTrialEnd().then(end => {
-        if (alive && read === current) { setUntil(end); setFailed(false) }
-      }, () => { if (alive && read === current) { setUntil(undefined); setFailed(true) } })
+      void readLooksOn().then(value => {
+        if (alive && read === current) { setOn(value); setFailed(false) }
+      }, () => { if (alive && read === current) { setOn(undefined); setFailed(true) } })
     }
     const changed = (items: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area === 'local' && LOOKS_TRIAL_KEY in items) refresh()
@@ -30,18 +30,21 @@ export function useLooksTrial(eligible: boolean) {
       window.removeEventListener('focus', refresh)
     }
   }, [eligible])
-  useEffect(() => {
-    if (!until) return
-    const timer = window.setTimeout(() => setUntil(0), Math.max(0, until - Date.now()))
-    return () => window.clearTimeout(timer)
-  }, [until])
   const start = async () => {
-    if (!eligible || pending || until !== null) return
+    if (!eligible || pending || on !== false) return
     setPending(true)
     setFailed(false)
-    try { setUntil(await startLooksTrial()) }
-    catch { setUntil(undefined); setFailed(true) }
+    try { await startLooksTrial(); setOn(true) }
+    catch { setOn(undefined); setFailed(true) }
     finally { setPending(false) }
   }
-  return { until: eligible ? until : undefined, start, pending, failed: eligible && failed }
+  /** Resolves false when the look is still on. */
+  const stop = async (): Promise<boolean> => {
+    if (!eligible || pending || on !== true) return false
+    setPending(true)
+    try { await stopLooksTrial(); setOn(false); return true }
+    catch { return false }
+    finally { setPending(false) }
+  }
+  return { on: eligible ? on : undefined, start, stop, pending, failed: eligible && failed }
 }

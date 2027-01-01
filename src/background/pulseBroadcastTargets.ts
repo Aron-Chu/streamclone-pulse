@@ -58,7 +58,7 @@ export type MessageSenderScope = 'extension-page' | 'twitch-channel' | 'twitch-c
 export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSenderScope> = {
   SUPPORTER_ACCOUNT: 'extension-page',
   // Opens the Twitch auth window and stores credentials: never from a Twitch
-  // content script, which also runs on id.twitch.tv.
+  // content script.
   TWITCH_SIGN_IN: 'extension-page',
   SUPPORTER_BILLING: 'extension-page',
   SUPPORTER_RESTORE: 'extension-page',
@@ -73,6 +73,7 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
   WALLPAPER_SCRIPT: 'twitch-any',
   // The wallpaper engine in a Twitch tab asks for Emote City's drawing in its own frame only.
   WALLPAPER_CITY_SCRIPT: 'twitch-any',
+  WALLPAPER_SCENES_SCRIPT: 'twitch-any',
   SUPPORTER_CHAT_BADGE: 'extension-page',
   SUPPORTER_TWITCH_LINK: 'extension-page',
   CHAT_BADGES: 'twitch-any',
@@ -98,11 +99,15 @@ export const MESSAGE_SENDER_SCOPE: Record<BackgroundRequest['type'], MessageSend
   YOUR_STREAMERS: 'twitch-any',
   // The top's smaller widgets: their script in the asking frame, and the hub's top 250 in one game.
   TOP_MORE_SCRIPT: 'twitch-any',
-  // The bar's Clip button: its press script in the asking frame.
-  CLIP_PRESS_SCRIPT: 'twitch-any',
   CLIP_REPLAY: 'twitch-channel-or-vod',
   // The Chat tab's While you were away card: its script in the asking frame.
   AWAY_CARD_SCRIPT: 'twitch-any',
+  // The Settings window's Chat page: its script in the asking frame.
+  CHAT_PAGE_SCRIPT: 'twitch-any',
+  GLASS_SCRIPT: 'twitch-any',
+  LIVE_CARDS_SCRIPT: 'twitch-any',
+  THEATRE_CHAT_SCRIPT: 'twitch-any',
+  MOTION_SCRIPT: 'twitch-any',
   GAME_LIVE: 'twitch-any',
   // Your Twitch follows: state, Connect (Twitch's own window) and Disconnect. The token stays in the worker.
   TWITCH_FOLLOWS: 'twitch-any',
@@ -203,24 +208,11 @@ export const WINDOW_FRAME_SUPPORTER_MESSAGES: ReadonlySet<string> = new Set<Back
   'SUPPORTER_FINISH_INTENT', 'SUPPORTER_COSMETICS', 'SUPPORTER_CHAT_BADGE', 'OPEN_SETTINGS_HOST',
 ])
 
-/** The Settings window's framed In chat page (board widgets-clip round 2, ★7A): the same rules, its own page, its own list below. */
-export const WINDOW_FRAME_IN_CHAT_PATH = '/window-frame/in-chat.html'
-
-/**
- * What the framed In chat page may send: your membership (to draw your line
- * and know Seen in chat's state), Seen in chat's read, on and off, and
- * opening the StreamPulse page. Which action is narrowed again by
- * inChatFrameMayRun (windowFrameRules.ts): no wave change, nothing else.
- */
-export const WINDOW_FRAME_IN_CHAT_MESSAGES: ReadonlySet<string> = new Set<BackgroundRequest['type']>([
-  'SUPPORTER_ENTITLEMENT', 'SUPPORTER_CHAT_BADGE', 'OPEN_SETTINGS_HOST',
-])
-
-export type WindowFrameKind = 'feedback' | 'moments' | 'supporter' | 'in-chat'
+export type WindowFrameKind = 'feedback' | 'moments' | 'supporter'
 
 /**
  * Which framed page sent this, if any: our extension, a child frame (never
- * the tab itself), a document at our own origin and exactly one of the three
+ * the tab itself), a document at our own origin and exactly one of the two
  * paths, in a tab whose address is Twitch. A Twitch page can't load any of
  * them itself: its address is the per-session one only a content script knows.
  */
@@ -237,8 +229,7 @@ export function windowFrameSenderKind(sender: RuntimeSenderLike, extensionId: st
     if (!ours(`${url.protocol}//${url.host}`)) return null
     if (url.pathname === WINDOW_FRAME_PATH && url.searchParams.has('feedback')) return 'feedback'
     return url.pathname === WINDOW_FRAME_PATH ? 'moments'
-      : url.pathname === WINDOW_FRAME_SUPPORTER_PATH ? 'supporter'
-        : url.pathname === WINDOW_FRAME_IN_CHAT_PATH ? 'in-chat' : null
+      : url.pathname === WINDOW_FRAME_SUPPORTER_PATH ? 'supporter' : null
   } catch {
     return null
   }
@@ -273,7 +264,6 @@ export function isSenderAuthorizedForMessage(
   if (frame === 'feedback') return messageType === 'SUBMIT_FEEDBACK'
   if (frame === 'moments') return WINDOW_FRAME_MESSAGES.has(messageType)
   if (frame === 'supporter') return WINDOW_FRAME_SUPPORTER_MESSAGES.has(messageType)
-  if (frame === 'in-chat') return WINDOW_FRAME_IN_CHAT_MESSAGES.has(messageType)
   if (scope === 'extension-page') return isExtensionPageSender(sender, extensionId)
   if (isExtensionPageSender(sender, extensionId)) return true
   if (!isTrustedTwitchTopFrameSender(sender, extensionId)) return false

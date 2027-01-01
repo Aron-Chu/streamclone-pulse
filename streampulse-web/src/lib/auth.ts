@@ -42,6 +42,14 @@ export function isAllowedDevBackendQueryOverride(url: string): boolean {
   }
 }
 
+/** The origin for an allowed `?spBackend=`, built from the known host names and a port number, never from the link's own text. */
+export function devBackendQueryOrigin(url: string): string | null {
+  if (!isAllowedDevBackendQueryOverride(url)) return null
+  const { hostname, port, protocol } = new URL(url.trim())
+  const host = ['localhost', '127.0.0.1', TAILNET_DEV_HOST].find((name) => name === hostname.toLowerCase())
+  return host ? `${protocol === 'https:' ? 'https' : 'http'}://${host}${port ? `:${Number(port)}` : ''}` : null
+}
+
 /** True when `npm run dev:local` (or env) explicitly opts into localhost :8081. */
 export function allowsExplicitLocalBackend(): boolean {
   return import.meta.env.DEV && import.meta.env.VITE_ALLOW_LOCAL_BACKEND === '1'

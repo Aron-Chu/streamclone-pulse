@@ -30,7 +30,7 @@ test('the next selected moment retains its evidence after the collection is repl
   expect((await (await replacement).json()).livePulseMoments).toEqual([])
   await expect(page.getByRole('region', { name: 'Moment results', exact: true })).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('.moments-result')).toHaveCount(0)
-  await expect(detail.getByRole('heading', { name: 'Chat spike', exact: true })).toBeVisible()
+  await expect(detail.getByRole('heading', { name: /(^|· )Chat spike$/ })).toBeVisible()
   const measurement = detail.getByRole('region', { name: 'Moment measurement' })
   await expect(measurement.locator('dd').nth(0)).toHaveText('280')
   await expect(measurement.locator('dd').nth(1)).toHaveText('95')

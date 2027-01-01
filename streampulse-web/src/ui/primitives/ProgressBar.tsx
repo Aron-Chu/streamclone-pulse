@@ -31,7 +31,7 @@ export function ProgressBar({
     >
       <div
         className={cn('sc-progress__fill', tone !== 'default' && `sc-progress__fill--${tone}`)}
-        style={indeterminate ? undefined : { width: `${pct}%` }}
+        style={indeterminate ? undefined : { transform: `scaleX(${pct / 100})` }}
       />
     </div>
   )

@@ -66,7 +66,7 @@ for (const mode of ['live', 'vod'] as const) {
         await shootWholePanel(page, `panel-${tag}.png`)
         await probe(page, `panel-${tag}`)
         // Moment card from the first Top moments row.
-        const row = root.locator('.pulse-moment-row-button').first()
+        const row = root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)').first()
         if (await row.count()) {
           await row.scrollIntoViewIfNeeded()
           await row.click()

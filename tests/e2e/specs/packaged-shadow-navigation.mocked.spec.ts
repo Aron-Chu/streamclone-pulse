@@ -48,7 +48,7 @@ async function clickNode(page: Page, cdp: CDPSession, node: DomNode): Promise<vo
   await page.mouse.click((x1 + x2 + x3 + x4) / 4, (y1 + y2 + y3 + y4) / 4)
 }
 
-test('packaged shadow surface switches every range and opens hub and Supporter', async ({ extension, prepare }, info) => {
+test('packaged shadow surface switches every range and opens hub and the StreamPulse page', async ({ extension, prepare }, info) => {
   await prepare({ storage: { defaultChartWindow: '60m', defaultChartWindowMigratedToFullV3: true } })
   await extension.context.route('https://streampulse.stream/**', route => route.fulfill({
     contentType: 'text/html', body: '<title>Mock analytics destination</title>',
@@ -76,8 +76,8 @@ test('packaged shadow surface switches every range and opens hub and Supporter',
   }
   await page.screenshot({ path: info.outputPath(`pulse-${target}.png`), animations: 'disabled' })
 
-  // 1c-E (10 Dec): on the live panel the Hub link is the row at the chart's foot; elsewhere it is the bar's button.
-  const hub = await findNode(cdp, node => (attr(node, 'class') ?? '').split(/\s+/).some(name => name === 'pulse-chart-hub' || name === 'pulse-analytics-hub-cta'))
+  // On the live panel the logo and name open the Hub; elsewhere it is the bar's button.
+  const hub = await findNode(cdp, node => (attr(node, 'class') ?? '').split(/\s+/).some(name => name === 'pulse-brand-link' || name === 'pulse-analytics-hub-cta'))
   const openedHub = extension.context.waitForEvent('page')
   await clickNode(page, cdp, hub)
   const analytics = await openedHub
@@ -87,18 +87,20 @@ test('packaged shadow surface switches every range and opens hub and Supporter',
   await page.bringToFront()
 
   await clickNode(page, cdp, await findNode(cdp, node => attr(node, 'aria-label') === 'Open settings'))
-  // The Settings window opens on Panel, not on Supporter; My Moments is a tab in
-  // it, and its Account row opens the extension's own page.
-  const account = (node: DomNode) => node.nodeName === 'BUTTON' && attr(node, 'data-settings-host-cta') === 'supporter'
-  await findNode(cdp, account)
+  // The Settings window opens on Panel, not on Supporter. Supporter and My Moments are
+  // tabs in it; a page-only row (Also in the works) opens the extension's own page.
+  const tab = (id: string) => (node: DomNode) => node.nodeName === 'BUTTON' && attr(node, 'data-sw-section') === id
+  const pageRow = (node: DomNode) => node.nodeName === 'BUTTON' && attr(node, 'data-settings-host-cta') === 'updates' && attr(node, 'data-sw-row') === 'inTheWorks'
+  await findNode(cdp, tab('supporter'))
   expect((await cdp.send('DOM.getDocument', { depth: -1, pierce: true }).then(({ root }) => flatten(root as DomNode))).some(node => attr(node, 'class')?.includes('pulse-supporter-stage'))).toBe(false)
   await page.screenshot({ path: info.outputPath(`settings-window-${target}.png`), animations: 'disabled' })
   const openedSettings = extension.context.waitForEvent('page')
   // Found again just before the click, once the window has finished opening.
   await page.waitForTimeout(300)
-  await clickNode(page, cdp, await findNode(cdp, account))
+  await clickNode(page, cdp, await findNode(cdp, tab('updates')))
+  await clickNode(page, cdp, await findNode(cdp, pageRow))
   const settings = await openedSettings
-  await expect(settings).toHaveURL(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+  await expect(settings).toHaveURL(`chrome-extension://${extension.extensionId}/options/index.html#updates`)
   await cdp.detach()
 })
 
@@ -124,7 +126,7 @@ test('a failed panel reports from the extension frame without adding private con
   const locateForm = () => page.frames().find(f => f.url().startsWith(`chrome-extension://${extension.extensionId}/window-frame/index.html`))
   await expect.poll(() => Boolean(locateForm())).toBe(true)
   const form = locateForm()!
-  await expect(form.getByRole('combobox')).toHaveValue('panel')
+  await expect(form.locator('input[name="area"]')).toHaveValue('panel')
   const message = form.locator('textarea')
   await expect(message).toHaveValue('')
   await message.fill('Synthetic panel report')
@@ -201,14 +203,15 @@ test('a failed panel reports from the extension frame without adding private con
   await form.locator('main').screenshot({ path: info.outputPath('feedback-confirmation.png') })
 })
 
-test('Supporter on Twitch starts the same opt-in trial as Settings, even with both open', async ({ extension, prepare }) => {
+test('Supporter on Twitch turns on the same free looks as Settings, even with both open', async ({ extension, prepare }) => {
   test.skip(EARLY_ACCESS, EARLY_SKIP)
   const { page, context, serviceWorker, extensionId } = extension
   await prepare({ scenario: 'live-ready', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
   const settings = await context.newPage()
   await settings.goto('chrome-extension://' + extensionId + '/options/index.html#supporter')
-  const start = { name: 'Start 14-day trial', exact: true }
-  await expect(settings.getByRole('button', start)).toBeVisible()
+  // Use on Twitch, while pressing it would turn free looks on.
+  const start = '[data-looks-trial="available"] [data-supporter-use]'
+  await expect(settings.locator(start)).toBeEnabled()
   await page.bringToFront()
   await openTwitchChannel(page)
   const cdp = await context.newCDPSession(page)
@@ -224,19 +227,17 @@ test('Supporter on Twitch starts the same opt-in trial as Settings, even with bo
   const studio = () => page.frames().find(frame => frame.url().split(/[?#]/)[0] === url)
   await expect.poll(() => !!studio()).toBe(true)
   const frame = studio()!
-  const begin = frame.getByRole('button', start)
-  await expect(begin).toBeVisible()
+  const begin = frame.locator(start)
+  await expect(begin).toBeEnabled()
   const activation = () => serviceWorker.evaluate(async () => (await chrome.storage.local.get('supporterLooksTrialStartedAt')).supporterLooksTrialStartedAt)
   expect(await activation()).toBeUndefined()
   await begin.click()
-  const active = '[data-looks-trial="active"] time'
+  const active = '[data-looks-trial="active"]'
   await expect(frame.locator(active)).toBeVisible()
   const at = await activation()
   expect(Number.isSafeInteger(at)).toBe(true)
-  const end = new Date(at + 14 * 86400000).toISOString()
-  await expect(frame.locator(active)).toHaveAttribute('datetime', end)
-  await expect(settings.locator(active)).toHaveAttribute('datetime', end)
-  await expect(settings.getByRole('button', start)).toHaveCount(0)
+  await expect(settings.locator(active)).toBeVisible()
+  await expect(settings.locator(start)).toHaveCount(0)
   expect(await activation()).toBe(at)
   await cdp.detach()
 })

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from './helpers/portalMockedTest'
+import { appPage } from './helpers/appPage'
 
 /**
  * The private feedback form on /help (old /feedback and /support links open
@@ -81,10 +82,13 @@ async function mockNetwork(page: Page, baseURL: string | undefined, replies: Cas
   })
 }
 
+/** The working form: the served page shows a switched-off copy of it until its code runs. */
+const readyForm = (page: Page) => page.locator('[data-testid="support-form"]:not(.feedback-form--shell)')
+
 /** Opens /help; skips the test when the build has no Turnstile site key (no form). */
 async function openConfiguredFeedback(page: Page) {
   await page.goto('/help')
-  const form = page.getByTestId('support-form')
+  const form = readyForm(page)
   const off = page.getByTestId('support-form-unavailable')
   await expect(form.or(off)).toBeVisible()
   test.skip(await off.isVisible(), 'build has no VITE_TURNSTILE_SITE_KEY, so /help shows no form')
@@ -112,6 +116,7 @@ test.describe('any build', () => {
       await mockNetwork(page, baseURL)
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+      await appPage(page)
       const tags = await page.locator('main h1, main h2, main h3, main h4, main h5, main h6').evaluateAll(hs => hs.map(h => h.tagName))
       expect(tags[0]).toBe('H1')
       expect(tags.filter(tag => tag === 'H1')).toHaveLength(1)
@@ -126,9 +131,9 @@ test.describe('any build', () => {
     await expect(card).toHaveAttribute('data-testid', 'help-feedback')
     await expect(card).toBeInViewport()
     // A build without the Turnstile site key (CI) cannot take private
-    // messages yet, so the card says the form opens soon instead of promising them.
-    await expect(page.getByTestId('help-feedback-sub')).toHaveText(/Report a problem or share an idea\.|Our private form opens soon\./)
-    const form = page.getByTestId('support-form')
+    // messages, so the card lists where to ask instead of promising them.
+    await expect(page.getByTestId('help-feedback-sub')).toHaveText(/Report a problem or share an idea\.|Post in public, or email the team\./)
+    const form = readyForm(page)
     await expect(form.or(page.getByTestId('support-form-unavailable'))).toBeVisible()
     if (await form.isVisible()) {
       await expect(page.getByTestId('feedback-private-note')).toHaveText('Private. Only the StreamPulse team reads it; nothing here is posted publicly.')
@@ -142,7 +147,7 @@ test.describe('any build', () => {
     await page.addInitScript(() => { (window as { __turnstilePasses?: boolean }).__turnstilePasses = true })
     await mockNetwork(page, baseURL, [{ status: 503, body: { error: 'disabled' } }])
     await page.goto('/help')
-    const form = page.getByTestId('support-form')
+    const form = readyForm(page)
     const off = page.getByTestId('support-form-unavailable')
     await expect(form.or(off)).toBeVisible()
     if (await form.isVisible()) {
@@ -155,8 +160,8 @@ test.describe('any build', () => {
       await expect(off.getByRole('textbox')).toHaveValue('Is this on?')
     }
     const alternatives = off.getByTestId('feedback-public-alternatives')
-    await expect(alternatives).toContainText('Public alternatives. Anyone can read these')
-    expect(await alternatives.textContent()).not.toMatch(/private/i)
+    // Public posts and the private email are told apart in words.
+    await expect(alternatives).toContainText(/Anyone can read (these|.*GitHub posts)/)
     // No private-delivery promise over the unavailable panel, and Discord once: Ask us drops its own list.
     await expect(page.getByTestId('feedback-private-note')).toHaveCount(0)
     await expect(page.getByTestId('help-ask-public')).toHaveCount(0)
@@ -170,20 +175,21 @@ test.describe('any build', () => {
     }
   })
 
-  test('before the private form opens, Help says it opens soon without reading like an outage', async ({ page, baseURL }) => {
+  test('without a private form, Help lists where to ask without reading like an outage', async ({ page, baseURL }) => {
     await mockNetwork(page, baseURL)
     await page.goto('/help')
-    const form = page.getByTestId('support-form')
+    const form = readyForm(page)
     const off = page.getByTestId('support-form-unavailable')
     await expect(form.or(off)).toBeVisible()
     test.skip(await form.isVisible(), 'build has VITE_TURNSTILE_SITE_KEY, so the private form is open')
-    await expect(page.getByTestId('help-feedback-sub')).toHaveText('Our private form opens soon. Until then, you can ask in public.')
-    await expect(page.getByTestId('help-ask-intro')).toHaveText('Ask in public on Discord or GitHub. The links are below.')
+    await expect(page.getByTestId('help-feedback-sub')).toHaveText('Post in public, or email the team.')
+    await expect(page.getByTestId('help-ask-intro')).toHaveText(/^Ask in public on (GitHub\. The link is|Discord or GitHub\. The links are) below\.$/)
     // One message, under the card's title: the card only lists the public places to ask.
     await expect(off).not.toContainText(/unavailable|try again later/i)
     await expect(off.getByRole('button', { name: 'Copy safe diagnostics' })).toHaveCount(0)
-    await expect(off.getByTestId('feedback-public-alternatives')).toContainText('Public alternatives. Anyone can read these')
-    for (const button of await off.locator('.sc-btn--outline').all()) {
+    await expect(off.getByTestId('feedback-public-alternatives')).toContainText('Email is private, for privacy, legal, billing and refund questions.')
+    await expect(off.getByRole('link', { name: 'Email privacy@streampulse.stream' })).toHaveAttribute('href', 'mailto:privacy@streampulse.stream')
+    for (const button of await off.locator('.sc-btn--outline:not([href^="mailto:"])').all()) {
       expect(await button.evaluate(el => getComputedStyle(el).borderTopWidth)).toBe('1px')
       // Every public button opens a new tab and shows the same outward arrow.
       await expect(button.locator('svg.lucide-arrow-up-right')).toHaveCount(1)
@@ -277,14 +283,23 @@ test.describe('configured build', () => {
     expect(await radios.nth(0).evaluate(element => getComputedStyle(element).opacity)).toBe('0')
   })
 
-  test('landing header keeps one row with the page links beside the search and buttons from the Menu breakpoint up', async ({ page, baseURL }) => {
+  // The longest names the bar carries are the English and the Portuguese ones.
+  const HEADER_PAGES = [
+    { path: '/', name: 'landing header', links: ['Hub', 'Emotes', 'Moments', 'Help'] },
+    { path: '/pt-br', name: 'Portuguese landing header', links: ['Hub', 'Emotes', 'Momentos', 'Ajuda'] },
+  ]
+  for (const header of HEADER_PAGES) test(`${header.name} keeps one row with the page links beside the search and buttons from the Menu breakpoint up`, async ({ page, baseURL }) => {
     test.setTimeout(120_000)
     await page.setViewportSize({ width: 1100, height: 800 })
     await mockNetwork(page, baseURL)
-    await page.goto('/')
+    await page.goto(header.path)
     await expect(page.locator('.site-header')).toBeVisible()
     test.skip(await page.locator('.site-header .site-header__discord').count() === 0, 'build has no VITE_PUBLIC_DISCORD_INVITE_URL, so the header has no Discord button')
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    // Emotes is there only in a build with its page on (VITE_PUBLIC_EMOTES_PAGE).
+    const emotesPage = ['on', '1'].includes(process.env.VITE_PUBLIC_EMOTES_PAGE ?? '')
+    const expected = header.links.filter(link => link !== 'Emotes' || emotesPage)
+    await expect(page.locator('.site-header .site-header__links a')).toHaveText(expected)
     const wrapped: string[] = []
     for (let width = 720; width <= 1100; width++) {
       await page.setViewportSize({ width, height: 800 })
@@ -301,8 +316,8 @@ test.describe('configured build', () => {
           .reduce((first, rect) => (rect.left < first.left ? rect : first))
         return { links, bar: nav.getBoundingClientRect().height, overflow: nav.scrollWidth - nav.clientWidth, overlap: menu.right > next.left, page: document.documentElement.scrollWidth - innerWidth }
       })
-      // Hub, Moments and Help, on the bar's one 56 px row.
-      const oneLine = row.links.length === 3 && row.links.every(top => top === row.links[0]) && row.bar <= 56
+      // Every page link, on the bar's one 56 px row.
+      const oneLine = row.links.length === expected.length && row.links.every(top => top === row.links[0]) && row.bar <= 56
       if (!oneLine || row.overflow > 0 || row.overlap || row.page > 0) wrapped.push(`${width}: ${JSON.stringify(row)}`)
     }
     expect(wrapped).toEqual([])
@@ -399,6 +414,7 @@ test.describe('configured build', () => {
       const challenge = { blocked: true }
       await mockNetwork(page, baseURL, [{ status: 201, body: { case_id: 'case-e2e-unblocked' } }], challenge)
       await page.goto('/help')
+      await appPage(page)
       // The check script is first asked for when the form comes into view.
       await page.locator('#feedback').scrollIntoViewIfNeeded()
       const blocked = page.getByTestId('support-form-check-blocked')

@@ -53,7 +53,8 @@ it('keeps Latest creator links on the stream console while History is hidden', a
   await passIdleTime()
   expect(screen.getByRole('tab', { name: 'Latest' }).getAttribute('aria-selected')).toBe('true')
   expect(screen.queryByRole('link', { name: 'History' })).toBeNull()
-  expect(screen.getByText(/A detection may be older than the chart range\. It leaves out a stream’s first 5 minutes and minutes under 1\.2× the stream’s earlier average\.$/)).toBeTruthy()
+  expect(screen.getByText('The newest chat spikes from live streams.')).toBeTruthy()
+  expect(screen.getByText(/^Each graph says what its line and bars count, a minute\./)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'All xQc broadcasts' }).getAttribute('href')).toBe('/analytics/xqc')
 })
 

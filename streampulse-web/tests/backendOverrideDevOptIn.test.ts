@@ -26,7 +26,7 @@ describe('local backend override respects the explicit dev opt-in', () => {
 
   it('keeps a localhost override when local backends are opted into', async () => {
     vi.stubEnv('VITE_ALLOW_LOCAL_BACKEND', '1')
-    const { clearStaleLocalBackendOverride, getBackendUrlOverride, isAllowedDevBackendQueryOverride } = await import('../src/lib/auth')
+    const { clearStaleLocalBackendOverride, devBackendQueryOrigin, getBackendUrlOverride, isAllowedDevBackendQueryOverride } = await import('../src/lib/auth')
     sessionStorage.setItem(KEY, SHIM)
 
     clearStaleLocalBackendOverride()
@@ -37,6 +37,9 @@ describe('local backend override respects the explicit dev opt-in', () => {
     expect(isAllowedDevBackendQueryOverride('https://api.example.test')).toBe(false)
     expect(isAllowedDevBackendQueryOverride('https://evil.example.test/laptopworker')).toBe(false)
     expect(isAllowedDevBackendQueryOverride('http://127.0.0.1:8099/?next=evil')).toBe(false)
+    expect(devBackendQueryOrigin(` ${SHIM}/ `)).toBe(SHIM)
+    expect(devBackendQueryOrigin('http://localhost')).toBe('http://localhost')
+    expect(devBackendQueryOrigin('https://api.example.test')).toBeNull()
   })
 
   it('still drops a stale localhost override without the opt-in', async () => {

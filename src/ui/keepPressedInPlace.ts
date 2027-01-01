@@ -18,6 +18,12 @@ const CARD_TOP_PAD = 8
 
 /** Each panel's pressed element while its session runs. */
 const anchors = new WeakMap<Element, Element>()
+const corrections = new WeakMap<Element, () => void>()
+
+/** Apply the same anchor correction before a newly mounted card can receive a click. */
+export function settlePressedRow(scroller: Element): void {
+  corrections.get(scroller)?.()
+}
 
 /** What the panel's keep-in-place session holds still, while one runs (MomentCardSlot leaves a press below its card to it). */
 export function keepInPlaceAnchor(scroller: Element): Element | undefined {
@@ -86,6 +92,7 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
     cancelAnimationFrame(frame)
     scroller.removeAttribute('data-keep-in-place')
     anchors.delete(scroller)
+    corrections.delete(scroller)
     anchor = null
   }
   const tick = (now: number): void => {
@@ -144,6 +151,10 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
     deadline = until + SESSION_MS
     scroller.setAttribute('data-keep-in-place', '')
     anchors.set(scroller, anchor)
+    corrections.set(scroller, () => {
+      cancelAnimationFrame(frame)
+      tick(performance.now())
+    })
     frame = requestAnimationFrame(tick)
   }
   const down = (event: PointerEvent): void => {
@@ -179,14 +190,16 @@ export function bindKeepPressedInPlace(scroller: HTMLElement): () => void {
 }
 
 /**
- * How long a reveal follows its card. The card opens in 280 ms, but its
- * picture (Moment pictures) can mount many seconds later, on a slow capture,
- * and make it taller.
+ * Follow a reveal through a late picture. A capture can make the open card
+ * taller many seconds after the initial layout.
  */
 const REVEAL_MS = 60_000
 /** Frame by frame while the card opens; after that, whenever the layout resizes. */
 const REVEAL_OPEN_MS = 600
 const REVEAL_STOP = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
+
+/** How much of the panel's end the floating bottom bar covers, with the gap over it (theme.ts .pulse-action-bar). */
+export const BAR_ROOM = 74
 
 /**
  * Scroll the panel once so the card opening right after `chip` (an
@@ -196,9 +209,10 @@ const REVEAL_STOP = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const
  * It follows the card while it grows, for up to a minute; nothing in the panel
  * moves, and any input of the viewer's, or any scroll it did not make (the
  * scrollbar), ends it.
- * A scroll that leaves the chip where it was on screen is the panel's own
- * scroll anchoring, as when the summary above loads taller than its
- * placeholder: the reveal goes on from there.
+ * A scroll that leaves the chip where it was on screen, or that comes with the
+ * content growing or shrinking, is the panel's own scroll anchoring, as when
+ * the summary above loads taller or shorter than its placeholder: the reveal
+ * goes on from there. The viewer's own scroll changes no height.
  * A getter follows the chip when it moves to the card that opens (a recap
  * opens a ranked moment in Top moments, anything else under the chart).
  */
@@ -209,6 +223,7 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
   const opened = performance.now()
   let frame = 0
   let expected = scroller.scrollTop
+  let height = scroller.scrollHeight
   // Where the chip was on screen after the last look.
   let last: { chip: HTMLElement; top: number } | null = null
   let observer: ResizeObserver | null = null
@@ -216,6 +231,7 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
     cancelAnimationFrame(frame)
     observer?.disconnect()
     scroller.removeAttribute('data-card-reveal')
+    scroller.removeEventListener('scroll', look)
     for (const type of REVEAL_STOP) scroller.removeEventListener(type, stop, true)
   }
   const follow = (now: number): boolean => {
@@ -225,7 +241,7 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
       return false
     }
     if (Math.abs(scroller.scrollTop - expected) > 1) {
-      if (last?.chip === anchor && Math.abs(anchor.getBoundingClientRect().top - last.top) > 1) {
+      if (scroller.scrollHeight === height && last?.chip === anchor && Math.abs(anchor.getBoundingClientRect().top - last.top) > 1) {
         stop()
         return false
       }
@@ -234,25 +250,29 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
     // The card's slot follows the chip, or is the first child of what does.
     const next = anchor.nextElementSibling
     const card = (next?.matches(SLOT) ? next : next?.querySelector(`:scope > ${SLOT}`)) ?? anchor
-    const need = card.getBoundingClientRect().bottom + CARD_TOP_PAD - Math.min(scroller.getBoundingClientRect().bottom, innerHeight)
+    const need = card.getBoundingClientRect().bottom + CARD_TOP_PAD - Math.min(scroller.getBoundingClientRect().bottom, innerHeight) + BAR_ROOM
     if (need >= 1) {
       scroller.scrollTop += need
       // Read back: the panel clamps at its end.
       expected = scroller.scrollTop
     }
     last = { chip: anchor, top: anchor.getBoundingClientRect().top }
+    height = scroller.scrollHeight
     return true
   }
+  const look = (): void => { follow(performance.now()) }
   const tick = (now: number): void => {
     if (follow(now) && now - opened <= REVEAL_OPEN_MS) frame = requestAnimationFrame(tick)
   }
   for (const type of REVEAL_STOP) scroller.addEventListener(type, stop, { capture: true, passive: true })
+  // Each scroll is judged as it happens, before a later resize can hide whose it was.
+  scroller.addEventListener('scroll', look, { passive: true })
   // MomentCardSlot leaves the scrolling to this reveal while it runs.
   scroller.setAttribute('data-card-reveal', '')
   frame = requestAnimationFrame(tick)
   if (typeof ResizeObserver !== 'undefined') {
     // The card's picture, anything above it, or the window resizing.
-    observer = new ResizeObserver(() => follow(performance.now()))
+    observer = new ResizeObserver(look)
     observer.observe(scroller)
     if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
   }

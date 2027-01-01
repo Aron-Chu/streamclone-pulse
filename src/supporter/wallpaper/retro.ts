@@ -2,7 +2,6 @@
 // (artifacts/extension-polish-audit-20261126/looks). Its typed boundary is
 // src/shared/wallpaperContract.ts, reached only through ./index.ts.
 /* ---------- Shelf: Pixel & retro. A pixel city (and Emote City, built from chat), synthwave, pixel peaks, an arcade starfield, a dithered sunset. Ported from the reviewed looks board. ---------- */
-import { WALLPAPER_REPAINT_EVENT } from '../../shared/wallpaperContract.ts';
 
 export function install(WP) {
   const { mixc, css, sstep, stars, darkFoot, pix, bayer, dith } = WP.H;
@@ -40,14 +39,8 @@ export function install(WP) {
      it draws; extension pages hand it over at once. Till then: its sky, stars and moon alone, the same as it will draw them,
      and each canvas that drew that paints again when it arrives, and says so, so the panel reads its frost again. */
   const WINTER = { sky: [4, 7, 15], a: [16, 35, 71], b: [59, 109, 176], c: [219, 234, 254] };
-  let city = null, asked = 0;
-  WP.city = make => {
-    if (city) return;
-    city = make(WP, buf, back, WINTER); WP.epoch++;
-    for (const el of WP.wait) if (el.isConnected) try { if (WP.paintInto(el, ...el.__p)) el.dispatchEvent(new Event(WALLPAPER_REPAINT_EVENT)); } catch { /* drawn again on its next paint */ }
-    WP.wait.clear();
-  };
-  const ask = () => { if (asked || !WP.ask) return; asked = 1; Promise.resolve().then(WP.ask).catch(() => {}).then(() => { if (!city) asked = 0; }); };
+  const city = WP.part(() => WP.ask);
+  WP.city = make => city.take(() => make(WP, buf, back, WINTER));
 
   WP.add('retro', {
     pcity: { n: 'Pixel city', d: 'A skyline at night, every window a pixel', p: 'none', grain: 0,
@@ -70,47 +63,14 @@ export function install(WP) {
 
     ecity: { n: 'Emote City', d: "Pixel city built from this stream's chat, its emotes lit up as signs on the roofs", p: 'none', grain: 0, flat: 1, e: 1, mv: 1, chat: 1, wi: 1,
       draw(g, C) {
-        if (city) return city.draw(g, C);
-        C.hint.wait = 1; ask();
+        if (city.get()) return city.get().draw(g, C);
+        city.want(C);
         pix(g, C, 3, (pg, pw, ph) => { const B = buf(pw, ph), H = Math.min(ph, pw * 1.35); back(B, C.winter ? WINTER : C.P, C.rnd, pw, H, Math.round(H * .64), 0); B.put(pg); });
       },
       /* Its moving layer starts the city's own once it has arrived (the repaint kicks it). */
       fx(env) {
-        let f = null; const F = () => f || (city && (f = city.fx(env)));
+        let f = null; const F = () => f || (city.get() && (f = city.get().fx(env)));
         return { step(...a) { F()?.step(...a); }, draw(g) { F()?.draw(g); }, settled: () => !F() || F().settled(), still() {} };
-      } },
-
-    synth: { n: 'Synthwave', d: 'A grid running out to a striped sun', p: 'halo', grain: .8,
-      draw(g, C) {
-        /* The horizon is the bottom of the panel's 32 px of open sky, so the sun and the peaks sit in it on Twitch. */
-        const { w, h, P, rnd } = C, hz = 30, H = hz + (h - hz) * .36, R = Math.min(22, Math.max(12, w * .065)), sx = w / 2, sy = hz - R * .3, LINE = mixc(P.c, P.h[2], .35);
-        const sk = g.createLinearGradient(0, 0, 0, hz); sk.addColorStop(0, css(P.sky)); sk.addColorStop(.55, css(mixc(P.sky, P.a, .85))); sk.addColorStop(1, css(mixc(P.a, P.b, .55))); g.fillStyle = sk; g.fillRect(0, 0, w, hz);
-        stars(g, C, w * hz / 900, 0, hz / h * .7, .6);
-        const gl = g.createRadialGradient(sx, sy, R * .7, sx, sy, R * 2.6); gl.addColorStop(0, css(P.b, .35)); gl.addColorStop(1, css(P.b, 0)); g.fillStyle = gl; g.fillRect(0, 0, w, hz);
-        /* The sun, cut by stripes that thicken towards the horizon. */
-        const s = WP.H.cv(R * 2 * 2, R * 2 * 2), sg = s.getContext('2d'); sg.scale(2, 2);
-        const sf = sg.createLinearGradient(0, 0, 0, R * 2); sf.addColorStop(0, css(mixc(P.c, WHITE, .5))); sf.addColorStop(.5, css(P.c)); sf.addColorStop(1, css(mixc(P.b, P.h[2], .4))); sg.fillStyle = sf; sg.beginPath(); sg.arc(R, R, R, 0, 6.2832); sg.fill();
-        sg.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 7; k++) { const y = R * (.5 + k * .12), t = R * (.014 + .014 * k); sg.fillRect(0, y, R * 2, t); }
-        g.drawImage(s, sx - R, sy - R, R * 2, R * 2);
-        /* Mountains either side, outlined like a wireframe. */
-        for (const side of [-1, 1]) {
-          const pts = [[sx + side * R * .55, hz]]; let x = sx + side * R * .55;
-          while (side > 0 ? x < w + 20 : x > -20) { x += side * (R * (.22 + .3 * rnd())); pts.push([x, hz - hz * (.12 + .3 * rnd())]); }
-          pts.push([side > 0 ? w + 20 : -20, hz]);
-          g.fillStyle = css(mixc(P.sky, BLACK, .25)); g.beginPath(); pts.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); g.fill();
-          g.strokeStyle = css(P.b, .55); g.lineWidth = 1; g.stroke();
-          g.strokeStyle = css(P.b, .18); g.lineWidth = .6; g.beginPath(); for (let i = 1; i < pts.length - 1; i++) { g.moveTo(pts[i][0], pts[i][1]); g.lineTo((pts[i][0] + pts[i - 1][0]) / 2, hz); } g.stroke();
-        }
-        const fl = g.createLinearGradient(0, hz, 0, h); fl.addColorStop(0, css(mixc(P.sky, P.a, .45))); fl.addColorStop(.4, css(P.sky)); g.fillStyle = fl; g.fillRect(0, hz, w, h - hz);
-        const grid = (lw, a) => {
-          const st = g.createLinearGradient(0, hz, 0, Math.min(h, hz + (H - hz) * 1.6)); st.addColorStop(0, css(LINE, a * .08)); st.addColorStop(1, css(LINE, a)); g.strokeStyle = st; g.lineWidth = lw; g.beginPath();
-          for (let k = 0; k < 60; k++) { const d = .22 + k * k * .03, y = hz + (H - hz) * .55 / d; if (y < hz + .6) break; if (y < h + 4) { g.moveTo(0, y); g.lineTo(w, y); } }
-          const dh = (H - hz) * .55 / Math.max(1, h - hz); for (let i = -40; i <= 40; i++) { const X = i * w * .09; g.moveTo(sx, hz); g.lineTo(sx + X / dh * .9, h); }
-          g.stroke();
-        };
-        grid(3, .16); grid(1, .7);
-        const hl = g.createLinearGradient(0, hz - 2, 0, hz + 2); hl.addColorStop(0, css(LINE, 0)); hl.addColorStop(.5, css(mixc(LINE, WHITE, .4), .8)); hl.addColorStop(1, css(LINE, 0)); g.fillStyle = hl; g.fillRect(0, hz - 2, w, 4);
-        darkFoot(g, C, .6, .55);
       } },
 
     ppeaks: { n: 'Pixel peaks', d: 'Mountains in a handful of colours', p: 'ember', grain: 0,

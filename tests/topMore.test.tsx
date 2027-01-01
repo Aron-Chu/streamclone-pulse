@@ -11,14 +11,14 @@ import { HOSTED_CHUNK_FILES, injectHostedChunk } from '../src/background/injectC
 import { MESSAGE_SENDER_SCOPE } from '../src/background/pulseBroadcastTargets.ts'
 import type { ChatSecond } from '../src/content/chatSpeed.ts'
 import { AWAY_LINE_KEY } from '../src/shared/awayLine.ts'
-import { CHANT_LINE_KEY } from '../src/shared/chantLine.ts'
+import { CHANT_LINE_KEY, CHAT_VOTE_KEY } from '../src/shared/chantLine.ts'
 import type { HubLive } from '../src/shared/hubSnapshot.ts'
 import type { PulsePayload } from '../src/shared/messages.ts'
 import { parseBackgroundRequest } from '../src/shared/parseBackgroundRequest.ts'
 import { TOP_MORE_SHARED_MODULES } from '../src/shared/topMoreContract.ts'
 import { TOP_SLOT_SHARED_MODULES } from '../src/shared/topSlotContract.ts'
-import { Away, Chant, Next } from '../src/ui/topSlot/TopMore.tsx'
-import { AWAY_MS, awayLine, biggest, CHANT_MIN, chantRun, chantText, clock, gameOf, nextMoment } from '../src/ui/topSlot/topMoreModel.ts'
+import { Away, Chant, Next, Vote } from '../src/ui/topSlot/TopMore.tsx'
+import { AWAY_MS, awayLine, biggest, CHANT_MIN, chantEmotes, chantParts, chantRun, chantText as textOf, chatVote, clock, gameOf, nextMoment } from '../src/ui/topSlot/topMoreModel.ts'
 import { contentScriptModules } from './helpers/contentGraph.ts'
 
 // The top's smaller widgets (board widget-ideas ★N1-N4), content/top-more.js.
@@ -51,6 +51,8 @@ const point = (offsetSeconds: number, extra: Partial<LiveHeatPoint> = {}): LiveH
 } as LiveHeatPoint)
 const payload = (extra: Partial<PulsePayload> = {}): PulsePayload => ({ startedAt: '2026-12-07T10:00:00Z', ...extra } as PulsePayload)
 const hub = (login: string, viewers: number, category = 'Grand Theft Auto V'): HubLive => ({ login, displayName: login[0].toUpperCase() + login.slice(1), category, viewers })
+const chantText = (node: Element): string => textOf(chantParts(node))
+const KEKW = 'https://cdn.7tv.app/emote/kekw/2x.webp'
 const message = (body: string, cls = 'chat-line__message'): Element => {
   const node = document.createElement('div')
   node.className = cls
@@ -72,6 +74,42 @@ describe('what the smaller widgets show', () => {
     removed.classList.add('chat-line__message--deleted')
     expect(chantText(removed)).toBe('')
     expect(chantText(document.createElement('div'))).toBe('')
+  })
+
+  it('draws an emote chant as its emotes, each once, and leaves anything with words or no picture to the chat bubble', () => {
+    const emote = (alt: string, src = KEKW) => `<img class="chat-line__message--emote" alt="${alt}" src="${src}">`
+    expect(chantEmotes(chantParts(message(`${emote('KEKW')} ${emote('KEKW')} ${emote('Pog')}`)))).toEqual([{ name: 'KEKW', src: KEKW }, { name: 'Pog', src: KEKW }])
+    expect(chantEmotes(chantParts(message(`W ${emote('KEKW')}`)))).toBeNull()
+    // Only a known emote CDN's picture is ever drawn.
+    expect(chantEmotes(chantParts(message(emote('KEKW', 'https://example.com/kekw.webp'))))).toBeNull()
+    expect(chantEmotes(chantParts(message('LETS GO')))).toBeNull()
+  })
+
+  it('counts 1s and 2s as a vote once enough come from both sides, by each viewer\'s last one, until they stop', () => {
+    const said = (who: string, body: string): Element => {
+      const node = message(body)
+      node.insertAdjacentHTML('afterbegin', `<span class="chat-author__display-name">${who}</span>`)
+      return node
+    }
+    const vote = chatVote()
+    // Six 1s and one 2: too few, and one side is a single line.
+    expect(vote([..."abcdef"].map(who => said(who, '1')).concat(said('g', '2')), 0)).toBeNull()
+    // A second 2 starts it, with those before it counted.
+    expect(vote([said('h', '2 2')], 1_000)).toEqual({ ones: 6, twos: 2 })
+    // a changes sides; b says it again; "12" and words are not votes.
+    expect(vote([said('a', '2'), said('b', '111'), said('i', '12'), said('j', 'gg')], 2_000)).toEqual({ ones: 5, twos: 3 })
+    // Votes stop: it goes 15 s after the last few, and the next one starts from nothing.
+    expect(vote([], 14_000)).toEqual({ ones: 5, twos: 3 })
+    expect(vote([], 17_500)).toBeNull()
+    expect(vote([said('a', '1')], 18_000)).toBeNull()
+  })
+
+  it('does not take a chant of 1s, or a few 1s and 2s among other chat, for a vote', () => {
+    const ones = chatVote()
+    expect(ones(Array.from({ length: 20 }, () => message('1')), 0)).toBeNull()
+    const few = chatVote()
+    const lines = [...Array.from({ length: 40 }, () => message('hello')), ...Array.from({ length: 5 }, () => message('1')), ...Array.from({ length: 5 }, () => message('2'))]
+    expect(few(lines, 0)).toBeNull()
   })
 
   it('counts identical messages in a row, any case, and breaks on anything else', () => {
@@ -218,7 +256,7 @@ describe('the smaller widgets on the top', () => {
     vi.useRealTimers()
   })
 
-  describe('Chat\'s chanting (★N3, now a line above the top)', () => {
+  describe('Chat\'s chanting (★N3, over the emote tile)', () => {
     const second = async (...lines: Element[]): Promise<void> => {
       await act(async () => { chat.listener!({ perMinute: 60, emotes: [], added: lines }) })
       await flush()
@@ -232,15 +270,25 @@ describe('the smaller widgets on the top', () => {
       await second(message('W'), message('w'))
       expect(host.querySelector('.pulse-chant')).toBeNull()
       await second(message('W'))
-      expect(text('.pulse-chant b')).toBe('Chat\'s chanting')
-      expect(text('.pulse-chant .pulse-away-t[title]')).toBe('W')
-      expect(text('.pulse-chant .pulse-top-fix')).toBe('· 3 in a row')
-      expect(host.querySelector('.pulse-chant')!.classList.contains('pulse-away')).toBe(true)
+      expect(text('.pulse-chant .pulse-sr-only')?.trim()).toBe('Chat is chanting W')
+      expect(text('.pulse-chant-say')).toBe('W')
+      expect(text('.pulse-chant b')).toBe('×3')
       const long = 'OMEGALUL '.repeat(12).trim()
       await second(...Array.from({ length: 38 }, () => message(long)))
-      expect(text('.pulse-chant .pulse-away-t[title]')).toBe(long)
-      expect(host.querySelector('.pulse-chant .pulse-away-t[title]')!.getAttribute('title')).toBe(long)
-      expect(text('.pulse-chant .pulse-top-fix')).toBe('· 38 in a row')
+      expect(text('.pulse-chant-say')).toBe(long)
+      expect(host.querySelector('.pulse-chant')!.getAttribute('title')).toBe(long)
+      expect(text('.pulse-chant b')).toBe('×38')
+    })
+
+    it('shows the emote itself, never its name, for a chant of one', async () => {
+      await draw(<Chant chat="caedrel" Emote={({ emote, size }) => <img alt={emote.name} src={emote.src} width={size} />} />)
+      const line = () => message(`<img class="chat-line__message--emote" alt="KEKW" src="${KEKW}">`)
+      await second(line(), line(), line(), line())
+      expect(host.querySelectorAll('.pulse-chant img')).toHaveLength(1)
+      expect(host.querySelector('.pulse-chant img')!.getAttribute('src')).toBe(KEKW)
+      expect(host.querySelector('.pulse-chant-say')).toBeNull()
+      expect(text('.pulse-chant b')).toBe('×4')
+      expect(text('.pulse-chant .pulse-top-fit')).toBe('in a row')
     })
 
     it('is not there, and reads no chat, with its switch off (★H1)', async () => {
@@ -276,8 +324,8 @@ describe('the smaller widgets on the top', () => {
       await second(message('W'), message('W'), message('W'))
       await tick(1_000)
       await second(message('hello'))
-      expect(text('.pulse-chant .pulse-away-t[title]')).toBe('W')
-      expect(text('.pulse-chant .pulse-top-fix')).toBe('· 3 in a row')
+      expect(text('.pulse-chant-say')).toBe('W')
+      expect(text('.pulse-chant b')).toBe('×3')
       await tick(8_000)
       await second(message('again'))
       expect(host.querySelector('.pulse-chant')).not.toBeNull()
@@ -294,8 +342,31 @@ describe('the smaller widgets on the top', () => {
       expect(host.querySelector('.pulse-chant')).toBeNull()
       expect(host.textContent).toBe('')
       await second(message('back'))
-      expect(text('.pulse-chant .pulse-away-t[title]')).toBe('W')
-      expect(text('.pulse-chant .pulse-top-fix')).toBe('· 3 in a row')
+      expect(text('.pulse-chant-say')).toBe('W')
+      expect(text('.pulse-chant b')).toBe('×3')
+    })
+  })
+
+  describe('Chat\'s voting', () => {
+    const vote = [...Array.from({ length: 8 }, () => message('1')), ...Array.from({ length: 5 }, () => message('2'))]
+    const second = async (lines: Element[]): Promise<void> => {
+      await act(async () => { chat.listener!({ perMinute: 60, emotes: [], added: lines }) })
+      await flush()
+    }
+
+    it('shows each side\'s share, adding up to 100%, and says it in words', async () => {
+      await draw(<Vote chat="caedrel" />)
+      await second([message('hello')])
+      expect(host.textContent).toBe('')
+      await second(vote)
+      expect(text('.pulse-vote')).toBe('162%238%')
+      expect(host.querySelector('.pulse-vote')!.getAttribute('aria-label')).toBe('Chat is voting: 1, 62%. 2, 38%.')
+    })
+
+    it('reads no chat with its switch off', async () => {
+      sync[CHAT_VOTE_KEY] = false
+      await draw(<Vote chat="caedrel" />)
+      expect(chat.listener).toBeNull()
     })
   })
 

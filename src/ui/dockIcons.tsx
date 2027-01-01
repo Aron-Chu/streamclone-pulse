@@ -1,11 +1,7 @@
-/** The mini dock's logo square, play and × icons, shared with the While you were away card (content/away-card.js). */
+/** The mini dock's logo, play and × icons, shared with the While you were away card (content/away-card.js). */
 
 export function BrandMark({ compact = false }: { compact?: boolean }) {
-  return (
-    <span className={compact ? 'pulse-mini-brand-mark pulse-mini-brand-mark-compact' : 'pulse-mini-brand-mark'}>
-      <span className={compact ? 'pulse-mini-brand-dot pulse-mini-brand-dot-compact' : 'pulse-mini-brand-dot'} />
-    </span>
-  )
+  return <i className={compact ? 'pulse-mark pulse-mini-brand-mark pulse-mini-brand-mark-compact' : 'pulse-mark pulse-mini-brand-mark'} aria-hidden />
 }
 
 export function PlayIcon() {

@@ -15,7 +15,6 @@ import {
   viewportDurationSeconds,
   type ChartViewport,
 } from './chartViewport.ts'
-import { theme, tone } from './theme.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
 
 export interface ChartPositionRailProps {
@@ -523,7 +522,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
 
   return (
     <div data-chart-rail-wrap>
-      {!hideRangeLabel ? <div style={styles.labelRow} aria-hidden>{rangeText}</div> : null}
+      {!hideRangeLabel ? <div className="pulse-rail-label" aria-hidden>{rangeText}</div> : null}
       <div
         ref={trackRef}
         role="slider"
@@ -559,7 +558,8 @@ export const ChartPositionRail = memo(function ChartPositionRail({
             data-chart-rail-selection-offscreen={selectedInViewport ? 'false' : 'true'}
             aria-hidden
             title={t('Selected minute')}
-            style={{ ...styles.selectionMarker, left: `${selectedMarkerPercent}%` }}
+            className="pulse-rail-mark"
+            style={{ left: `${selectedMarkerPercent}%` }}
           />
         ) : null}
         <div
@@ -567,7 +567,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
             ...styles.thumb,
             width: `${geometry.thumbWidth}%`,
             left: `${geometry.thumbX}%`,
-            background: following ? theme.accentStrong : theme.accent,
+            background: 'var(--pulse-user-bar, #8e8e93)',
             cursor: disabled ? 'default' : interacting ? 'grabbing' : 'grab',
             transition: thumbTransition,
           }}
@@ -582,7 +582,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
           <div
             style={{
               ...styles.resizeHandle,
-              borderLeft: `1px solid ${interacting ? 'rgba(221, 214, 254, 0.95)' : 'rgba(196, 181, 253, 0.55)'}`,
+              borderLeft: `1px solid rgba(0, 0, 0, ${interacting ? 0.6 : 0.3})`,
               // A thin thumb puts its handles just outside it, 1 px clear: at a
               // fractional left a 2 px thumb's pixels snap, and a handle flush
               // against it hit-tested over half of the thumb, so a press at its
@@ -599,7 +599,7 @@ export const ChartPositionRail = memo(function ChartPositionRail({
           <div
             style={{
               ...styles.resizeHandle,
-              borderRight: `1px solid ${interacting ? 'rgba(221, 214, 254, 0.95)' : 'rgba(196, 181, 253, 0.55)'}`,
+              borderRight: `1px solid rgba(0, 0, 0, ${interacting ? 0.6 : 0.3})`,
               ...(geometry.thumbWidth < 13 ? { maxWidth: 'none', left: THIN_HANDLE_GAP } : { right: 0 }),
             }}
             data-chart-rail-resize="end"
@@ -619,20 +619,8 @@ export const ChartPositionRail = memo(function ChartPositionRail({
 const THIN_HANDLE_GAP = 'calc(100% + 1px)'
 
 const styles: Record<string, CSSProperties> = {
-  labelRow: {
-    color: theme.textMuted,
-    display: 'flex',
-    fontSize: 11,
-    justifyContent: 'flex-end',
-    letterSpacing: 0.2,
-    lineHeight: '12px',
-    marginBottom: 2,
-    padding: '0 2px',
-    userSelect: 'none',
-  },
   track: {
-    background: tone('rgba(255, 255, 255, 0.04)'),
-    border: `1px solid ${theme.border}`,
+    background: 'rgba(255, 255, 255, 0.1)',
     borderRadius: 6,
     margin: '6px 0',
     minWidth: 0,
@@ -663,16 +651,5 @@ const styles: Record<string, CSSProperties> = {
     top: 0,
     width: RESIZE_HANDLE_PX,
     zIndex: 1,
-  },
-  selectionMarker: {
-    background: tone('rgba(251, 191, 36, 0.95)'),
-    bottom: 0,
-    boxShadow: '0 0 5px rgba(251, 191, 36, 0.6)',
-    pointerEvents: 'none',
-    position: 'absolute',
-    top: 0,
-    transform: 'translateX(-1px)',
-    width: 2,
-    zIndex: 2,
   },
 }

@@ -12,7 +12,7 @@ describe('chart motion and accessibility chrome', () => {
 
   it('uses one shared scoped keyboard outline without global focus suppression', () => {
     expect(shadowStyles).toContain(':is(:host, .pulse-host, .pl-library)')
-    expect(shadowStyles).toContain('outline: 2px solid rgba(var(--pulse-accent-light-rgb, 196, 181, 253), 0.95);')
+    expect(shadowStyles).toContain('outline: 2px solid rgba(var(--pulse-accent-light-rgb, 255, 255, 255), 0.95);')
     expect(shadowStyles).not.toContain('outline: 2px solid rgba(103, 232, 249')
     expect(shadowStyles).not.toContain('button:focus, button:focus-visible')
   })
@@ -41,6 +41,9 @@ describe('chart motion and accessibility chrome', () => {
     expect(html).toContain('class="pulse-clip-spike-card"')
     expect(html).toContain('data-clip-spike-card="true"')
     expect(html).toContain('aria-label="A clean chart spike, 123 views, opens on Twitch"')
+    const one = renderToStaticMarkup(<ClipSpikeCard clip={{ ...clip, viewCount: 1 }} backendUrl="https://api.streampulse.stream" />)
+    expect(one).toContain('aria-label="A clean chart spike, 1 view, opens on Twitch"')
+    expect(one).toContain('>1 view</span>')
     expect(shadowStyles).toContain('.pulse-clip-spike-card:hover')
     expect(shadowStyles).toContain('.pulse-clip-spike-card:focus-visible')
   })

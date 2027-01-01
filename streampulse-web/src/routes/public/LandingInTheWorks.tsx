@@ -334,7 +334,10 @@ export function LandingInTheWorks() {
   useEffect(() => {
     if (location.hash === '#tiltup') change(1)
   }, [])
+  // Rests on the finished answer; Replay plays it from the start.
   const [run, start] = useState(0)
+  const brainMode =
+    run === 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'still' : 'play'
   return (
     <section
       className="sl-section sl-itw-section"
@@ -370,17 +373,8 @@ export function LandingInTheWorks() {
                 <Link to="/brainchat">Explore BrainChat →</Link>
               </div>
               <div>
-                <div className="sl-itw__shot" data-mode="play">
-                  <BrainChatStage
-                    key={run}
-                    mode={
-                      window.matchMedia?.('(prefers-reduced-motion: reduce)')
-                        ?.matches
-                        ? 'still'
-                        : 'play'
-                    }
-                    run={run}
-                  />
+                <div className="sl-itw__shot" data-mode={brainMode}>
+                  <BrainChatStage key={run} mode={brainMode} run={run} />
                 </div>
                 <button onClick={() => start((v) => v + 1)}>
                   <RotateCcw size={14} /> Replay

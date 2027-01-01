@@ -16,7 +16,8 @@ const MIN = 60_000
 const BUCKET = 6 * MIN
 const END = Date.UTC(2026, 9, 13, 18, 0, 0)
 const START = END - 239 * BUCKET
-const BOX_WIDTH = 1600
+/** Wide enough that each 6-minute bucket is a bar of its own: a bar aims for 22 px. */
+const BOX_WIDTH = 240 * 22 + 68
 const PLOT_WIDTH = BOX_WIDTH - 68
 const PX_PER_BUCKET = PLOT_WIDTH / 240
 
@@ -73,9 +74,13 @@ function narrow(run: (view: ReturnType<typeof renderDay>) => void) {
   }
 }
 
-/** The bar size the navigator reads out, in minutes. */
-const barLevel = (container: HTMLElement) =>
-  Number(/bars (\d+)-min/.exec(container.querySelector('.hx-chart-navigator__bucket-count')!.textContent!)![1])
+/** The bar size on screen, in minutes: how far apart two whole bars next to each other start. */
+const barLevel = (container: HTMLElement) => {
+  expect(container.querySelector('[data-hub-chart-navigator]')).not.toBeNull()
+  const bridge = getHubChartBridge()!
+  const one = bridge.stepBar!(START + 12 * 60 * MIN, 1)!
+  return (bridge.stepBar!(one.t, 1)!.t - one.t) / MIN
+}
 
 /** The next poll: the window slides on by one closed bucket. */
 const polled = () => [...day().slice(1), { ...day()[239]!, t: END + BUCKET }]
@@ -164,10 +169,17 @@ describe('bar click and the shared hub bucket selection', () => {
     expect(bridge.stepBar!(START + 100 * BUCKET, -1)).toEqual({ t: START + 99 * BUCKET, endT: START + 100 * BUCKET, barMinutes: 6 })
     expect(bridge.stepBar!(START + 239 * BUCKET, 1)).toBeNull()
     expect(bridge.stepBar!(START, -1)).toBeNull()
+    expect(bridge.canZoomToMs!(START + 100 * BUCKET, START + 101 * BUCKET)).toBe(true)
     act(() => bridge.zoomToMs!(START + 100 * BUCKET, START + 101 * BUCKET))
     const [zoomStart, zoomEnd] = navigatorWindow()!.split(':').map(Number)
     expect(zoomStart).toBe(100)
     expect(zoomEnd).toBe(101)
+    // as close as it goes: Zoom in has nothing left to do
+    expect(bridge.canZoomToMs!(START + 100 * BUCKET, START + 101 * BUCKET)).toBe(false)
+    // a wider bar shows its own samples, not the first of the next bar
+    act(() => bridge.zoomToMs!(START + 100 * BUCKET, START + 106 * BUCKET))
+    expect(navigatorWindow()!.split(':').map(Number)).toEqual([100, 105])
+    expect(bridge.canZoomToMs!(START + 100 * BUCKET, START + 106 * BUCKET)).toBe(false)
   })
 
   it('holds the locked bar in the readout at rest, and Now again once it unlocks (R1, 11-01)', () => {
@@ -176,11 +188,9 @@ describe('bar click and the shared hub bucket selection', () => {
     expect(readout().getAttribute('data-hub-readout-mode')).toBe('now')
     click(100)
     expect(readout().getAttribute('data-hub-readout-mode')).toBe('lock')
-    expect(readout().querySelector('.tm .mk')).not.toBeNull()
-    expect(readout().querySelector('.tm .l2')!.textContent).toMatch(/ · locked$/)
+    expect(readout().querySelector('[data-k="chat"] .hn-s')!.textContent).toBe(hubCardClockRange(START + 100 * BUCKET, START + 101 * BUCKET))
     key('Escape')
     expect(readout().getAttribute('data-hub-readout-mode')).toBe('now')
-    expect(readout().querySelector('.tm .mk')).toBeNull()
   })
 
   it('takes the keyboard cursor off a bar the lock steps away from, so the readout names the lock (review 11-01)', () => {
@@ -194,11 +204,22 @@ describe('bar click and the shared hub bucket selection', () => {
     const stepped = getHubBucketSelectionSnapshot().selection!
     expect(stepped.t).toBe(first.t - BUCKET)
     expect(readout().getAttribute('data-hub-readout-mode')).toBe('lock')
-    expect(readout().querySelector('.tm .l1')!.textContent).toBe(hubCardClockRange(stepped.t, stepped.endT))
+    expect(readout().querySelector('[data-k="chat"] .hn-s')!.textContent).toBe(hubCardClockRange(stepped.t, stepped.endT))
     key('Escape')
     expect(getHubBucketSelectionSnapshot().selection).toBeNull()
     expect(readout().getAttribute('data-hub-readout-mode')).toBe('now')
   })
+
+  it('takes a tap’s or key’s cursor off when Zoom in makes the locked bar shorter (phone check, 31 Dec)', () => narrow(({ container, key }) => {
+    for (let i = 0; i < 4; i += 1) key('ArrowLeft')
+    key('Enter')
+    const wide = getHubBucketSelectionSnapshot().selection!
+    expect(wide.endT - wide.t).toBeGreaterThan(BUCKET)
+    const cross = () => container.querySelector('.spc-cross')!.getAttribute('d')
+    expect(cross()).not.toBe('')
+    act(() => selectHubBucket({ ...wide, endT: wide.t + BUCKET, barMinutes: 6, source: 'bar' }))
+    expect(cross()).toBe('')
+  }))
 
   it('re-selects a locked newest bar a poll grows, as a bar pick that never pans (review 11-01)', () => {
     narrow(({ container, rerender }) => {
@@ -229,8 +250,8 @@ describe('bar click and the shared hub bucket selection', () => {
     act(() => selectHubBucket({ t: START + 100 * BUCKET, endT: START + 101 * BUCKET, barMinutes: 6, source: 'bar' }))
     const readout = container.querySelector('[data-hub-readout]')!
     expect(readout.getAttribute('data-hub-readout-mode')).toBe('lock')
-    expect(readout.querySelector('[data-k="chat"] .fig')!.textContent).toBe('—')
-    expect(readout.querySelector('[data-k="viewers"] .l2')!.textContent).toBe('Not measured')
+    expect(readout.querySelector('[data-k="chat"] .hn-v')!.textContent).toBe('—')
+    expect(readout.querySelector('[data-k="viewers"] .hn-s')!.textContent).toBe('Not measured')
   })
 
   it('drops the selection when the window changes', () => {
@@ -288,10 +309,10 @@ describe('navigator', () => {
   it('zooms in and resets from the toolbar; the readout counts buckets and the bar level', () => {
     const { container, navigatorWindow } = renderDay()
     const count = () => container.querySelector('.hx-chart-navigator__bucket-count')!.textContent
-    expect(count()).toBe('240 of 240 6-min buckets · bars 6-min')
+    expect(count()).toBe(', 240 of 240 6-minute intervals in view')
     act(() => { fireEvent.click(container.querySelector('button[aria-label="Zoom in"]')!) })
     expect(navigatorWindow()).not.toBe('0:239')
-    expect(count()).toMatch(/^\d+ of 240 6-min buckets/)
+    expect(count()).toMatch(/^, \d+ of 240 6-minute intervals in view$/)
     act(() => { fireEvent.click(container.querySelector('button[aria-label="Reset zoom"]')!) })
     expect(navigatorWindow()).toBe('0:239')
   })

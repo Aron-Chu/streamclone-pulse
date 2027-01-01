@@ -11,6 +11,7 @@ import {
 } from '../shared/momentFramesContract.ts'
 import { vodTile, type VodPictures } from '../shared/vodPictures.ts'
 import type { VodFrame } from '../background/vodFrameInject.ts'
+import { adShowing } from './adShowing.ts'
 import { MomentFrameStore, nearestFrameIndex, type StoredFrame } from './momentFrameStore.ts'
 
 /**
@@ -36,8 +37,11 @@ import { MomentFrameStore, nearestFrameIndex, type StoredFrame } from './momentF
  * chat's top emote, whose chip says why there is no VOD tile (no VOD, or one
  * Twitch is still recording); local frames win once the tab has them. The old
  * view stays until a picture has loaded, and stays for good if none does,
- * except that a card shows its art or emote at once, so it opens at its full
- * height. In the moment card the picture is the card's top, edge to edge and
+ * except that a card with art, an emote, or neighbours that have one shows a
+ * stand-in at once and keeps one, a plain one when nothing loads. So the cards
+ * of a list open at one full height, and a picture that fails never moves the
+ * row being pressed.
+ * In the moment card the picture is the card's top, edge to edge and
  * fading into the card, with the card's time, game and close button laid over
  * it.
  * While Twitch shows an ad the player is skipped, so an ad never becomes a
@@ -67,6 +71,7 @@ function releaseFrame(url: string): void {
 const store = new MomentFrameStore({
   windowMs: 6 * 60_000,
   maxKept: 240,
+  maxMinutes: 360,
   minGapSeconds: 3,
   revoke: url => {
     if (frameUsers.has(url)) retiredFrames.add(url)
@@ -90,28 +95,11 @@ function useStream(key: string): void {
   views.forEach(render => render())
 }
 
-/** Twitch's ad markers: the "Ad" label and countdown over the player. */
-const AD_MARKERS = [
-  '[data-a-target="video-ad-label"]',
-  '[data-a-target="video-ad-countdown"]',
-  '[data-test-selector="ad-banner-default-text"]',
-].join(',')
-/**
- * Twitch's ad overlay. The player always carries an empty one, ad or not, so it
- * only counts as an ad once something is drawn inside it.
- */
-const AD_OVERLAY = '[data-a-target="ax-overlay"]'
-
-export function adShowing(root: ParentNode = document): boolean {
-  if (root.querySelector(AD_MARKERS) != null) return true
-  for (const overlay of root.querySelectorAll(AD_OVERLAY)) {
-    if (overlay.childElementCount > 0) return true
-  }
-  return false
-}
-
 const canvas = document.createElement('canvas')
 let busy = false
+/** The stream minute on screen, and for how many looks in a row. */
+let watching = -1
+let ticks = 0
 
 function tick(): void {
   const source = sources[sources.length - 1]
@@ -120,7 +108,13 @@ function tick(): void {
   const video = source.video()
   if (!video || video.paused || video.seeking || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return
   const offset = source.offset(video)
-  if (offset == null || !Number.isFinite(offset) || offset < 0 || store.has(offset)) return
+  if (offset == null || !Number.isFinite(offset) || offset < 0) return
+  const minute = Math.floor(offset / 60)
+  if (minute !== watching) ticks = 0
+  watching = minute
+  // Some 20 seconds of it: the worker keeps the minute while My Moments keeps history.
+  if (++ticks === 5) chrome.runtime.sendMessage({ type: 'MOMENT_CAPTURE', action: 'watched', stream: source.key, minute }).catch(() => undefined)
+  if (store.has(offset)) return
   canvas.width = FRAME_WIDTH
   canvas.height = Math.round((FRAME_WIDTH * video.videoHeight) / video.videoWidth)
   try {
@@ -156,10 +150,13 @@ function start(source: MomentFrameSource): () => void {
 // reserve (data-moment-reserve) grows by the rest, as padding outside its
 // min-height that follows the card's width, so its cards still all open to
 // one height.
-// L1 + L2: a card's picture fades in. A card with a stand-in (box art, or
-// chat's top emote) opens at its full height and the picture takes the
-// stand-in's place; a card with neither opens without one, since holding a
-// place for a picture that may never come would close it again mid-motion.
+// L1 + L2: a card's picture fades in. A card with a stand-in (box art, chat's
+// top emote, or the plain one that holds their place) opens at its full height
+// and the picture takes the stand-in's place, which stays when no picture
+// comes. A list where no moment has either opens its cards without one, since
+// a place held for a picture that may never come only pushes the rows away.
+// The words sit on the picture's last 44 px: by there it is mostly gone, so they
+// stay readable (4.5:1) over a white stream. (Kept literal: the light theme reads this string.)
 const CSS = `
 .pmf-thumb{display:none;position:relative;flex:none;align-self:center;width:48px;height:27px;border-radius:4px;overflow:hidden;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 3px,rgba(255,255,255,.02) 3px 7px)}
 [data-pmf-pictures] .pmf-thumb{display:block!important}
@@ -167,31 +164,32 @@ const CSS = `
 .pmf-thumb img,.pmf-pic img{display:block;width:100%;height:100%;object-fit:cover}
 .pmf-stage:not(:empty){margin:0 0 9px}
 .pmf-pic{position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000;cursor:ew-resize;outline:none;touch-action:pan-y;user-select:none}
-.pmf-pic:focus-visible{box-shadow:0 0 0 2px rgba(var(--pulse-accent-light-rgb,167,139,250),.85)}
+.pmf-pic:focus-visible{box-shadow:0 0 0 2px rgba(var(--pulse-accent-light-rgb, 255, 255, 255),.85)}
 .pmf-chip{position:absolute;left:6px;top:6px;display:flex;align-items:center;gap:5px;padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:700;line-height:1}
 .pmf-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--pmf-dot,#34d399)}
 .pmf-time{position:absolute;left:7px;bottom:6px;color:#fff;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
-.pmf-peak{position:absolute;right:6px;bottom:6px;padding:2px 6px;border-radius:4px;background:#f43f5e;color:#fff;font-size:11px;font-weight:900;letter-spacing:.04em}
+.pmf-peak{position:absolute;right:6px;bottom:6px;padding:2px 6px;border-radius:4px;background:#e11d48;color:#fff;font-size:11px;font-weight:900;letter-spacing:.04em}
 .pmf-peak[hidden]{display:none}
 .pmf-rail{display:flex;gap:2px;margin:4px 0 0}
 .pmf-rail i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.14)}
 .pmf-rail i[data-peak]{background:rgba(244,63,94,.6)}
-.pmf-rail i[data-on]{background:rgba(var(--pulse-accent-light-rgb,167,139,250),.95)}
+.pmf-rail i[data-on]{background:rgba(var(--pulse-accent-light-rgb, 255, 255, 255),.95)}
 .pmf-tile{position:absolute;inset:0;overflow:hidden}
 .pmf-art{position:absolute;inset:-20px;background:center/cover;filter:blur(14px) saturate(1.2) brightness(.55)}
 .pmf-box{position:absolute;top:14px;left:50%;width:60px;aspect-ratio:3/4;transform:translateX(-50%);border-radius:5px;background:center/cover;box-shadow:0 8px 20px rgba(0,0,0,.6)}
-.pmf-glow{position:absolute;inset:0;background:radial-gradient(60% 70% at 50% 40%,rgba(139,92,246,.35),transparent 72%),#15121f}
+.pmf-glow{position:absolute;inset:0;background:radial-gradient(60% 70% at 50% 40%,rgba(255,255,255,.14),transparent 72%),#161617}
 .pmf-pic .pmf-big{position:absolute;top:18%;left:50%;width:64px;height:64px;transform:translateX(-50%);object-fit:contain;filter:drop-shadow(0 6px 16px rgba(0,0,0,.6))}
 .pmf-stage[data-top]{position:relative;margin:-10px -12px -28px;border-radius:7px 7px 0 0;overflow:hidden}
 .pulse-sel>div:has(>.pulse-sel-game)>.pmf-stage[data-top]{margin-bottom:-46px}
-.pmf-stage[data-top] .pmf-pic{border-radius:0;-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
+.pmf-stage[data-top] .pmf-pic{border-radius:0;-webkit-mask-image:linear-gradient(#000 calc(100% - 100px),rgb(0 0 0/.28) calc(100% - 44px),transparent);mask-image:linear-gradient(#000 calc(100% - 100px),rgb(0 0 0/.28) calc(100% - 44px),transparent)}
 .pmf-stage[data-top]>.pmf-rail{position:absolute;top:4px;left:8px;right:38px;margin:0}
 .pmf-stage[data-top] .pmf-chip{top:10px;left:8px;box-sizing:border-box;max-width:calc(100% - 47px);border-radius:8px}
 .pmf-chip::before{flex:none}
 .pulse-sel{container-type:inline-size}
+.pulse-sel .pulse-sel-activity{white-space:normal}
 @container (max-width:250px){
  .pmf-stage[data-top] .pmf-chip{font-size:11px;top:6px}
- .pulse-sel .pulse-sel-activity{white-space:normal;min-height:2lh;margin-bottom:6px}
+ .pulse-sel .pulse-sel-activity{min-height:2lh;margin-bottom:6px}
 }
 @container (max-width:180px){
  .pmf-stage[data-top] .pmf-chip{max-width:calc(100% - 40px);left:4px}
@@ -211,7 +209,8 @@ const CSS = `
 .pulse-sel>div:has(>.pmf-stage[data-top])>:is(.pmf-stage,.pulse-sel-header){order:0}
 .pulse-sel>div:has(>.pmf-stage[data-top])>.pulse-sel-game{order:1;z-index:1;margin-top:1px;color:#d4d4de;text-shadow:0 1px 2px #000}
 .pmf-stage[data-top]~.pulse-sel-header{z-index:1}
-.pmf-stage[data-top]~.pulse-sel-header .pulse-sel-kicker{color:#c9c9d6;text-shadow:0 1px 2px #000}
+.pmf-stage[data-top]~.pulse-sel-header .pulse-sel-kicker{color:#fafafc;text-shadow:0 1px 2px #000}
+.pmf-stage[data-top]~.pulse-sel-header .pulse-about{color:#fafafc}
 .pmf-stage[data-top]~.pulse-sel-header .pulse-sel-offset{font-size:clamp(13px,6.3cqi,17px);text-shadow:0 1px 3px #000}
 .pmf-stage[data-top]~.pulse-sel-header .pulse-sel-close{position:absolute;top:-3px;right:-4px;display:grid;place-items:center;width:22px;height:22px;margin:0;padding:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff}
 [data-moment-reserve]:has(>.pulse-sel>div>.pmf-stage[data-top]){box-sizing:content-box;padding-top:calc(56.25% - 39px)}
@@ -387,12 +386,16 @@ function vodFrame(at: MomentPictureAt | undefined, seconds: number, height: 160 
   return found
 }
 
-/** An image of `url` once it has loaded, or null when it fails; one that fails never shows. */
-function loaded(url: string): Promise<HTMLImageElement | null> {
+/**
+ * An image of `url` once it has loaded, or null when it fails; one that fails never shows.
+ * `anonymous`: ask without cookies, for a host that answers any origin (our API does).
+ */
+function loaded(url: string, anonymous = false): Promise<HTMLImageElement | null> {
   const image = element('img')
   image.alt = ''
   image.decoding = 'async'
   image.referrerPolicy = 'no-referrer'
+  if (anonymous) image.crossOrigin = 'anonymous'
   return new Promise(resolve => {
     image.onload = () => resolve(image)
     image.onerror = () => resolve(null)
@@ -441,11 +444,12 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
   }
 
   /** A stand-in's chip: why there is no VOD tile, then what it shows instead. */
-  const standIn = (what: string): string => `${t(at?.vodId && recording.has(at.vodId) ? 'VOD still recording' : 'No picture yet')} · ${t(what)}`
+  const standIn = (what?: string): string => t(at?.vodId && recording.has(at.vodId) ? 'VOD still recording' : 'No picture yet') + (what ? ` · ${t(what)}` : '')
 
-  /** A card's stand-ins, each built once: the game's box art, and chat's top emote. */
+  /** A card's stand-ins, each built once: the game's box art, chat's top emote, and neither. */
   let art: HTMLElement | null | undefined
   let emote: HTMLElement | null | undefined
+  let plain: HTMLElement | undefined
   const artStandIn = (): HTMLElement | null => {
     if (art === undefined) {
       const blur = element('span', 'pmf-art')
@@ -456,21 +460,26 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     return art
   }
   const emoteStandIn = (): HTMLElement | null => {
-    if (emote === undefined) {
-      const big = element('img', 'pmf-big')
-      big.alt = ''
-      big.decoding = 'async'
-      big.referrerPolicy = 'no-referrer'
-      if (view.emote) big.src = view.emote
-      emote = card && view.emote ? framed(standIn('chat’s top emote'), '#fbbf24', element('span', 'pmf-glow'), big) : null
-    }
-    return emote
+    if (emote !== undefined) return emote
+    if (!card || !view.emote) return emote = null
+    const big = element('img', 'pmf-big')
+    big.alt = ''
+    big.decoding = 'async'
+    big.referrerPolicy = 'no-referrer'
+    big.src = view.emote
+    return emote = framed(standIn('chat’s top emote'), '#fbbf24', element('span', 'pmf-glow'), big)
   }
+  /** Holds the picture's place when the art and the emote failed, or only the list's other moments have one. */
+  const plainStandIn = (): HTMLElement | null => {
+    if (!card || !(view.art || view.emote || view.hold)) return null
+    return plain ??= framed(standIn(), '#a1a1b2', element('span', 'pmf-glow'))
+  }
+  const firstStandIn = (): HTMLElement | null => artStandIn() ?? emoteStandIn() ?? plainStandIn()
 
   /**
    * What a moment this tab holds no frames of shows, looked for once needed:
    * Twitch's VOD tile of it, else the backend's picture, else, in a card, the
-   * game's box art or chat's top emote. Null when there is none.
+   * game's box art, chat's top emote or the plain stand-in. Null when there is none.
    */
   const findOther = async (): Promise<HTMLElement | null> => {
     const asked = vod(at)
@@ -478,6 +487,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     void asked.then(() => {
       if (art) name(art, standIn('game art'))
       if (emote) name(emote, standIn('chat’s top emote'))
+      if (plain) name(plain, standIn())
     })
     // A card first tries the exact frame from the VOD's own video. A row that
     // asks for one shows what it finds meanwhile, since its read waits its
@@ -485,8 +495,9 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     if (card) {
       const url = await vodFrame(at, view.peak - (at?.vodOriginDeltaSeconds ?? 0), 360)
       const exact = url ? await loaded(url) : null
-      if (exact) return framed('Twitch VOD frame', '#22d3ee', exact)
-    } else if (view.exact) void vodFrame(at, view.peak - (at?.vodOriginDeltaSeconds ?? 0), 160)
+      if (exact) return framed(t('Twitch VOD frame'), '#22d3ee', exact)
+    }
+    const ownFrame = card || !view.exact ? null : vodFrame(at, view.peak - (at?.vodOriginDeltaSeconds ?? 0), 160)
     const pictures = await asked
     const tile = pictures && vodTile(pictures, view.peak - (at?.vodOriginDeltaSeconds ?? 0))
     const sheet = tile && await loaded(tile.sheet)
@@ -504,15 +515,23 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       return framed('Twitch VOD preview', '#38bdf8', crop)
     }
     const remote = remoteUrl(at, view.peak)
-    const image = remote ? await loaded(remote) : null
+    const image = remote ? await loaded(remote, true) : null
     if (image) return framed('Twitch preview', '#38bdf8', image)
-    if (!card) return null
+    if (!card) {
+      // Nothing for a row yet, unless its own read of the VOD's frame, still waiting its turn, has one.
+      if (!view.emote || await ownFrame) return null
+      big = await loaded(view.emote)
+      if (big) big.className = 'pmf-big'
+      return big
+    }
     if (view.art && await loaded(view.art)) return artStandIn()
     if (view.emote && await loaded(view.emote)) return emoteStandIn()
-    return null
+    return plainStandIn()
   }
   /** Undefined until looked for (only once the moment turns out to have no frames). */
   let other: HTMLElement | null | undefined
+  /** The emote that fills a row's box when there is no picture of its moment. */
+  let big: HTMLImageElement | null = null
   let looking = false
   let sharedFrame: Promise<string | null> | undefined
   let sharedPicture: HTMLImageElement | null = null
@@ -638,7 +657,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       stopFlip()
       if (enabled && other === undefined && !looking) {
         looking = true
-        void findOther().catch(() => null).then(found => {
+        void findOther().catch(plainStandIn).then(found => {
           other = found
           if (!gone) render()
         })
@@ -647,12 +666,14 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       // full height and a VOD tile takes the stand-in's place; anything else
       // stays as it was, so nothing opens and collapses.
       const early = enabled && !sharedPicture && other === undefined && looking
-      if (early && !(card && (artStandIn() ?? emoteStandIn()))) return
-      const picture = early ? artStandIn() ?? emoteStandIn() : enabled ? sharedPicture ?? other : null
+      if (early && !firstStandIn()) return
+      const picture = early ? firstStandIn() : enabled ? sharedPicture ?? other : null
       if (card) host.toggleAttribute('data-top', picture != null)
       else {
-        host.toggleAttribute('data-has', picture != null)
-        host.title = picture ? '' : 'No picture: Pulse only keeps frames from while this tab was playing'
+        const stood = picture != null && picture === big
+        host.toggleAttribute('data-has', picture != null && !stood)
+        host.toggleAttribute('data-emote', stood)
+        host.title = picture && !stood ? '' : 'No picture: Pulse only keeps frames from while this tab was playing'
       }
       if (host.childNodes.length !== 1 || host.firstChild !== picture) host.replaceChildren(...(picture ? [picture] : []))
       markList(list)
@@ -670,6 +691,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       if (host.firstChild !== figure) host.replaceChildren(figure!, rail!)
     } else {
       host.toggleAttribute('data-has', true)
+      host.removeAttribute('data-emote')
       host.title = ''
       host.replaceChildren(image)
       markList(list)
@@ -724,6 +746,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     row?.removeEventListener('pointerleave', endFlip)
     const blank = (): void => {
       host.removeAttribute('data-has')
+      host.removeAttribute('data-emote')
       host.removeAttribute('data-top')
       host.replaceChildren()
       markList(list)

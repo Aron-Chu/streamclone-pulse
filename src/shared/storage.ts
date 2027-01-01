@@ -1,6 +1,6 @@
-import type { WallpaperPaint } from './wallpaperContract.ts'
 import { ACROSS_TABS, TOP_SMALL, TOP_WIDE, type AcrossTab, type PanelTop, type TopWidget } from './topSlotContract.ts'
 import { normalizeLogin } from './login.ts'
+import { PANEL_LOOK_KEY, type PanelLook } from './panelLook.ts'
 import { safeImageUrl } from './safeUrl.ts'
 import { SUPPORTER_PAINT_KEY, normalizeSupporterPaintStyle, type SupporterPaintStyle } from './supporterPaint.ts'
 import { SUPPORTER_EARLY_FINISH_KEY, earlyLookOf, storedEarlyFinish, type EarlyFinish, type EarlyLook } from './supporterEarlyAccess.ts'
@@ -50,7 +50,7 @@ export type OverlayMode = 'collapsed' | 'mini' | 'expanded'
 export type OverlayPlacement = 'bottom' | 'right' | 'sidebar' | 'hidden'
 export type SidebarTab = 'chat' | 'pulse'
 export type AutoTrackPolicy = 'off' | 'followed' | 'ask'
-export type ThemePreference = 'aurora' | 'volt' | 'azure' | 'emerald'
+export type ThemePreference = 'white' | 'aurora' | 'volt' | 'azure' | 'emerald'
 export type DensityPreference = 'comfortable' | 'compact'
 export type DefaultChartWindow = '15m' | '30m' | '60m' | '2h' | '4h' | 'full'
 export interface OverlayDisplayPreferences {
@@ -63,7 +63,7 @@ export const DEFAULT_OVERLAY_PLACEMENT: OverlayPlacement = 'sidebar'
 export const DEFAULT_CHAT_CLOSED_PULSE_DOCK_ENABLED = false
 export const DEFAULT_SIDEBAR_TAB: SidebarTab = 'pulse'
 export const DEFAULT_AUTO_TRACK_POLICY: AutoTrackPolicy = 'off'
-export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'aurora'
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'white'
 export const DEFAULT_DENSITY_PREFERENCE: DensityPreference = 'comfortable'
 export const DEFAULT_VOD_JUMP_CHART_PIN_ENABLED = true
 export const DEFAULT_MOMENT_PICTURES_ENABLED = true
@@ -176,7 +176,8 @@ async function sessionStorageGet(
 
 const SESSION_CACHE_MAX_KEYS = 24
 const SESSION_CACHE_TARGET_BYTES = 6 * 1024 * 1024
-let sessionCacheWriteQueue: Promise<void> = Promise.resolve()
+// PURE here and on OPTIONAL_ISLANDS: a chunk that uses neither leaves them out.
+let sessionCacheWriteQueue: Promise<void> = /* @__PURE__ */ Promise.resolve()
 
 function isSessionCacheKey(key: string): boolean {
   return key.startsWith('pulse:') || key.startsWith('coverage:')
@@ -778,50 +779,15 @@ export async function getPulseWallpaper(): Promise<PulseWallpaperPreference> {
   return normalizePulseWallpaper(stored[PULSE_WALLPAPER_KEY])
 }
 
+/** Only one background is on at a time (panelLook.ts), so putting a wallpaper on takes Stream light off. */
 export async function setPulseWallpaper(value: PulseWallpaperPreference): Promise<void> {
-  await syncStorageSet({ [PULSE_WALLPAPER_KEY]: normalizePulseWallpaper(value) })
+  await syncStorageSet({ [PULSE_WALLPAPER_KEY]: normalizePulseWallpaper(value), ...(value.key ? { [PANEL_LOOK_KEY]: null } : null) })
 }
 
-/**
- * A wallpaper being tried on this computer's Twitch panel from Settings (Try on
- * my panel), with the paint it is drawn in. Local only, never synced or sent.
- * Settings removes it on Stop or when it closes; `until` ends one left behind.
- * `owner` marks which Settings page wrote it, so one page never ends another's.
- */
-export const PULSE_WALLPAPER_TRIAL_KEY = 'pulseWallpaperTrial'
-export const PULSE_WALLPAPER_TRIAL_MS = 60 * 60 * 1000
-// A clock set back a little between the write and the read keeps a fresh trial.
-const TRIAL_CLOCK_SLACK_MS = 5_000
-export type PulseWallpaperTrial = PulseWallpaperPreference & { key: string; paint: WallpaperPaint; until: number }
-const TRIAL_PAINTS: readonly string[] = ['none', 'glass', 'etched', 'halo']
-
-export function normalizePulseWallpaperTrial(value: unknown, now = Date.now()): PulseWallpaperTrial | null {
-  const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {}
-  const { key, seed, scrim, frost } = normalizePulseWallpaper(raw)
-  const until = typeof raw.until === 'number' ? raw.until : 0
-  if (!key || !(until > now) || until > now + PULSE_WALLPAPER_TRIAL_MS + TRIAL_CLOCK_SLACK_MS) return null
-  return { key, seed, scrim, ...(frost ? { frost } : null), paint: TRIAL_PAINTS.includes(raw.paint as string) ? raw.paint as WallpaperPaint : 'none', until }
-}
-
-export async function getPulseWallpaperTrial(): Promise<PulseWallpaperTrial | null> {
-  const stored = await localStorageGet(PULSE_WALLPAPER_TRIAL_KEY)
-  return normalizePulseWallpaperTrial(stored[PULSE_WALLPAPER_TRIAL_KEY])
-}
-
-export async function setPulseWallpaperTrial(value: Omit<PulseWallpaperTrial, 'until'>, owner?: string): Promise<void> {
-  await localStorageSet({ [PULSE_WALLPAPER_TRIAL_KEY]: { ...value, until: Date.now() + PULSE_WALLPAPER_TRIAL_MS, ...(owner ? { owner } : {}) } })
-}
-
-/** The Settings page whose trial is on now, or null when none is. */
-export async function pulseWallpaperTrialOwner(): Promise<string | null> {
-  const raw = (await localStorageGet(PULSE_WALLPAPER_TRIAL_KEY))[PULSE_WALLPAPER_TRIAL_KEY] as { owner?: unknown } | undefined
-  return normalizePulseWallpaperTrial(raw) && typeof raw?.owner === 'string' ? raw.owner : null
-}
-
-/** Ends the trial. Given an owner, only when that page's trial is the one on. */
-export async function clearPulseWallpaperTrial(owner?: string): Promise<void> {
-  if (owner !== undefined && await pulseWallpaperTrialOwner() !== owner) return
-  await localStorageRemove(PULSE_WALLPAPER_TRIAL_KEY)
+/** The panel's look. Picking one takes a wallpaper off, in the same write; null goes back to the default and leaves the wallpaper. */
+export async function setPanelLook(look: PanelLook | null): Promise<void> {
+  const wallpaper = look ? await getPulseWallpaper() : null
+  await syncStorageSet({ [PANEL_LOOK_KEY]: look, ...(wallpaper?.key ? { [PULSE_WALLPAPER_KEY]: { ...wallpaper, key: null } } : null) })
 }
 
 /* ---------- Last stream's emotes (backgrounds board, 30 Nov) ---------- */
@@ -993,12 +959,13 @@ export async function addSpikeTally(login: string, stream: string, at: number, l
 
 /**
  * The live panel's movable islands, top first as the panel draws them by
- * default. The last five are the Add sheet's extras (★I2-I6, from
+ * default. Following (`follows`) draws only in a build that can connect Twitch.
+ * The last five are the Add sheet's extras (★I2-I6, from
  * content/islands.js): they start off the panel until the viewer adds one.
  */
-export const PANEL_ISLANDS = ['now', 'chart', 'moments', 'clips', 'streams', 'usual', 'range', 'last', 'rising', 'calendar'] as const
+export const PANEL_ISLANDS = ['follows', 'now', 'chart', 'moments', 'clips', 'streams', 'usual', 'range', 'last', 'rising', 'calendar'] as const
 export type PanelIsland = (typeof PANEL_ISLANDS)[number]
-export const OPTIONAL_ISLANDS: readonly PanelIsland[] = PANEL_ISLANDS.slice(5)
+export const OPTIONAL_ISLANDS: readonly PanelIsland[] = /* @__PURE__ */ PANEL_ISLANDS.slice(6)
 /**
  * How the viewer arranged the live panel's islands (W1 hold to move): every
  * island in its order, and the ones they removed. Kept on this computer only.
@@ -1009,13 +976,20 @@ export const PANEL_LAYOUT_KEY = 'panelLayout'
 
 /**
  * Unknown and repeated islands drop out; ones an older layout lacks join at the
- * end, in the default order, and an extra it lacks starts off the panel.
+ * end, in the default order, and an extra it lacks starts off the panel. Right now joins
+ * just above Stream activity, and Following above the two.
  */
 export function normalizePanelLayout(value: unknown): PanelLayout {
   const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
   const known = (list: unknown): PanelIsland[] => (Array.isArray(list) ? [...new Set<unknown>(list)] : [])
     .filter((id): id is PanelIsland => (PANEL_ISLANDS as readonly unknown[]).includes(id))
   const order = known(raw.order)
+  // Right now belongs straight above Stream activity: floating below the video they share a row.
+  if (!order.includes('now') && order.includes('chart')) order.splice(order.indexOf('chart'), 0, 'now')
+  if (!order.includes('follows')) {
+    const chart = Math.max(0, order.indexOf('chart'))
+    order.splice(order[chart - 1] === 'now' ? chart - 1 : chart, 0, 'follows')
+  }
   return {
     order: [...new Set([...order, ...PANEL_ISLANDS])],
     removed: [...new Set([...known(raw.removed), ...OPTIONAL_ISLANDS.filter(id => !order.includes(id))])].filter(id => id !== 'chart'),
@@ -1115,17 +1089,6 @@ export async function getVodJumpChartPinEnabled(): Promise<boolean> {
 
 export async function setVodJumpChartPinEnabled(enabled: boolean): Promise<void> {
   await syncStorageSet({ [VOD_JUMP_CHART_PIN_KEY]: Boolean(enabled) })
-}
-
-/** Glass islands for everyone (★G1, 8 Dec): they sit on Dusk, a CSS backdrop, so the wallpaper engine never loads. Off: solid. */
-export const PANEL_GLASS_KEY = 'panelGlass'
-
-export async function getPanelGlass(): Promise<boolean> {
-  return (await syncStorageGet(PANEL_GLASS_KEY))[PANEL_GLASS_KEY] === true
-}
-
-export async function setPanelGlass(on: boolean): Promise<void> {
-  await syncStorageSet({ [PANEL_GLASS_KEY]: on === true })
 }
 
 /**
@@ -1378,7 +1341,7 @@ function normalizeAutoTrackPolicy(value: unknown): AutoTrackPolicy {
 }
 
 function normalizeThemePreference(value: unknown): ThemePreference {
-  if (value === 'aurora' || value === 'volt' || value === 'azure' || value === 'emerald') return value
+  if (value === 'white' || value === 'aurora' || value === 'volt' || value === 'azure' || value === 'emerald') return value
   if (value === 'volcano') return 'volt'
   if (value === 'ocean') return 'azure'
   return DEFAULT_THEME_PREFERENCE

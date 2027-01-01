@@ -22,6 +22,8 @@ export interface SelectedMomentCardProps {
   viewerUnavailableDetail?: string
   /** The stream's games, to name the one on screen at this moment. */
   games?: readonly ExtensionGameSegment[]
+  /** Other moments of its list open on a picture, so this card keeps the place for one. */
+  holdPicture?: boolean
 }
 
 export function SelectedMomentCard({
@@ -34,6 +36,7 @@ export function SelectedMomentCard({
   jumpLabel = 'Jump in player',
   viewerUnavailableDetail,
   games,
+  holdPicture,
 }: SelectedMomentCardProps) {
   const clock = momentClockDisplay(point)
   const pointIdentity = liveHeatPointKey(undefined, point)
@@ -59,7 +62,7 @@ export function SelectedMomentCard({
       style={{ marginBottom: 8 }}
       contentKey={pointIdentity}
       ariaLabel={`Selected moment at ${formatMomentClock(point)}`}
-      picture={momentPictureView('card', point)}
+      picture={{ ...momentPictureView('card', point), hold: holdPicture }}
       game={gameAtOffset(games, reactionAnalyticalOffset(point))}
       bookmark={{ kind: 'moment', offsetSeconds: keptMomentSecond(point), label }}
     />

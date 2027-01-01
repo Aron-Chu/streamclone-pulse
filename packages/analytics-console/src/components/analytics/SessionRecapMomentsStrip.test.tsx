@@ -307,38 +307,3 @@ describe('SessionRecapMomentsStrip row mode', () => {
     expect(frame.getAttribute('src')).toContain('https://player.twitch.tv/?video=v2590000000&time=9m50s&parent=')
   })
 })
-
-describe('SessionRecapMomentsStrip Live now (candidate, 10-30, PIC-4)', () => {
-  it("tops the list with Twitch's live picture only when the page passes the login", () => {
-    // the clock at the saved 2026-10-30 answers' time, so the picture's 5-minute bucket is known
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-10-30T07:19:00Z'))
-    const { rerender } = render(
-      <SessionRecapMomentsStrip recap={recapWith(5)} streamStartedAt={START} games={GAMES} onSelectOffset={vi.fn()} reel />,
-    )
-    expect(document.querySelector('[data-live-now]')).toBeNull()
-    rerender(
-      <SessionRecapMomentsStrip recap={recapWith(5)} streamStartedAt={START} games={GAMES} onSelectOffset={vi.fn()} reel
-        liveNowLogin="yuyuta0702" liveNowMinuteMs={Date.parse('2026-10-30T07:18:00Z')} />,
-    )
-    const tile = document.querySelector<HTMLElement>('[data-live-now]')!
-    expect(tile.parentElement?.matches('[data-moment-list]')).toBe(true)
-    expect(tile.parentElement?.firstElementChild).toBe(tile)
-    expect(tile.textContent).toBe("Live now · , Twitch's picture, can be a few minutes old")
-    expect(tile.querySelector('img')!.getAttribute('src'))
-      .toBe('https://static-cdn.jtvnw.net/previews-ttv/live_user_yuyuta0702-640x360.jpg?t=5977815')
-    // never on a moment card or row
-    expect(document.querySelector('[data-moment-row] [data-live-now], [data-moment-row] img[src*="previews-ttv"]')).toBeNull()
-    rerender(
-      <SessionRecapMomentsStrip recap={recapWith(5)} streamStartedAt={START} games={GAMES} onSelectOffset={vi.fn()} reel
-        liveNowLogin={null} />,
-    )
-    expect(document.querySelector('[data-live-now]')).toBeNull()
-    // a login with a stalled feed (newest minute an hour old): no tile either
-    rerender(
-      <SessionRecapMomentsStrip recap={recapWith(5)} streamStartedAt={START} games={GAMES} onSelectOffset={vi.fn()} reel
-        liveNowLogin="yuyuta0702" liveNowMinuteMs={Date.parse('2026-10-30T06:19:00Z')} />,
-    )
-    expect(document.querySelector('[data-live-now]')).toBeNull()
-  })
-})

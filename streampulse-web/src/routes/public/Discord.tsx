@@ -47,9 +47,9 @@ export default function Discord({ redirect = leaveFor }: { redirect?: (url: stri
         ) : (
           <>
             <h1>The StreamPulse Discord isn&apos;t open yet</h1>
-            <p>There is no community server to join right now. To report a problem or share an idea, send private feedback.</p>
+            <p>There is no community server to join right now. To report a problem or share an idea, {formReady ? 'send private feedback' : 'see how to ask us'}.</p>
             <div className="public-document__actions">
-              <Link className={buttonClass('default', 'lg')} to={HELP_FEEDBACK_PATH}>Send feedback</Link>
+              <Link className={buttonClass('default', 'lg')} to={HELP_FEEDBACK_PATH}>{formReady ? 'Send feedback' : 'Ways to ask us'}</Link>
             </div>
           </>
         )}

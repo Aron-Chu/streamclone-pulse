@@ -46,3 +46,14 @@ describe('channel name heading (C1, 11-11)', () => {
     expect(title).toMatch(/min-height: 22px;/)
   })
 })
+
+describe('stream date beside the name on phones', () => {
+  it('moves to the next line instead of being cut off by a long name', () => {
+    const layout = readFileSync(resolve(process.cwd(), 'src/ui/charts/sp-session-layout.css'), 'utf8')
+    const phone = layout.match(/@media \(max-width: 639px\) \{([\s\S]*?)\r?\n\}/)?.[1] ?? ''
+    const heading = phone.match(/\.ssp-h1\[data-channel-name\]:has\(> \.ssl-h1-date\) \{([^}]*)\}/)?.[1] ?? ''
+    expect(heading).toContain('flex-wrap: wrap;')
+    expect(heading).toContain('white-space: normal;')
+    expect(phone).toMatch(/\.ssl-h1-date \{[^}]*white-space: nowrap;/)
+  })
+})

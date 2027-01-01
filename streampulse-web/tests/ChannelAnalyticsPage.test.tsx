@@ -21,7 +21,7 @@ describe('ChannelAnalyticsPage', () => {
 
   it.each(['explore', 'settings', 'invalid-handle', 'bad%20name'])('does not mount a channel console for reserved or invalid route %s', async login => {
     render(<MemoryRouter initialEntries={[`/analytics/${login}`]}><Routes><Route path="/analytics/:login" element={<ChannelAnalyticsPage />} /></Routes></MemoryRouter>)
-    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'There’s no page here' })).toBeTruthy()
     expect(screen.queryByText('Current streamer analytics')).toBeNull()
   })
 })

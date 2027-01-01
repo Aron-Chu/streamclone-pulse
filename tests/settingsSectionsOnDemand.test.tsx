@@ -85,7 +85,7 @@ describe('a section loaded on demand', () => {
 })
 
 describe('which sections load on demand', () => {
-  it('loads Account & Supporter once; My Moments and the other sections come with the page', async () => {
+  it('loads Supporter once; My Moments and the other sections come with the page', async () => {
     for (const section of ['moments', 'pulse', 'privacy', 'updates', 'developer'] as const) expect(loadSection(section)).toBeUndefined()
     const loading = loadSection('supporter')
     expect(loading).toBeInstanceOf(Promise)
@@ -110,7 +110,7 @@ describe('the settings page with sections loaded on demand', () => {
     const supporter = deferred()
     const { loadSection, element } = page({ supporter: supporter.promise })
     const host = await mount(element)
-    await act(async () => { tab(host, 'Account & Supporter').click() })
+    await act(async () => { tab(host, 'Supporter').click() })
     expect(loadSection).toHaveBeenCalledWith('supporter')
     expect(activeSection(host)).toBe('moments')
     expect(shown(host)).toBe('moments')
@@ -130,7 +130,7 @@ describe('the settings page with sections loaded on demand', () => {
     const supporter = deferred()
     const { element } = page({ supporter: supporter.promise })
     const host = await mount(element)
-    await act(async () => { tab(host, 'Account & Supporter').click() })
+    await act(async () => { tab(host, 'Supporter').click() })
     await act(async () => { tab(host, 'Privacy & data').click() })
     expect(activeSection(host)).toBe('privacy')
     await act(async () => { supporter.resolve(); await supporter.promise })
@@ -143,14 +143,14 @@ describe('the settings page with sections loaded on demand', () => {
     const { loadSection, element } = page({})
     const host = await mount(element)
     loadSection.mockClear()
-    await act(async () => { tab(host, 'Account & Supporter').dispatchEvent(new MouseEvent('pointerover', { bubbles: true })) })
+    await act(async () => { tab(host, 'Supporter').dispatchEvent(new MouseEvent('pointerover', { bubbles: true })) })
     await act(async () => { tab(host, 'Panel').focus() })
     expect(loadSection.mock.calls.map(([section]) => section)).toEqual(['supporter', 'pulse'])
     // Neither opens a section.
     expect(activeSection(host)).toBe('moments')
   })
 
-  it('starts loading Account & Supporter from links on the page; the Supporter banner draws nothing while sales are closed', async () => {
+  it('starts loading Supporter from links on the page; the Supporter banner draws nothing while sales are closed', async () => {
     window.history.replaceState(null, '', '/options/index.html#pulse')
     const loadSection = vi.fn((_section: SettingsHostSection) => undefined)
     const host = await mount(
@@ -180,18 +180,18 @@ describe('the settings page with sections loaded on demand', () => {
       </SettingsHostShell>,
     )
     const settle = () => new Promise(resolve => setTimeout(resolve, 0))
-    await act(async () => { tab(host, 'Account & Supporter').click(); await settle() })
+    await act(async () => { tab(host, 'Supporter').click(); await settle() })
     expect(activeSection(host)).toBe('supporter')
     const error = host.querySelector('[role="status"][data-section-load-error]')!
     expect(error.textContent).toContain('Could not load this section.')
     expect([...error.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Reload'])
     // The tabs stay, and the other sections still open.
-    expect([...host.querySelectorAll('[role="tab"]')].map(button => button.textContent)).toEqual(['Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'Account & Supporter', 'My Moments'])
+    expect([...host.querySelectorAll('[role="tab"]')].map(button => button.textContent)).toEqual(['Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'Supporter', 'My Moments'])
     await act(async () => { tab(host, 'Privacy & data').click(); await settle() })
     expect(shown(host)).toBe('privacy')
     // The failed import is not kept: the next visit asks for the code again.
     expect(importer).toHaveBeenCalledTimes(1)
-    await act(async () => { tab(host, 'Account & Supporter').click(); await settle() })
+    await act(async () => { tab(host, 'Supporter').click(); await settle() })
     expect(importer).toHaveBeenCalledTimes(2)
     expect(host.querySelector('[data-section-load-error]')?.textContent).toContain('Could not load this section.')
   })

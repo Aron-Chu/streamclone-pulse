@@ -61,20 +61,16 @@ test('the current crest, equipped name, selected control and header backdrop mar
   await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
   await expect(page.locator('.pulse-supporter-card-who')).toContainText('Supporter for')
   await expect(page.getByText('Preview Supporter looks', { exact: true })).toHaveCount(0)
-  // The look in use (Default paint, Calm,
-  // Afterglow 35%) is no starter, so no tile says Equipped; the Paint row that said it went on 10 Dec (★P1).
+  // The look in use is no saved look, so no tile says so: the button does.
   const studio = page.locator('.pulse-supporter-studio')
-  await expect(page.getByRole('group', { name: 'Your looks', exact: true }).getByRole('radio')).toHaveCount(4)
   await expect(studio.locator('[data-chip="equipped"]')).toHaveCount(0)
-  // The line under the tiles names it instead.
-  await expect(studio.locator('[data-supporter-equipped-look]')).toHaveText('Equipped: Default · Calm · Afterglow 35%.')
+  await expect(studio.getByRole('button', { name: 'On Twitch now', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Default active', exact: true })).toHaveCount(0)
   // The try-on header draws no line of light (Aron, 9 Dec), so no style paints over the controls below.
   await expect(page.getByRole('group', { name: 'Header style', exact: true })).toHaveCount(0)
-  const header = page.locator('[data-supporter-sample] .pulse-supporter-preview .pulse-supporter-mini-head')
-  await expect(header.locator('.pulse-banner-art')).toHaveCount(0)
-  await expect(header).toHaveCSS('overflow', 'hidden')
-  // Nor a rule under the title row (9 Dec): the header card is the panel's own header island.
-  await expect(header.locator('.pulse-supporter-sample-head')).toHaveCSS('border-bottom-width', '0px')
-  await expect(header.locator('.pulse-supporter-sample-head')).toHaveCSS('background-image', 'none')
+  const header = page.locator('.pulse-supporter-preview .pulse-supporter-sample-head')
+  await expect(page.locator('.pulse-supporter-preview .pulse-banner-art')).toHaveCount(0)
+  // Nor a rule under the title row (9 Dec): the header is a card of its own, with one border all round.
+  expect(await header.evaluate(el => { const style = getComputedStyle(el); return [style.borderBottomWidth === style.borderTopWidth, style.borderBottomColor === style.borderTopColor] })).toEqual([true, true])
+  await expect(header).toHaveCSS('background-image', 'none')
 })

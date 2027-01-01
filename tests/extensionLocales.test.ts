@@ -89,7 +89,7 @@ describe('extension languages', () => {
       expect(fields.slice(0, 2)).toEqual([messages.extName, messages.extDescription])
       const copy = uiCatalog(locale.replace('_', '-') as Translation)
       // The listing must send readers to the labels the chosen language actually displays.
-      const labels = ['Language', 'Top moments', 'My Moments', 'Past streams', 'Clip', 'Updates & help']
+      const labels = ['Language', 'Top moments', 'My Moments', 'Past streams', 'Clip', 'Catch up', 'Updates & help']
       for (const term of ['7TV', ...labels.map(key => copy[key]), 'https://streampulse.stream/privacy', 'https://streampulse.stream/support']) {
         expect(term, locale).toBeTruthy()
         expect(fields[2], locale).toContain(term)

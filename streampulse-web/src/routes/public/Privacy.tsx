@@ -22,6 +22,7 @@ import './legal.css'
 function rail(): ReadonlyArray<DocRailItem> {
   return [
     { id: 'privacy-glance', label: 'At a glance' },
+    { id: 'by-feature', label: 'Feature by feature' },
     { id: 'account', label: 'Your account' },
     ...(supporterChatBadgesEnabled() ? [{ id: 'seen-in-chat', label: 'Seen in chat' }] : []),
     { id: 'payments', label: 'Payment data' },
@@ -56,16 +57,51 @@ export default function Privacy() {
         <header>
           <h1>Privacy Policy</h1>
           <p className="doc__meta">
-            Last updated: December 15, 2026 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
+            Last updated: January 1, 2027 · Applies to <code>streampulse.stream</code> and the StreamPulse browser extension (Chrome, Brave, Edge and Firefox).
           </p>
         </header>
 
-        <PrelaunchNotice />
-
-        {/* Six plain lines first, then the full policy (audit row 1, Aron 11-02). The
-            sections below are the policy; this box only points at them. */}
+        {/* What stays, what leaves, how sync stops and the limits first, then six plain
+            lines, then the full policy (audit row 1, Aron 11-02). The sections below are
+            the policy; this box only points at them. The limits are the code's own:
+            tests/privacyLimits.test.ts in the extension runs them. */}
         <section aria-labelledby="privacy-glance">
           <h2 id="privacy-glance" className="sr-only">At a glance</h2>
+          <dl className="legal-lead" data-testid="privacy-lead">
+            <div>
+              <dt>Stays in your browser</dt>
+              <dd>
+                Your notes, saved pictures and the chat lines on your screen. Bookmarks and watched moments too,
+                unless you link an account.
+              </dd>
+            </div>
+            <div>
+              <dt>Goes to StreamPulse</dt>
+              <dd>
+                The channel, stream or video you open on Twitch, to load its chart. Opening My Moments also sends a
+                stream ID and a time window for the moments it lists, even with sync off. Those lookups don&rsquo;t
+                use your sign-in.
+              </dd>
+            </div>
+            <div>
+              <dt>Sync, and how to stop it</dt>
+              <dd>
+                New bookmarks go to an account you link. History sync is a separate switch and starts off. Turn it
+                off on the extension&rsquo;s settings page, under My Moments history (Privacy &amp; data in
+                version 0.3.3 and earlier). Once StreamPulse confirms, the account&rsquo;s copy is deleted. A batch of
+                up to 50 watches already on its way can still arrive. Your other browsers stop the next time they
+                check.
+              </dd>
+            </div>
+            <div>
+              <dt>Limits</dt>
+              <dd>
+                History shows up to 1,000 recent watches from the last 7, 30 or 90 days, whichever you choose. The
+                oldest can drop off sooner. Your streamers keeps up to 50 channels. Adding another replaces the oldest.
+              </dd>
+            </div>
+          </dl>
+          <PrelaunchNotice />
           <ul className="legal-glance">
             <li>
               StreamPulse shows minute-by-minute totals of Twitch chat and emotes. The extension and
@@ -76,12 +112,12 @@ export default function Privacy() {
               without a Twitch identity or email address, and starts no payment.
             </li>
             <li>
-              No advertising or tracking cookies. Optional website analytics stay off unless you turn
-              them on.
+              StreamPulse uses no advertising or tracking cookies. Optional website analytics stay off
+              unless you turn them on.
             </li>
             <li>Supporter payments, once sign-ups open: card details go to Stripe, never to StreamPulse.</li>
             <li>If you show your Twitch follows, the list is read in your browser and never reaches StreamPulse&rsquo;s servers.</li>
-            <li>
+            <li className="legal-glance__plain">
               Questions: <a href="mailto:privacy@streampulse.stream">privacy@<wbr />streampulse.stream</a>
             </li>
           </ul>
@@ -89,9 +125,145 @@ export default function Privacy() {
 
         {/* Every h2 below gets a # link to itself (LegalSections). */}
         <LegalSections>
+        <h2 id="by-feature">Feature by feature</h2>
+        <p>
+          The short version for each feature. The sections after this one have the full detail.
+        </p>
+        <section data-testid="privacy-feature-panel">
+          <h3>The Pulse panel and charts</h3>
+          <ul>
+            <li><strong>Reads on Twitch:</strong> the page you have open, and its channel, stream and video IDs.</li>
+            <li>
+              <strong>Sends to StreamPulse:</strong> those IDs, so the chart can load. They can show which Twitch
+              page you opened.
+            </li>
+            <li>
+              <strong>Stays in your browser:</strong> your settings and short-lived copies of charts. Your browser
+              may sync the settings between your own devices.
+            </li>
+            <li>
+              <strong>Kept for:</strong> chart copies go when the browser session ends. Settings stay until you change
+              them or uninstall the extension.
+            </li>
+          </ul>
+        </section>
+        <section data-testid="privacy-feature-chat">
+          <h3>Chat speed and chat effects</h3>
+          <ul>
+            <li><strong>Reads on Twitch:</strong> the chat lines and emotes on your screen.</li>
+            <li><strong>Sends to StreamPulse:</strong> nothing from those lines. The counting happens in your browser.</li>
+            <li><strong>Kept for:</strong> chat lines are not saved. You can switch chat effects off in Settings.</li>
+          </ul>
+        </section>
+        <section data-testid="privacy-feature-moments">
+          <h3>My Moments</h3>
+          <ul>
+            <li>
+              <strong>Reads on Twitch:</strong> the channel, stream or video and the time of a moment you save. With
+              history on, also the moments you jump to and watch, and which minutes of a VOD you watched. With Moment
+              pictures on, a still from the player.
+            </li>
+            <li>
+              <strong>Stays in your browser:</strong> notes, pictures and the minutes you watched, always. Without a linked account, your
+              bookmarks and history too.
+            </li>
+            <li>
+              <strong>Sends to StreamPulse:</strong> opening My Moments asks for the public chat numbers around the
+              moments it lists, saved or in History. Each request carries a stream ID and the start of a time window,
+              a whole minute about eleven minutes before the moment, or the start of the stream. Moments at the same
+              time in a stream share one request, and a moment without a stream ID sends none. These requests go out
+              signed out or with sync off, and carry no sign-in or cookie.
+            </li>
+            <li>
+              <strong>Optional sync:</strong> with a linked account, new bookmarks are saved to it. History sync is a
+              separate switch and starts off. Turning it on sends the watches kept here for that account, including
+              earlier ones, then new ones. Your other browsers signed in to that account then start keeping and
+              sending their watches too. You can turn History off in each one.
+            </li>
+            <li>
+              <strong>Turning sync off:</strong> the switch is on the extension&rsquo;s settings page, under My
+              Moments history (Privacy &amp; data in version 0.3.3 and earlier). Once StreamPulse confirms, the
+              account&rsquo;s copy is deleted. Until then the account may still hold it, and the page tells you.
+            </li>
+            <li>
+              <strong>If StreamPulse can&rsquo;t be reached:</strong> version 0.3.3 and earlier change nothing, so try
+              again. Newer versions stop sending from this browser at once, and ask again on their own while you stay
+              signed in, for example when the browser starts or when you open My Moments. If you sign out first, they
+              ask again after you sign back in to the same account here.
+            </li>
+            <li>
+              <strong>Other browsers:</strong> each one signed in to that account finds out the next time it checks with
+              StreamPulse, and can send a batch of up to 50 watches before it does. A request already sent can&rsquo;t
+              be called back. StreamPulse refuses a batch that arrives after sync is off, and deletes one that arrived
+              before.
+            </li>
+            <li>
+              <strong>Kept for:</strong> bookmarks stay until you remove them. History starts off. Once on, it shows
+              up to 1,000 recent watches from the last 7, 30 or 90 days, whichever you pick. The oldest can drop off
+              sooner. My Moments stops showing an expired watch within about a minute on a page you leave open. It is
+              removed from this browser when My Moments next updates its list.
+            </li>
+            <li>
+              <strong>To delete it:</strong> remove a bookmark, clear history, or remove saved pictures in Settings.
+              Clearing synced history also clears the account's copy, and your other browsers drop theirs the next
+              time they sync. Turning sync off deletes the account's copy once StreamPulse confirms, and leaves the one
+              in this browser. Turning history off stops new watches being kept and deletes nothing. Signing out does
+              not delete the account's copy.
+            </li>
+          </ul>
+        </section>
+        <section data-testid="privacy-feature-streamers">
+          <h3>Your streamers</h3>
+          <ul>
+            <li><strong>Reads on Twitch:</strong> nothing extra. You choose the channels.</li>
+            <li>
+              <strong>Sends to StreamPulse:</strong> one channel per request while the widget is on screen, never the
+              whole list at once.
+            </li>
+            <li>
+              <strong>Kept for:</strong> the list stays in your browser's synced settings until you remove a channel
+              or uninstall the extension. It keeps up to 50 channels: adding another replaces the oldest.
+            </li>
+          </ul>
+        </section>
+        <section data-testid="privacy-feature-account">
+          <h3>A linked account, if you have one</h3>
+          <ul>
+            <li>
+              <strong>Stays in your browser:</strong> a private credential in extension-only storage. Twitch pages
+              can't read it.
+            </li>
+            <li>
+              <strong>Sends to StreamPulse:</strong> that credential, to check your account, membership status and
+              renewal date.
+            </li>
+            <li>
+              <strong>To delete it:</strong> signing out ends that device's access. To ask for the account itself to be
+              deleted, see <a href="#retention">Retention and deletion</a>.
+            </li>
+          </ul>
+        </section>
+        <section data-testid="privacy-feature-website">
+          <h3>This website</h3>
+          <ul>
+            <li><strong>Times:</strong> your browser converts stream times to your local clock.</li>
+            <li>
+              <strong>Saved moments:</strong>{' '}
+              {accountMomentsEnabled()
+                ? 'they stay in this browser until you sign in, then your account keeps them.'
+                : 'they stay in this browser until you remove them or clear site data.'}
+            </li>
+            <li>
+              <strong>Analytics:</strong> off unless you turn them on in the footer. See{' '}
+              <a href="#website-analytics">Website analytics</a>.
+            </li>
+          </ul>
+        </section>
+
         <h2 id="account">Your account, if you create one</h2>
         <p data-testid="privacy-installation-account">
-          <strong>Extension-only connections.</strong> The extension generates a random installation
+          <strong>Extension-only connections.</strong> StreamPulse stores a scrambled ID for each browser
+          you connect, not a password. In exact terms: the extension generates a random installation
           key and keeps it, its private access credentials and connection state in this browser
           profile. StreamPulse stores an internal account identifier, a one-way hash of the
           installation key, device labels, hashed credentials and their expiry, and creation and
@@ -103,7 +275,7 @@ export default function Privacy() {
         </p>
         <p data-testid="privacy-continue-with-twitch">
           <strong>Continue with Twitch.</strong> Extension sign-in is limited to invited Chrome testers.
-          The public 0.3.1 builds do not offer Twitch sign-in. StreamPulse asks Twitch only to confirm who you are.
+          The public store builds do not offer Twitch sign-in. StreamPulse asks Twitch only to confirm who you are.
           Twitch returns a signed, one-time sign-in proof that StreamPulse checks against Twitch's
           public keys. StreamPulse stores a keyed hash of your Twitch user ID, an internal account
           identifier, and creation, sign-in and activity times. Your Twitch display name and picture
@@ -136,7 +308,7 @@ export default function Privacy() {
           does not publish anything about you or start a subscription.
         </p>
         {supporterChatBadgesEnabled() ? <p data-testid="privacy-extension-first-install">
-          After a fresh installation, opening Account &amp; Supporter may trigger one silent Twitch
+          After a fresh installation, opening Supporter or Account may trigger one silent Twitch
           sign-in attempt without opening a window. If Twitch can confirm an existing authorization
           without interaction, this may connect the account; otherwise you can choose Continue with
           Twitch. Signing out prevents that automatic attempt from repeating. Seen in chat remains
@@ -208,7 +380,7 @@ export default function Privacy() {
             the apex, so these host-only cookies belong to streampulse.stream rather than
             to the API host. The extension never uses them; it holds a device credential. */}
         <p>
-          Three cookies exist, all strictly necessary. They are set when you use the account pages
+          StreamPulse uses three cookies, all strictly necessary. They are set when you use the account pages
           on <code>https://streampulse.stream</code>, which pass your requests to the StreamPulse
           API, and all carry the <code>__Host-</code> prefix, which locks each one to that exact
           HTTPS origin:
@@ -234,8 +406,10 @@ export default function Privacy() {
           </li>
         </ul>
         <p>
-          Signing out clears all three. No cookie is set for browsing the public site, the analytics
-          hub, or the documentation.
+          Signing out clears all three. StreamPulse sets no cookie for browsing the public site, the
+          analytics hub, or the documentation. Content from other companies can set its own, such as
+          Twitch's player and Kick's live pictures, described under{' '}
+          <a href="#services">External services</a>.
         </p>
 
         <h2 id="website-analytics">Optional website analytics</h2>
@@ -251,7 +425,8 @@ export default function Privacy() {
         <p>
           After copying a timestamp link, visitors who allowed website analytics can choose to open
           one optional feedback question. Opening, closing and submitting it send fixed feedback events.
-          Only submitting includes the fixed Yes or Not yet answer, the question identifier and tool category.
+          All three include the tool category and the survey's identifier. Submitting adds your Yes or Not yet answer
+          and the question.
           A temporary submission identifier prevents duplicate
           responses. Feedback uses the same page-memory identifier as the optional website events;
           no person profile, persistent survey history or free-text answer is created.
@@ -429,6 +604,12 @@ export default function Privacy() {
             Twitch, in your Twitch tab, to show the frame of that moment. These reads go to Twitch;
             StreamPulse receives none of them.
           </li>
+          {/* remoteUrl() in src/content/momentFrames.ts: the last try, a plain picture from the API. */}
+          <li data-testid="privacy-remote-picture">
+            If neither has a picture, the extension may ask StreamPulse for one. That request carries the
+            channel, the stream ID, the video ID if there is one and the second of the moment. It carries no
+            sign-in and no picture from your player.
+          </li>
           {supporterChatBadgesEnabled() ? <PrivacyObservesChatUsernames /> : null}
         </ul>
         <p>
@@ -455,6 +636,11 @@ export default function Privacy() {
           those channels&apos; public charts every 2 minutes, one channel per request and without your
           sign-in. The list of channels you added stays in your browser and is never sent as a list.
         </p>
+        <p data-testid="privacy-video-hint">
+          If an older Protect connection is still saved, the extension can use that connection&apos;s device
+          credential to tell StreamPulse which video belongs to a live stream (the channel, stream ID and video
+          ID). It is separate from a linked account.
+        </p>
         <p>
            Protect enrollment is not offered in this release. Earlier beta builds used a one-time enrollment flow:
            the service worker sent the key only to{' '}
@@ -465,7 +651,7 @@ export default function Privacy() {
            represented as server-protected.
         </p>
         <p id="extension-sharing">
-          The public 0.3.1 extension for Chrome, Edge and Firefox sends no product usage events
+          The public store extension for Chrome, Edge and Firefox sends no product usage events
           or crash reports. It has no switches for these uploads. The optional website analytics
           described above are separate. The extension does not embed a Sentry or PostHog SDK.
         </p>
@@ -486,8 +672,11 @@ export default function Privacy() {
              <strong>Extension local storage</strong> (<code>storage.local</code>) — server-confirmed Protect sync metadata and
              removal tombstones; a random marker that changes when the device credential changes (the credential
              itself is kept in IndexedDB, below; earlier versions kept it here, and updating moves it and removes
-             this copy). If you start the 14-day looks trial, this browser stores its start time.
-             The trial does not renew or create a paid subscription. Optional debug log entries
+             this copy). If you use a Supporter look on Twitch before Supporter goes on sale, this browser stores
+             the time you first did. In version 0.3.3 and earlier, that time starts a 14-day looks trial.
+             Newer versions have no end date. They keep the same time only to remember that you turned the free
+             looks on, even if your 14 days had passed. It stays until you uninstall the extension, is not sent
+             to StreamPulse and does not create a paid subscription. Optional debug log entries
              are stored only when debug logging is enabled. The one-time beta key is not
              stored.
           </li>
@@ -497,15 +686,18 @@ export default function Privacy() {
             starts (the broadcast, the stream position and when Pulse was last open); the chat spikes you were there
             for on each channel&rsquo;s latest stream, which the recap counts; whether a review request has been shown
             (a count of up to 3 saves, with no channel or moment); while you try a Supporter look, which look and when
-            the try ends; and whether picking a wallpaper also picks its paint. None of it is synced or sent to
+            the try ends; and whether picking a wallpaper also picks its paint. It also holds the last past stream
+            you opened (channel, stream ID, video ID and when), used for 15 minutes and kept until you open another;
+            the moment a StreamPulse link last took you to (the same details, its time and title), used for 2 minutes
+            and removed the next time you open a past stream; and which version&rsquo;s update notice you&rsquo;ve seen. None of it is synced or sent to
             StreamPulse; uninstalling the extension deletes it.
           </li>
           <li>
             <strong>Extension local storage</strong> (<code>storage.local</code>), last stream&rsquo;s emotes — while you
             watch a live channel with the Pulse panel open, the names, picture addresses and use counts of that
             stream&rsquo;s top emotes (up to 8), the channel&rsquo;s name and the date, so Settings can draw the Emotes
-            backgrounds and say whose stream they came from. The next live stream you watch replaces them, at
-            most about once a minute. Nothing is saved from incognito windows. They are never synced or sent to
+            backgrounds and say whose stream they came from. While you stay on that channel they update about
+            once a minute. Changing channels or opening another tab can replace them sooner. Nothing is saved from incognito windows. They are never synced or sent to
             StreamPulse; Forget in Settings or uninstalling the extension deletes them.
           </li>
           <li>
@@ -520,7 +712,7 @@ export default function Privacy() {
           <li>
             <strong>Extension IndexedDB</strong> (<code>pulse-my-moments-v1</code>) — My Moments data
             kept in this browser profile: the moments you watch when you turn on history (off by
-            default, kept for the retention period you choose), the notes you add to saved moments, and
+            default, up to 1,000 from the period you choose), the notes you add to saved moments, and
             bookmarks you save while no account is linked (channel, stream or VOD, time offset and label).
             These records do not sync through your browser profile. If you use the Chrome Web Store build
             (including in Brave) or the Edge Add-ons build, you can turn on account history sync for a
@@ -629,14 +821,35 @@ export default function Privacy() {
             StreamPulse a notification with your Twitch user ID, which StreamPulse uses only to sign
             that account out everywhere and does not store. Show my Twitch follows sends your browser
             to Twitch's sign-in page and reads your follows from Twitch's API with the token Twitch
-            gave the tab; StreamPulse's servers are not involved. On a session page, picking a minute
-            on a larger screen with a mouse or trackpad loads Twitch's player from Twitch, paused,
-            unless data saver is on. Otherwise it loads only when you press Play.
+            gave the tab; StreamPulse's servers are not involved.
             {supporterChatBadgesEnabled() ? <> {PRIVACY_TWITCH_THIRD_PARTY_SEEN_IN_CHAT}</> : null}
           </li>
-          <li>
+          <li data-testid="privacy-third-party-twitch-website">
+            <strong>Twitch's player and pictures on this website</strong> — on a session page, picking a
+            minute, or opening a link to one, on a larger screen with a mouse or trackpad loads Twitch's
+            player from Twitch, paused, unless data saver is on. Otherwise it loads only when you ask for
+            it. The player tells Twitch which video and minute it opens, and can set and read its own
+            cookies, which StreamPulse cannot see. Stream, channel and game pictures load straight from
+            Twitch, or from the Amazon network that serves Twitch's video previews. They see your IP
+            address, your browser details and which pictures loaded, as with any web request. They may also
+            see that the request came from this site, but not the address of the page you are on.
+          </li>
+          {/* Busiest now's <img> tags: no Referer, no crossorigin (Kick refuses it), so Kick's own cookies go both ways.
+              1 Jan 2027: its live pictures set two of Cloudflare's (__cf_bm, _cfuvid), its channel pictures none. */}
+          <li data-testid="privacy-third-party-kick">
+            <strong>Kick</strong> — when the Hub shows pictures of Kick channels under Busiest now, your
+            browser loads them straight from Kick. Kick sees your IP address, your browser details and
+            which pictures loaded, as with any web request, but not the address of the page you are on.
+            Kick's live pictures can also set cookies that Kick's network uses to tell people from bots
+            and to limit traffic, and your browser may send Kick any cookies it already holds for Kick.
+            StreamPulse cannot read those cookies, and its servers send Kick nothing about your visit.
+          </li>
+          <li data-testid="privacy-third-party-emotes">
             <strong>Emote CDNs</strong> — image assets from providers such as 7TV, Twitch CDN, BetterTTV,
-            and FrankerFaceZ when the overlay displays emote art in the browser.
+            and FrankerFaceZ when the overlay or this website displays emote art in the browser. The
+            provider sees your IP address, your browser details and which emotes loaded, as with any web
+            request. On this website it may also see that the request came from this site, but not the
+            address of the page you are on.
           </li>
           <li>
             <strong>PostHog (optional website analytics)</strong> — receives the minimal public website
@@ -656,7 +869,7 @@ export default function Privacy() {
             version and the page route, with channel names and stream IDs replaced by
             placeholders. Free-form error text is dropped, and no account, cookie, form entry or
             request body is attached. Account pages have it off. Your IP address is seen by Sentry
-            while a report is sent, as with any web request, and is not stored. The public 0.3.1 extension sends no crash reports to Sentry.
+            while a report is sent, as with any web request, and is not stored. The public store extension sends no crash reports to Sentry.
           </li>
         </ul>
         <p>
@@ -674,8 +887,8 @@ export default function Privacy() {
 
         <h2 id="retention">Retention and deletion</h2>
         <p>
-          Browser settings, caches, and optional debug logs remain until you clear them or uninstall the
-          extension. Uninstalling removes browser storage for that installation; it does not itself delete
+          Browser settings and optional debug logs remain until you clear them or uninstall the
+          extension. Short-lived chart copies go when the browser session ends. Uninstalling removes browser storage for that installation; it does not itself delete
           server-side aggregate rollups or operational logs.
         </p>
         <p>
@@ -696,7 +909,8 @@ export default function Privacy() {
           account-data requests, contact <a href="mailto:privacy@streampulse.stream">privacy@streampulse.stream</a>;
           do not send private device credentials. Account deletion and subscription cancellation are
           different actions. Payment records may need to remain where financial-record or tax
-          obligations require them. Unconfirmed sign-in challenges expire after 15 minutes. See{' '}
+          obligations require them. An unconfirmed email sign-in expires after 15 minutes, and a Twitch
+          sign-in after 10. See{' '}
           <Link to={REFUNDS_PATH}>cancellation and refunds</Link>.
         </p>
 
@@ -718,6 +932,7 @@ export default function Privacy() {
         {/* Pilot-only and not-yet-shipped features, kept in full but folded away like every
             section here, so the policy reads as what this release does (audit row 1, Aron 11-02). */}
         <h2 id="pilot">Pilot and future features</h2>
+        <p>Email sign-in, described below, is for invited testers.</p>
         <p>
           {supporterChatBadgesEnabled()
             ? 'The extension uses Twitch sign-in to confirm your Twitch user ID; a fresh installation may try one silent check as described above.'

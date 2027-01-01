@@ -86,11 +86,6 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
   const H = stage.clientHeight
   const g = rows.length && COLS >= 2 && W > 0 && H > 0 ? canvas.getContext('2d') : null
   if (!g) return NO_PART
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  canvas.width = Math.round(W * dpr)
-  canvas.height = Math.round(H * dpr)
-  g.setTransform(dpr, 0, 0, dpr, 0, 0)
-
   const phone = W < 760
   const ROWS = rows.length
   const INK = tokenRgb(stage, '--sc-foreground', [250, 250, 250])
@@ -108,8 +103,17 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
   // On a desktop the far line follows the copy, so on a short screen the lines start under the trending row
   // instead of behind it; the fade at the top of the canvas moves with it.
   const farY = phone ? H * 0.76 : farAt != null && Number.isFinite(farAt) ? clamp(farAt, H * 0.45, H * 0.75) : H * 0.6
-  canvas.style.setProperty('--sl-ridge-from', `${Math.round(farY - 60)}px`)
-  canvas.style.setProperty('--sl-ridge-to', `${Math.round(farY + 20)}px`)
+  // The canvas starts where the fade does: above it nothing ever shows, and every frame would still pay for it (12-30).
+  // Its top is a multiple of 4, so it sits on whole device pixels at 125%, 150% and 175% too.
+  const top = Math.floor((farY - 60) / 4) * 4
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  canvas.width = Math.round(W * dpr)
+  canvas.height = Math.round((H - top) * dpr)
+  g.setTransform(dpr, 0, 0, dpr, 0, -top * dpr)
+  canvas.style.setProperty('--sl-ridge-top', `${top}px`)
+  canvas.style.setProperty('--sl-ridge-from', `${Math.round(farY - 60) - top}px`)
+  canvas.style.setProperty('--sl-ridge-to', `${Math.round(farY + 20) - top}px`)
+  canvas.style.setProperty('--sl-ridge-out', `${H * 0.86 - top}px`)
   const nearY = H * 1.03
 
   // Far to near: each series line, then the surface lines between it and the next series. A short band gets
@@ -152,6 +156,7 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
   let quiet = false
   let dirty = true
   let swept = false
+  let moving = true
   let hover: { row: number; i: number; x: number } | null = null
   let drawn: Array<Array<[number, number]>> = []
   /** Where the running light is in the picture on the canvas now (x from, x to), or null when it is not. */
@@ -160,6 +165,7 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
   const lineGrad: Array<{ lit: number; quiet: boolean; grad: CanvasGradient } | null> = lines.map(() => null)
   const hoverChip = makeChip(stage)
   const markChip = makeChip(stage, 'moment')
+  let cueClearance = 0
 
   const colX = (u: number, Z: number) => W / 2 + (u / (COLS - 1) - 0.5) * (W + 80) + (-pn.x * 0.12 * F) / Z
   const grow = (age: number) => (reduced ? 1 : age <= 0 ? 0 : age >= 900 ? 1 : ease(age / 900))
@@ -382,7 +388,13 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
     }
     if (strip) g!.restore()
     const live = marks.find((m) => now < m.until)
-    if (live && drawn[live.line]) markChip.at(drawn[live.line][live.i][0], drawn[live.line][live.i][1], W)
+    if (live && drawn[live.line]) {
+      const [x, y] = drawn[live.line][live.i]
+      // The cue and its label are centred. Stay on the same side as the spike.
+      const left = W / 2 - cueClearance
+      const right = W / 2 + cueClearance
+      markChip.at(x < W / 2 ? Math.min(x, left) : Math.max(x, right), y, W)
+    }
     if (hover && drawn[rowLine[hover.row]]) hoverChip.at(hover.x, yAt(drawn[rowLine[hover.row]], hover.x), W)
   }
 
@@ -418,6 +430,12 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
   }
 
   return {
+    idle() {
+      return !moving
+    },
+    wakeIn(now) {
+      return quiet || reduced ? Infinity : SWEEP_MS - ((now - born) % SWEEP_MS)
+    },
     tick(now, dt) {
       // The canvas draws only while something on it moves: the rise, the running light (and one frame after it
       // leaves, to clear it), a swell, the tilt, a highlight. Between sweeps the last picture stays up.
@@ -447,6 +465,7 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
       }
       for (const m of marks) if (now >= m.until && now < m.until + 100) busy = whole = true
       if (!marks.some((m) => now < m.until)) markChip.hide()
+      moving = busy
       if (busy) draw(now, !whole)
       dirty = false
     },
@@ -486,7 +505,15 @@ export function mountRidge(canvas: HTMLCanvasElement, stage: HTMLElement, data: 
       marks.push({ row, line: rowLine[row], i, born: now, until: now + MARK_MS })
       if (marks.length > 3) marks.shift()
       // On phones the ridge sits behind the search, so a label would cover words: the mark alone shows.
-      if (!phone) markChip.show({ text: `▲ ${m.short} ${m.label} · ${m.name}`, small: feedAgo(m.at, nowMs), emote: reduced ? null : findHeroEmote(m.emote) ?? null })
+      if (!phone) {
+        markChip.show({ text: `▲ ${m.short} ${m.label} · ${m.name}`, small: feedAgo(m.at, nowMs), emote: reduced ? null : findHeroEmote(m.emote) ?? null })
+        // Measure once per label, never in the drawing loop.
+        const cue = stage.closest('.sp-landing')?.querySelector<HTMLElement>('.sl-cue')
+        const chipWidth = markChip.el.offsetWidth
+        cueClearance = cue ? (cue.offsetWidth + chipWidth) / 2 + 12 : 0
+        // On a narrow tablet leave the swell visible, as on phones, when neither side has room.
+        if (cueClearance + chipWidth / 2 + 12 > W / 2) markChip.hide()
+      }
       dirty = true
     },
     resume() {

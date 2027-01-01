@@ -37,7 +37,7 @@ function afterglowColors(canvas: HTMLCanvasElement): [string, string] {
   const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback
   return canvas.parentElement?.dataset.finish
     ? [read('--pulse-paint-base', '#78dce8'), read('--pulse-paint-core', '#e3f8fb')]
-    : [read('--pulse-accent-soft', '#c4b5fd'), read('--pulse-accent-ink', '#ddd6fe')]
+    : [read('--pulse-accent-soft', '#fff'), read('--pulse-accent-ink', '#fff')]
 }
 // The backdrop setting (10 to 70, 35 by default) as the line's brightness.
 const afterglowStrength = (intensity: number) => 0.55 + intensity / 70 * 0.9

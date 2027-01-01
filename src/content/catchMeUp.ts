@@ -29,11 +29,11 @@ const CSS = `
 .pcu-sum-cover span{position:absolute;right:4px;bottom:4px;padding:0 4px;border-radius:3px;background:rgba(0,0,0,.75);color:#fff;font-size:11px;font-weight:800;line-height:14px;font-variant-numeric:tabular-nums}
 .pcu-sum-text{display:grid;gap:1px;min-width:0}
 .pcu-sum-title{overflow:hidden;color:#fafafc;font-size:12.5px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
-.pcu-sum-games{display:-webkit-box;overflow:hidden;color:#a1a1b2;font-size:11px;font-weight:700;line-height:1.35;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-.pcu-sum-peak{margin-top:2px;color:#c9c9d6;font-size:11px;font-variant-numeric:tabular-nums}
-.pcu-sum-link{padding:0;border:0;background:none;color:#fda4af;font:inherit;font-weight:800;cursor:pointer}
+.pcu-sum-games{display:-webkit-box;overflow:hidden;color:#a3a3a4;font-size:11px;font-weight:700;line-height:1.35;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.pcu-sum-peak{margin-top:2px;color:#cacacb;font-size:11px;font-variant-numeric:tabular-nums}
+.pcu-sum-link{padding:0;border:0;background:none;color:#fff;font:inherit;font-weight:800;cursor:pointer}
 .pcu-sum-link:hover{text-decoration:underline}
-.pcu-sum-link:focus-visible{outline:2px solid rgba(var(--pulse-accent-light-rgb,196,181,253),.95);outline-offset:2px;border-radius:3px}
+.pcu-sum-link:focus-visible{outline:2px solid rgba(var(--pulse-accent-light-rgb, 255, 255, 255),.95);outline-offset:2px;border-radius:3px}
 `
 
 const styledRoots = new WeakSet<Node>()

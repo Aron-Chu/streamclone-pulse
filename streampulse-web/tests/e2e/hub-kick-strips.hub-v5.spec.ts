@@ -12,19 +12,19 @@ async function localOnly(page: Page) {
 const busiest = (page: Page) => page.locator('[data-hub-v5-page] #busiest')
 
 test.describe('Busiest now with Kick rows (board 2C)', () => {
-  test('without Kick rows the hub is unchanged: one strip, no switch, no chips', async ({ page }) => {
+  test('without Kick rows: one strip, no switch, no chips, and one plain line saying so', async ({ page }) => {
     await localOnly(page)
     await openV5Hub(page)
-    await expect(page.locator(".hv5-scope")).toHaveText("Coverage varies by channel")
+    await expect(busiest(page).locator('.hp-tools .hp-part')).toHaveText('No Kick numbers right now.')
     const section = busiest(page)
     await expect(section.locator('#hv5-busy-track')).toBeVisible()
     await expect(section).not.toHaveAttribute('data-platforms', /./)
     await expect(section.locator('.hv5-bzp-row')).toHaveCount(0)
-    await expect(page.locator('.hv5-pf, .hv5-pchip, .hv5-bzt-tag')).toHaveCount(0)
+    await expect(page.locator('.hv5-pf, .hv5-pchip')).toHaveCount(0)
   })
 
   for (const width of [1440, 700, 390]) {
-    test(`with Kick rows: a Twitch and a Kick strip and the switch at ${width}px`, async ({ page }) => {
+    test(`with Kick rows: a Twitch strip, a line of Kick channels and the switch at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await localOnly(page)
       await openV5Hub(page, { kickLive: true })
@@ -33,26 +33,30 @@ test.describe('Busiest now with Kick rows (board 2C)', () => {
       await expect(section.locator('.hv5-bzp-row')).toHaveCount(2)
       await expect(section.locator('.hv5-bzp-row[data-platform="twitch"] h3')).toHaveText('Twitch')
       await expect(section.locator('.hv5-bzp-row[data-platform="kick"] h3')).toHaveText('Kick')
-      await expect(section.locator('#hv5-busy-tw-track .hv5-pchip-t').first()).toBeVisible()
-      await expect(section.locator('#hv5-busy-kk-track .hv5-pchip-k').first()).toBeVisible()
-      await expect(section.locator('#hv5-busy-kk-track .hv5-bzt-tag')).toHaveText('Partly counted')
-      await expect(section.locator('#hv5-busy-kk-track [data-login]')).toHaveCount(4)
+      await expect(section.locator('.hv5-bzp-row[data-platform="kick"] .hp-part')).toHaveText('Some Kick messages may be missing from these counts')
+      // sent no pictures, Kick is one line of names and numbers: no tiles and no arrows
+      const line = section.locator('[data-platform="kick"] .hp-line')
+      await expect(line.locator('[data-login]')).toHaveCount(4)
+      await expect(line.locator('[data-login="rookroost"]')).toContainText('1rookroost150')
+      await expect(line.locator('.hp-line-u').first()).toBeVisible({ visible: width >= 720 })
+      await expect(section.locator('[data-platform="kick"] :is(.hp-tile, .hv5-bzc-pg)')).toHaveCount(0)
+      // one line where it fits, two rows of two on a phone
+      expect(await line.evaluate(el => el.getBoundingClientRect().height)).toBe(width < 720 ? 52 : 24)
+      expect(await line.evaluate(el => [...el.children].every(li => li.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom && li.scrollWidth <= li.clientWidth))).toBe(true)
       await expect(section.locator('[data-platform="kick"] .hv5-bzv-cue')).toHaveText('Recent average, up to 35 min')
       // Twitch counts 5 minutes and Kick an average, so each line names its own and the header names neither
       await expect(section.locator('[data-platform="twitch"] .hv5-bzv-cue')).toHaveText('Live · last 5 min')
       await expect(section.locator('.hv5-bzv-meta')).toHaveText('Chat messages per minute')
-      await expect(section.locator('#hv5-busy-kk-track')).not.toContainText('No category')
-      // no line runs past the section, and the arrows stay on the platform's own line
+      await expect(line).not.toContainText('No category')
+      // no line runs past the section, and the arrows, where a mouse has them, stay on the platform's own line
       expect(await section.locator('.hv5-bzp-sh').evaluateAll(els => els.every(el => el.scrollWidth <= el.clientWidth))).toBe(true)
-      expect(await section.locator('.hv5-bzp-sh').evaluateAll(els => els.every(el => Math.abs(el.querySelector('h3')!.getBoundingClientRect().top - el.querySelector('.hv5-bzc-pg')!.getBoundingClientRect().top) < 20))).toBe(true)
-      // no /kick pages yet: Kick tiles show but link nowhere, and the Kick line has no "All Kick channels"
-      await expect(section.locator('#hv5-busy-kk-track .hv5-bzt-t[data-nolink]').first()).toBeVisible()
+      expect(await section.locator('.hv5-bzp-sh').evaluateAll(els => els.every(el => !el.querySelector('.hv5-bzc-pg')?.getClientRects().length || Math.abs(el.querySelector('h3')!.getBoundingClientRect().top - el.querySelector('.hv5-bzc-pg')!.getBoundingClientRect().top) < 20))).toBe(true)
+      // no /kick pages yet: the names link nowhere, and the Kick row has no "All Kick channels"
       await expect(section.locator('.hv5-bzp-row[data-platform="kick"] a')).toHaveCount(0)
-      await expect(page.locator('.hv5-scope-row .hv5-scope')).toHaveText('Coverage varies by channel')
-      const platform = page.locator('.hv5-pf')
+      const platform = section.locator('.hp-tools .hv5-pf')
       await expect(platform.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
       if (SHOTS) {
-        await page.locator('.hv5-scope-row').screenshot({ path: `${SHOTS}/scope-${width}.png` })
+        await section.locator('.hp-tools').screenshot({ path: `${SHOTS}/scope-${width}.png` })
         await section.scrollIntoViewIfNeeded()
         await section.screenshot({ path: `${SHOTS}/busiest-all-${width}.png` })
       }

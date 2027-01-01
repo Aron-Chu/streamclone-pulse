@@ -113,11 +113,9 @@ test('packaged My Moments retains notes, separates consent and clears history wi
   await expect(page.locator('.pulse-mm-past .pulse-mm-day h4').first()).toBeVisible()
   await (await openMomentMenu(page, 'Another watched moment', 'history')).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Moment saved. It will remain when history expires.',{exact:true})).toBeVisible()
-  // Clear history sits with the rest of My Moments history in Privacy & data.
-  await page.getByRole('tab',{name:'Privacy & data',exact:true}).click()
+  // Clear history sits with the other history controls at the foot of My Moments.
   await page.getByRole('button',{name:/Clear history/}).click()
   await page.getByRole('button',{name:'Confirm change'}).click()
-  await page.getByRole('tab',{name:'My Moments',exact:true}).click()
   await expectNote(page, 'My note across reload', 'Saved comeback')
   await expect(savedCards(page).filter({ hasText: 'Another watched moment' })).toBeVisible()
   await expect(page.getByRole('switch',{name:'History'})).toHaveAttribute('aria-checked','true')

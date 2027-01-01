@@ -1,5 +1,6 @@
 import { accountHistoryRequest } from './api.ts'
-import { personalTransaction, type PersonalData } from './myMomentsStore.ts'
+import { DEFAULT_BACKEND_URL } from '../shared/storage.ts'
+import { emptyPersonalData, personalTransaction, type PersonalData } from './myMomentsStore.ts'
 import { replayAvailability, type HistorySyncView, type LibraryMoment } from '../ui/library/model.ts'
 
 /**
@@ -24,6 +25,12 @@ export interface AccountHistorySync {
   /** The last account settings read, which is how a browser learns sync was turned on elsewhere. */
   checkedAt?: number
   failed?: boolean
+  /**
+   * Sync was turned off here and the account has not confirmed deleting its
+   * copy yet: when to ask again. While it is set, nothing the account says
+   * turns sync back on here; only turning it on in this browser does.
+   */
+  offRetryAt?: number
 }
 type Retention = 7 | 30 | 90
 interface ServerSettings { syncEnabled: boolean; retentionDays: Retention }
@@ -36,6 +43,11 @@ const BATCH_ENTRIES = 50
 const BATCH_BYTES = 12_000
 const MAX_ROUNDS = 25
 const RECHECK_MS = 5 * 60_000
+const OFF_RETRY_MS = 60_000
+const OFF_RETRY_MAX_MS = 60 * 60_000
+/** How long the account's yes to an upload stands, counted from when this browser asked. */
+export const CONSENT_MS = 15_000
+const consentStands = (askedAt: number) => { const age = Date.now() - askedAt; return age >= 0 && age <= CONSENT_MS }
 
 /** The server's key: the extension's moment identity at a whole second. */
 export const syncKey = (m: Pick<LibraryMoment, 'channel' | 'streamId' | 'vodId' | 'offsetSeconds'>) =>
@@ -75,13 +87,13 @@ export function parseSyncReply(v: unknown): SyncReply | null {
 }
 
 /** The next push: the oldest unacknowledged jumps that fit one request. */
-export function nextBatch(data: PersonalData): Array<{ key: string; jumpedAt: number; input: Record<string, unknown> }> {
+export function nextBatch(data: PersonalData, after = -Infinity): Array<{ key: string; jumpedAt: number; input: Record<string, unknown> }> {
   const byKey = new Map(data.history.filter(syncable).map(m => [syncKey(m), m]))
   const batch: Array<{ key: string; jumpedAt: number; input: Record<string, unknown> }> = []
   let bytes = 40
   for (const key of data.accountSync?.pending ?? []) {
     const m = byKey.get(key)
-    if (!m) continue
+    if (!m || m.jumpedAt! <= after) continue
     const input = { login: m.channel, ...(m.streamId ? { streamId: m.streamId } : {}), ...(m.vodId ? { vodId: m.vodId } : {}),
       offsetSeconds: Math.floor(m.offsetSeconds!), title: m.title.slice(0, 160), jumpedAt: new Date(m.jumpedAt!).toISOString() }
     const size = new TextEncoder().encode(JSON.stringify(input)).length + 1
@@ -127,14 +139,16 @@ export function applySyncReply(data: PersonalData, started: { epoch: number; rev
   const remoteClear = reply.clearedAt !== undefined && reply.clearedAt > (sync.clearedAt ?? 0)
   return { ...data, epoch: remoteClear ? Math.max(now, data.epoch + 1) : data.epoch, history: kept,
     preferences: { ...data.preferences, retentionDays: days },
+    // Cleared on another device: the minutes watched here before that go too.
+    ...(clearedAt !== undefined && data.watched ? { watched: Object.fromEntries(Object.entries(data.watched).filter(([, seen]) => seen.at > clearedAt)) } : {}),
     accountSync: { ...sync, cursor: reply.cursor, pending: [...pending].filter(key => held.has(key)), clearedAt, syncedAt: now, failed: false, available: true } }
 }
 
 export function historySyncView(signedIn: boolean, data: PersonalData): HistorySyncView {
   const sync = data.accountSync
   if (!signedIn) return { state: 'signed_out' }
-  if (sync && !sync.available) return { state: 'unavailable' }
-  if (!sync?.enabled) return { state: 'off' }
+  if (sync && !sync.available && sync.offRetryAt === undefined) return { state: 'unavailable' }
+  if (!sync?.enabled) return { state: 'off', ...(sync?.offRetryAt !== undefined ? { deleting: true } : {}) }
   return { state: 'on', syncedAt: sync.syncedAt ?? null, pending: sync.pending.length, failed: !!sync.failed }
 }
 
@@ -149,22 +163,79 @@ async function accountSettings(accountId: string, change: Partial<ServerSettings
 const unavailable = () => new Error('History sync is not available yet.')
 const unchanged = (what: string) => new Error(`Could not reach StreamPulse to ${what}. Nothing was changed.`)
 
+/**
+ * Scopes whose off is waiting its turn behind other My Moments or account
+ * work. Worker memory only: it stops an upload at once, before the choice can
+ * be stored.
+ */
+const turningOff = new Map<string, number>()
+/** From the click until the returned release, no upload for `scope` starts. */
+export function holdHistoryUploads(scope: string): () => void {
+  turningOff.set(scope, (turningOff.get(scope) ?? 0) + 1)
+  return () => {
+    const left = (turningOff.get(scope) ?? 1) - 1
+    if (left) turningOff.set(scope, left)
+    else turningOff.delete(scope)
+  }
+}
+
+/**
+ * Off stops here first, whatever the server says, then asks the account to
+ * delete its copy. No settings read comes before it: automatic reads can use
+ * up that allowance. Until the account confirms, the page says so, and a later
+ * open, Pulse jump or worker start asks again.
+ */
+async function turnOff(scope: string, accountId: string): Promise<void> {
+  await personalTransaction(scope, data => ({ ...data, epoch: Math.max(Date.now(), data.epoch + 1),
+    accountSync: { enabled: false, available: true, revision: (data.accountSync?.revision ?? 0) + 1, pending: [], checkedAt: Date.now(), offRetryAt: 0 } }))
+  await confirmOff(scope, accountId)
+}
+/** Never throws: an unconfirmed off keeps its marker and waits at least as long as the server asked. */
+async function confirmOff(scope: string, accountId: string): Promise<void> {
+  const revision = (await personalTransaction(scope)).accountSync?.revision
+  let confirmed = false
+  let waitMs = OFF_RETRY_MS
+  try {
+    const result = await accountHistoryRequest('/v1/account/history/settings', { syncEnabled: false }, accountId)
+    confirmed = result.status === 200 && parseSettings(result.body)?.syncEnabled === false
+    waitMs = Math.min(OFF_RETRY_MAX_MS, Math.max(OFF_RETRY_MS, result.retryAfterMs ?? 0))
+  } catch { /* The marker stays. */ }
+  await personalTransaction(scope, data => {
+    // Turned on again here, or the account's copy left this browser, meanwhile.
+    if (data.accountSync?.offRetryAt === undefined || data.accountSync.revision !== revision) return data
+    const { offRetryAt: _asked, ...sync } = data.accountSync
+    return { ...data, accountSync: confirmed ? { ...sync, checkedAt: Date.now() } : { ...sync, offRetryAt: Date.now() + waitMs } }
+  })
+}
+/**
+ * What outlives a sign-out: only that this account's copy is still to be
+ * deleted, never what was watched. Without it, signing in again would find
+ * sync on at the account and join it.
+ */
+export function unconfirmedOff(data: PersonalData): PersonalData | null {
+  const sync = data.accountSync
+  return sync?.offRetryAt === undefined ? null
+    : { ...emptyPersonalData(), accountSync: { enabled: false, available: true, revision: sync.revision + 1, pending: [], offRetryAt: sync.offRetryAt } }
+}
+
 /** Turns the account's sync on or off from this browser. Off deletes the account's copy, never this device's. */
 export async function setHistorySync(scope: string, accountId: string, enabled: boolean): Promise<void> {
+  if (!enabled) return turnOff(scope, accountId)
   const local = await personalTransaction(scope)
   let settings: ServerSettings | null
   try {
     settings = await accountSettings(accountId)
     // Joining an account that already syncs keeps its retention; starting
     // sync brings this browser's.
-    if (settings && settings.syncEnabled !== enabled) settings = await accountSettings(accountId, enabled ? { syncEnabled: true, retentionDays: local.preferences.retentionDays } : { syncEnabled: false })
-  } catch { throw unchanged(enabled ? 'turn on history sync' : 'turn off history sync') }
+    if (settings && !settings.syncEnabled) settings = await accountSettings(accountId, { syncEnabled: true, retentionDays: local.preferences.retentionDays })
+  } catch { throw unchanged('turn on history sync') }
   if (!settings) throw unavailable()
+  if (!settings.syncEnabled) throw unchanged('turn on history sync')
   const days = settings.retentionDays
   await personalTransaction(scope, data => ({ ...data, epoch: Math.max(Date.now(), data.epoch + 1),
-    preferences: enabled ? { captureHistory: true, retentionDays: days } : data.preferences,
-    accountSync: { enabled, available: true, revision: (data.accountSync?.revision ?? 0) + 1, pending: enabled ? syncableKeys(data.history) : [], checkedAt: Date.now() } }))
-  if (enabled) await syncHistoryNow(scope, accountId)
+    preferences: { captureHistory: true, retentionDays: days },
+    accountSync: { enabled: true, available: true, revision: (data.accountSync?.revision ?? 0) + 1, pending: syncableKeys(data.history), checkedAt: Date.now() } }))
+  await syncHistoryNow(scope, accountId)
 }
 
 /** A new retention while syncing applies to the whole account first. */
@@ -193,30 +264,78 @@ export function syncHistoryNow(scope: string, accountId: string): Promise<void> 
   })()
   return running
 }
-async function note(scope: string, revision: number, change: Partial<AccountHistorySync>) {
-  await personalTransaction(scope, data => data.accountSync?.revision === revision ? { ...data, accountSync: { ...data.accountSync, ...change } } : data)
+type SyncStart = { epoch: number; revision: number }
+function stillEnabled(data: PersonalData, started: SyncStart) {
+  return data.epoch === started.epoch && data.accountSync?.revision === started.revision && data.accountSync.enabled && data.accountSync.available
 }
+async function note(scope: string, started: SyncStart, change: Partial<AccountHistorySync>) {
+  await personalTransaction(scope, data => data.accountSync && stillEnabled(data, started)
+    ? { ...data, accountSync: { ...data.accountSync, ...change } } : data)
+}
+/**
+ * One account's sync. Watches leave only after the account itself says, in a
+ * request that carries none, that sync is still on: another browser may have
+ * turned it off since this one last looked, and a refusal that comes after the
+ * upload is too late. No answer, or one that is too old, keeps them queued here.
+ *
+ * One race stays: sync turned off elsewhere between that answer and the push
+ * that follows it. The server refuses that push in its own transaction.
+ */
 async function runSync(scope: string, accountId: string): Promise<void> {
+  if (!accountId || scope !== `${DEFAULT_BACKEND_URL}|account:${accountId}`) return
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const data = await personalTransaction(scope)
     const sync = data.accountSync
-    if (!sync?.enabled) return
+    if (!sync?.enabled || !sync.available) return
     const started = { epoch: data.epoch, revision: sync.revision }
-    const batch = nextBatch(data)
+    const stop = (available: boolean) => note(scope, started, {
+      enabled: false, available, pending: [], cursor: undefined, checkedAt: Date.now(), revision: started.revision + 1,
+    })
+    let batch: ReturnType<typeof nextBatch> = []
+    let retentionMs = 0
+    let askedAt = 0
     let result: { status: number; body: unknown }
     try {
-      result = await accountHistoryRequest('/v1/account/history/sync', { entries: batch.map(b => b.input), cursor: sync.cursor ?? '' }, accountId)
+      // A cached opt-in is enough to pull, never to push. Ask again for *each*
+      // batch, with an empty body, then discard stale work before reading rows.
+      if (sync.pending.length) {
+        askedAt = Date.now()
+        const settings = await accountSettings(accountId)
+        if (!settings?.syncEnabled) return stop(settings !== null)
+        const current = await personalTransaction(scope)
+        if (!stillEnabled(current, started) || turningOff.has(scope)) return
+        retentionMs = settings.retentionDays * DAY
+        batch = nextBatch(current, Date.now() - retentionMs)
+      }
+      // The credential queue can wait behind a renewal or sign-out, and this
+      // browser's storage behind another page. Read storage once more inside
+      // the queue; everything after that read, the age of the account's yes
+      // included, is checked with no wait before the request leaves. A stale
+      // yes sends nothing: the jumps stay queued and the next run asks again.
+      // The server still owns the final race, for a request already under way.
+      const beforeSend = batch.length ? async () => {
+        const current = await personalTransaction(scope)
+        if (!stillEnabled(current, started) || turningOff.has(scope) || !consentStands(askedAt)) return false
+        const queued = new Set(current.accountSync!.pending)
+        // The same second can be watched again while credentials renew.
+        // Only the still-current, still-retained watch may leave the queue.
+        const latest = new Map(current.history.filter(syncable).map(m => [syncKey(m), m.jumpedAt]))
+        const after = Date.now() - retentionMs
+        return batch.every(b => b.jumpedAt > after && queued.has(b.key) && latest.get(b.key) === b.jumpedAt)
+      } : undefined
+      result = await accountHistoryRequest('/v1/account/history/sync', { entries: batch.map(b => b.input), cursor: sync.cursor ?? '' }, accountId, beforeSend)
     } catch {
-      await note(scope, sync.revision, { failed: true })
+      await note(scope, started, { failed: true })
       return
     }
-    if (result.status === 404) return note(scope, sync.revision, { enabled: false, available: false, pending: [], cursor: undefined })
+    if (result.status === 404) return stop(false)
     if (result.status === 409 && record(result.body) && result.body.error === 'history_sync_off') {
       // Turned off elsewhere: the account's copy is gone; this device keeps its own.
-      return note(scope, sync.revision, { enabled: false, pending: [], cursor: undefined, checkedAt: Date.now() })
+      return stop(true)
     }
     const reply = result.status === 200 ? parseSyncReply(result.body) : null
-    if (!reply) return note(scope, sync.revision, { failed: true })
+    if (!reply) return note(scope, started, { failed: true })
+    if (!reply.settings.syncEnabled) return stop(true)
     const at = Date.now()
     const next = await personalTransaction(scope, d => applySyncReply(d, started, new Map(batch.map(b => [b.key, b.jumpedAt])), reply, at))
     // A newer local change discarded the reply; the next trigger starts over.
@@ -232,6 +351,7 @@ async function runSync(scope: string, accountId: string): Promise<void> {
  */
 export function historySyncCheckDue(data: PersonalData, now = Date.now()): boolean {
   const sync = data.accountSync
+  if (sync?.offRetryAt !== undefined) return now >= sync.offRetryAt
   return !sync?.enabled && sync?.available !== false && !(sync?.checkedAt && now - sync.checkedAt < RECHECK_MS)
 }
 
@@ -249,6 +369,11 @@ export async function refreshHistorySync(scope: string, accountId: string, now =
   try {
     const data = await personalTransaction(scope)
     const sync = data.accountSync
+    // An off the account has not confirmed comes first: its settings still say on.
+    if (sync?.offRetryAt !== undefined) {
+      if (now >= sync.offRetryAt) await confirmOff(scope, accountId)
+      return
+    }
     if (sync?.enabled) return await syncHistoryNow(scope, accountId)
     if (sync?.checkedAt && now - sync.checkedAt < RECHECK_MS) return
     const settings = await accountSettings(accountId)

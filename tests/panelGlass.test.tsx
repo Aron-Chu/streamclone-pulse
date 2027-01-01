@@ -3,9 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Overlay } from '../src/ui/Overlay.tsx'
-import { getPanelGlass, PANEL_GLASS_KEY, setPanelGlass } from '../src/shared/storage.ts'
 import { SectionBody } from '../src/ui/settingsWindow/sections.tsx'
-import { ROWS } from '../src/ui/settingsWindow/settingsIndex.ts'
 import { shadowStyles, theme } from '../src/ui/theme.ts'
 import { usePulsePreferences } from '../src/ui/usePulsePreferences.ts'
 import liveReady from './e2e/fixtures/api/pulse-live-ready.json'
@@ -18,10 +16,12 @@ vi.mock('../src/content/bridge.ts', () => ({
 }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+/** `var(--pulse-ink-…, #hex)` → its variable's name, which follows the hex. */
+const inkName = (value: string) => value.match(/--pulse-ink-[0-9a-f]+/)![0]
 const CHANNEL: TwitchPageContext = { kind: 'channel', login: 'fixturechan', vodId: null }
 
-/** Glass for everyone (★G1): Solid · Glass, glass on Dusk, a Supporter's drawn backdrop untouched. */
-describe('free glass on Dusk', () => {
+/** Glass only over a Supporter's drawn wallpaper; the plain panel is black for everyone (27 Dec). */
+describe('glass only over a wallpaper', () => {
   let node: HTMLDivElement
   let root: Root
   let sync: Record<string, unknown>
@@ -81,57 +81,23 @@ describe('free glass on Dusk', () => {
   }
   const panel = () => node.querySelector<HTMLElement>('.pulse-personal-panel')!
 
-  it('is off until chosen, and saved in sync storage as true or false', async () => {
-    await expect(getPanelGlass()).resolves.toBe(false)
-    await setPanelGlass(true)
-    expect(sync[PANEL_GLASS_KEY]).toBe(true)
-    await expect(getPanelGlass()).resolves.toBe(true)
-    await setPanelGlass(false)
-    expect(sync[PANEL_GLASS_KEY]).toBe(false)
-  })
-
-  it('the panel stays solid by default', async () => {
+  it('a Glass choice saved by an earlier version changes nothing, on load or later', async () => {
+    sync.panelGlass = true
     await renderPanel()
     expect(panel().hasAttribute('data-glass')).toBe(false)
-  })
-
-  it('chosen, the panel turns glass without a wallpaper, and follows a change from the Settings window', async () => {
-    sync[PANEL_GLASS_KEY] = true
-    await renderPanel()
-    expect(panel().getAttribute('data-glass')).toBe('dusk')
-    // No Supporter wallpaper is drawn for a free reader: the glass sits on Dusk alone.
     expect(panel().getAttribute('data-wallpaper')).toBeNull()
-    await act(async () => { for (const listener of listeners) listener({ [PANEL_GLASS_KEY]: { newValue: false } }, 'sync') })
+    await act(async () => { for (const listener of listeners) listener({ panelGlass: { newValue: true } }, 'sync') })
     expect(panel().hasAttribute('data-glass')).toBe(false)
-    await act(async () => { for (const listener of listeners) listener({ [PANEL_GLASS_KEY]: { newValue: true } }, 'sync') })
-    expect(panel().getAttribute('data-glass')).toBe('dusk')
-    // A local-area change of the same name is not the setting.
-    await act(async () => { for (const listener of listeners) listener({ [PANEL_GLASS_KEY]: { newValue: false } }, 'local') })
-    expect(panel().getAttribute('data-glass')).toBe('dusk')
   })
 
-  it('the Settings window offers Islands: Solid or Glass, next to Accent', async () => {
+  it('the Settings window has no Solid · Glass choice and no Cards row: Card darkness sits with the wallpaper', async () => {
     function Panel() {
       const preferences = usePulsePreferences()
       return <SectionBody section="panel" preferences={preferences} openOnPage={() => {}} opening={false} />
     }
     await act(async () => { root.render(<Panel />) })
-    const group = node.querySelector(`[data-sw-row="glass"] [role="radiogroup"][aria-label="${ROWS.glass.label}"]`)!
-    const options = () => [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
-    expect(options().map(option => `${option.textContent}${option.getAttribute('aria-checked') === 'true' ? ' ✓' : ''}`)).toEqual(['Solid ✓', 'Glass'])
-    await act(async () => { options()[1]!.click() })
-    expect(sync[PANEL_GLASS_KEY]).toBe(true)
-    expect(options()[1]!.getAttribute('aria-checked')).toBe('true')
-    // It sits in the look card, between Accent and the panel title.
-    const rows = [...node.querySelectorAll('[data-sw-row]')].map(row => row.getAttribute('data-sw-row'))
-    expect(rows.indexOf('glass')).toBe(rows.indexOf('title') - 1)
-    // Reset look and layout puts it back to Solid, and its Undo brings the glass back.
-    const reset = [...node.querySelectorAll<HTMLButtonElement>('[data-sw-row="reset"] button')].find(button => button.textContent === ROWS.reset.label)!
-    await act(async () => { reset.click(); await new Promise(resolve => setTimeout(resolve, 20)) })
-    expect(sync[PANEL_GLASS_KEY]).toBe(false)
-    const undo = node.querySelector<HTMLButtonElement>('.pulse-settings-undo')!
-    await act(async () => { undo.click(); await new Promise(resolve => setTimeout(resolve, 20)) })
-    expect(sync[PANEL_GLASS_KEY]).toBe(true)
+    expect(node.querySelector('[data-sw-row="cards"]')).toBeNull()
+    expect([...node.querySelectorAll('[role="radio"]')].map(option => option.textContent)).not.toContain('Glass')
   })
 
   it('keeps chart bucket hit targets stationary during panel entry', () => {
@@ -140,39 +106,24 @@ describe('free glass on Dusk', () => {
     expect(entry).not.toMatch(/transform|translate/)
   })
 
-  it('matches the selected accent and uses Twitch purple by default', () => {
+  it('lights the Hub link in the header while it is pointed at or focused', () => {
     const css = shadowStyles.replace(/\s+/g, ' ')
-    const link = css.match(/\.pulse-chart-hub \{[^}]+\}/)?.[0]
-    expect(link).toContain('background: var(--pulse-user-accent, #7c3aed);')
-    expect(link).toContain('color: var(--pulse-user-on-accent, #fff);')
-    expect(link).toContain('min-height: 34px;')
-    expect(css).toContain(`.pulse-chart-hub::after { color: inherit;`)
-    expect(css).toContain(`.pulse-chart-hub:focus-visible { outline: 2px solid ${theme.accentSoft};`)
+    // The logo and name are the way to the Hub (24 Dec), lit while pointed at or focused.
+    expect(css).not.toContain('.pulse-chart-hub')
+    expect(css).toContain('.pulse-brand-link:is(:hover, :focus-visible) { background: rgb(255 255 255 / .1); }')
   })
 
-  it('blurs the cards only over a wallpaper (passover ★G1), keeps the dark theme only, and goes solid with reduced transparency', () => {
+  it('blurs the cards only over a wallpaper (passover ★G1), keeps the dark theme only, and keeps its frost with reduced transparency (frosted cards ★, 30 Dec)', () => {
     const css = shadowStyles.replace(/\s+/g, ' ')
     expect(css).toContain(':host(:not([data-twitch-theme="light"])) .pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: blur(18px)')
-    // Dusk has no background detail to blur.
-    expect(css).not.toContain('.pulse-personal-panel[data-glass] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: blur')
-    expect(css).not.toContain('.pulse-personal-panel[data-glass="dusk"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: blur')
-    // The first-run tip is an island too, solid without glass, so it reads over a wallpaper (wallpaper rehaul, 11 Dec).
-    expect(css).toContain('.pulse-personal-panel .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, [data-pulse-first-run]) { background: #0d0d12 !important;')
-    expect(theme.bgCanvas).toContain('#0b0b0f')
-    expect(css).toContain('background: #0d0d12 !important; border: 1px solid #25252f !important;')
-    const dusk = css.split('}').filter(rule => rule.includes('[data-glass="dusk"]'))
-    expect(dusk).toHaveLength(3)
-    expect(dusk[2]).toContain('prefers-reduced-transparency: reduce')
-    expect(dusk[2]).toContain('background: #18181b !important')
-    expect(dusk[0]).toContain('prefers-reduced-transparency: no-preference')
-    expect(dusk[0]).toContain('#38383c')
-    expect(dusk[1]).toContain('rgb(24 24 27 / .84)')
-    expect(dusk.join('')).not.toMatch(/#7c3aed|backdrop-filter/)
-    const reduced = css.slice(css.indexOf('@media (prefers-reduced-transparency: reduce)'))
-    expect(reduced).toContain('.pulse-personal-panel[data-glass="wallpaper"] .pulse-workspace :is(.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, [data-pulse-first-run]) { -webkit-backdrop-filter: none; backdrop-filter: none;')
-    // The lifted small grey is worked out for the wallpaper frost; Dusk keeps the panel's own grey.
-    expect(css).toContain('.pulse-personal-panel[data-glass="wallpaper"] { --pulse-ink-9090a5: #b9b9c8; }')
-    expect(css).not.toContain('.pulse-personal-panel[data-glass] { --pulse-ink-9090a5')
+    // The plain panel has no glass of its own, and no second look (tests/panelContrast.test.ts holds its colours).
+    expect(css).not.toMatch(/dusk|data-away-glass/)
+    // The wallpaper was picked by hand; only the default look's bar gives way to the system's setting.
+    expect(css).toContain('@media (prefers-reduced-transparency: reduce) { :host(:not([data-look])) .pulse-action-bar::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: #1c1c1e; } }')
+    expect(css).not.toMatch(/prefers-reduced-transparency[^{]*\{ (?::host\([^{]*)?\.pulse-personal-panel\[data-glass="wallpaper"\]/)
+    // The wallpaper's small grey is worked out for its frost, and it lifts the greys the panel really uses.
+    expect(css).toContain(`.pulse-personal-panel[data-glass="wallpaper"] { ${inkName(theme.textMuted)}: #b9b9c8; }`)
+    expect(css).toContain(`.pulse-personal-panel[data-glass="wallpaper"] .pulse-banner-copy > p { ${inkName(theme.textSecondary)}: #b9b9c8; }`)
     // Steady frost stays the wallpaper's own.
     expect(css).toContain('.pulse-personal-panel[data-frost="steady"]')
     expect(css).not.toContain('.pulse-personal-panel[data-wallpaper="shown"]')

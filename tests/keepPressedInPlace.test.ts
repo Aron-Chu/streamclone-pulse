@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bindKeepPressedInPlace, revealCardBelow } from '../src/ui/keepPressedInPlace.ts'
+import { BAR_ROOM, bindKeepPressedInPlace, revealCardBelow } from '../src/ui/keepPressedInPlace.ts'
 
 /**
  * A panel where a card slot (top `slotTop`) grows by `grown` px above a row.
@@ -299,6 +299,7 @@ describe('revealCardBelow (an arrival)', () => {
   /**
    * A panel (top `panelTop`, `panelHeight` tall) with the chip at `chipTop`
    * in the window and the card's slot right after it, in the panel's content.
+   * Heights are what the floating bottom bar leaves clear.
    */
   function arrival({ chipTop = 600, cardHeight = 0, panelTop = 0, panelHeight = 500 } = {}) {
     const scroller = document.createElement('div')
@@ -313,7 +314,7 @@ describe('revealCardBelow (an arrival)', () => {
     // `above` grows the content over the chip, as a summary that loads taller.
     const layout = { cardHeight, above: 0 }
     const rect = (top: number, height: number) => ({ top, bottom: top + height, height } as DOMRect)
-    scroller.getBoundingClientRect = () => rect(panelTop, panelHeight)
+    scroller.getBoundingClientRect = () => rect(panelTop, panelHeight + BAR_ROOM)
     chip.getBoundingClientRect = () => rect(chipTop + layout.above - scroller.scrollTop, 24)
     slot.getBoundingClientRect = () => rect(chipTop + layout.above + 30 - scroller.scrollTop, layout.cardHeight)
     return { scroller, content, chip, layout }
@@ -341,7 +342,7 @@ describe('revealCardBelow (an arrival)', () => {
   })
 
   it('ends the visible panel at the bottom edge of the window', () => {
-    vi.stubGlobal('innerHeight', 400)
+    vi.stubGlobal('innerHeight', 400 + BAR_ROOM)
     const { scroller, chip } = arrival()
     revealCardBelow(chip)
     frame()
@@ -408,10 +409,45 @@ describe('revealCardBelow (an arrival)', () => {
     expect(scroller.scrollTop).toBe(508)
   })
 
+  // Seen in the Linux browser run, 1 in 120: a part above loaded 59 px shorter, and
+  // anchoring to something higher up moved the chip 7 px. The reveal took it for the viewer.
+  it('goes on when something above loads shorter and the chip moves a little', () => {
+    const { scroller, chip, layout } = arrival({ cardHeight: 150 })
+    let height = 1330
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => height })
+    revealCardBelow(chip)
+    frame()
+    expect(scroller.scrollTop).toBe(288)
+    height = 1271
+    layout.above = -52
+    scroller.scrollTop -= 45
+    frame()
+    frame(700)
+    layout.cardHeight = 330
+    resize()
+    // 578 + 330 + 8 - 500.
+    expect(scroller.scrollTop).toBe(416)
+  })
+
+  it('a scroll of the viewer\'s own stops it before something loads', () => {
+    const { scroller, chip, layout } = arrival({ cardHeight: 150 })
+    let height = 1330
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => height })
+    revealCardBelow(chip)
+    frame()
+    frame(700)
+    scroller.scrollTop = 0
+    scroller.dispatchEvent(new Event('scroll'))
+    height = 1510
+    layout.cardHeight = 330
+    resize()
+    expect(scroller.scrollTop).toBe(0)
+  })
+
   // Real-Twitch check, 2026-10-19: at 1038×1078 the card fit until its picture landed,
   // past the old five-second window, and pushed the card's actions out of view.
   it('keeps the card\'s actions in view at 1038×1078 when its picture lands 12 s later', () => {
-    vi.stubGlobal('innerHeight', 1078)
+    vi.stubGlobal('innerHeight', 1078 + BAR_ROOM)
     const { scroller, content, chip, layout } = arrival({ chipTop: 760, cardHeight: 200, panelTop: 140, panelHeight: 860 })
     revealCardBelow(chip)
     expect(observers.map(observer => observer.watched)).toEqual([[scroller, content]])

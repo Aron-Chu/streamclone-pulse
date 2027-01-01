@@ -125,6 +125,15 @@ describe('isTwitchOfflinePreview decision (stubbed canvas, 10-31)', () => {
     expect(loadReference).toHaveBeenCalledWith('https://static-cdn.jtvnw.net/ttv-static/404_preview-440x248.jpg')
   })
 
+  it('loads the offline picture ahead when asked, and the first check uses that one', async () => {
+    const loadReference = vi.fn(async (_url: string) => loadedImage(440, 248) as HTMLImageElement | null)
+    const isOffline = createTwitchPlaceholderCheck({ loadReference, signatureOf: vi.fn(() => GREY), placeholderUrl: twitchOfflinePreviewUrl })
+    isOffline.warm(440, 248)
+    expect(loadReference).toHaveBeenCalledTimes(1)
+    await expect(isOffline(loadedImage(440, 248))).resolves.toBe(true)
+    expect(loadReference).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps a live picture (false) that draws other pixels', async () => {
     const reference = loadedImage(640, 360)
     const isOffline = createTwitchPlaceholderCheck({

@@ -42,7 +42,9 @@ export function LandingScrollCue({ target = 'demo', label = 'See the extension b
     if (!section || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    section.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+    // This wrapper survives the lazy import. Keep the sticky header clear of the first frame.
+    const stage = section.querySelector<HTMLElement>('.sl-section-head + div') ?? section
+    stage.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
     section.focus({ preventScroll: true })
     requestDemoPlay()
   }

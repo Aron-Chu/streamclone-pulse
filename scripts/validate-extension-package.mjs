@@ -17,6 +17,7 @@ import {
 } from './extension-package-lib.mjs'
 import {
   assertExactStringList,
+  CONTENT_SCRIPT_MATCHES,
   firefoxDataCollectionErrors,
   firefoxDesktopCompatibilityErrors,
   permissionAllowlistForTarget,
@@ -222,11 +223,11 @@ function validateManifest(manifest, target) {
     }
   }
 
-  const contentMatches = manifest.content_scripts?.[0]?.matches ?? []
-  if (contentMatches.length !== 1 || contentMatches[0] !== 'https://*.twitch.tv/*') {
-    fail(`content_scripts matches must be https://*.twitch.tv/* only, got ${JSON.stringify(contentMatches)}`)
+  const contentMatches = (manifest.content_scripts ?? []).flatMap(entry => entry.matches ?? [])
+  if (JSON.stringify(contentMatches) !== JSON.stringify(CONTENT_SCRIPT_MATCHES)) {
+    fail(`content_scripts matches must be ${CONTENT_SCRIPT_MATCHES.join(' and ')} only, got ${JSON.stringify(contentMatches)}`)
   } else {
-    ok('REQUIRED: content_scripts match HTTPS Twitch only')
+    ok('REQUIRED: content_scripts match only the Twitch pages Pulse runs on')
   }
 
   const contentJs = manifest.content_scripts?.[0]?.js?.[0]

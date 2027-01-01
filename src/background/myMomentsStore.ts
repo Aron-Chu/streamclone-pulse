@@ -39,12 +39,22 @@ export interface PersonalData {
    */
   saveGames?: Record<string, KeptGame>
   /**
+   * The minutes of each replay watched here, by stream id, for the recap's
+   * "You missed". Part of History: added to only while it is on, kept as long,
+   * and cleared with it. Never sent anywhere, whether or not the account syncs.
+   */
+  watched?: Record<string, WatchedStream>
+  /**
    * The `|local` scope only: the Twitch accounts that signed in on this
    * browser, oldest first, and each one's answer to the one-time "move this
    * browser's saves" ask. Kept here, where no content script can read it.
    */
   firstSignIn?: { seen: string[]; answered: Record<string, FirstSignInAnswer> }
 }
+/** `ranges`: whole minutes from the stream's start, first and last included, in order. */
+export interface WatchedStream { at: number; ranges: Array<[number, number]> }
+const WATCHED_STREAMS = 60
+const WATCHED_RANGES = 200
 export const emptyPersonalData = (): PersonalData => ({ preferences: { captureHistory: false, retentionDays: 30 }, epoch: 0, history: [], notes: {}, bookmarks: [] })
 type MomentKey = { channel: string; vodId: string | null; streamId?: string; offsetSeconds: number | null }
 /** Channel, stream (or VOD) and whole second, like bookmarks and the account's history keys. */
@@ -54,7 +64,7 @@ export const bookmarkIdentity = (b: PulseBookmark) => momentIdentity({ channel: 
 const fractionalIdentity = (m: MomentKey) => `${m.channel}:${m.streamId || m.vodId}:${m.offsetSeconds}`
 /**
  * Re-keys history written with a fractional second to the whole-second
- * identity, once per read until the next write stores it. Duplicates merge
+ * identity, on the first read. Duplicates merge
  * into the newest jump; a note follows its moment unless the new id has one.
  */
 function wholeSecondHistory(data: PersonalData): PersonalData {
@@ -74,8 +84,25 @@ function wholeSecondHistory(data: PersonalData): PersonalData {
 }
 export function prunePersonalData(data: PersonalData, now: number): PersonalData {
   // Records written before device bookmarks existed have no `bookmarks` field.
-  const current = wholeSecondHistory({ ...emptyPersonalData(), ...data })
-  return { ...current, history: current.history.filter(m => (m.historyExpiresAt ?? 0) > now).slice(-1000) }
+  let current = wholeSecondHistory(data.bookmarks ? data : { ...emptyPersonalData(), ...data })
+  if (current.history.length > 1000 || current.history.some(m => !((m.historyExpiresAt ?? 0) > now))) {
+    current = { ...current, history: current.history.filter(m => (m.historyExpiresAt ?? 0) > now).slice(-1000) }
+  }
+  if (current.watched) {
+    const keepFrom = now - current.preferences.retentionDays * 86_400_000
+    const all = Object.entries(current.watched)
+    const kept = all.filter(([, seen]) => seen.at > keepFrom)
+    if (kept.length !== all.length) current = { ...current, watched: Object.fromEntries(kept) }
+  }
+  // A queued identity also reveals what was watched. Remove orphaned keys
+  // even when an older version already discarded the corresponding rows.
+  const sync = current.accountSync
+  if (sync?.pending.length) {
+    const kept = new Set(current.history.map(momentIdentity))
+    const pending = sync.pending.filter(key => sync.enabled && kept.has(key))
+    if (pending.length !== sync.pending.length) current = { ...current, accountSync: { ...sync, pending } }
+  }
+  return current
 }
 /**
  * Idempotent per channel, stream (or VOD) and whole second, like the hosted
@@ -179,6 +206,18 @@ export function noteFirstSignIn(data: PersonalData, accountId: string, answer?: 
   const answered = Object.fromEntries(Object.entries({ ...current.answered, ...(answer ? { [accountId]: answer } : {}) }).filter(([id]) => seen.includes(id)))
   return { ...data, firstSignIn: { seen, answered } }
 }
+/** One more minute of a stream's replay watched; touching minutes join into one range. */
+export function addWatchedMinute(data: PersonalData, stream: string, minute: number, now: number): PersonalData {
+  if (!data.preferences.captureHistory) return data
+  const ranges: Array<[number, number]> = []
+  for (const [from, to] of [...data.watched?.[stream]?.ranges ?? [], [minute, minute] as [number, number]].sort((a, b) => a[0] - b[0])) {
+    const last = ranges[ranges.length - 1]
+    if (last && from <= last[1] + 1) last[1] = Math.max(last[1], to)
+    else ranges.push([from, to])
+  }
+  const others = Object.entries(data.watched ?? {}).filter(([id]) => id !== stream).sort((a, b) => b[1].at - a[1].at).slice(0, WATCHED_STREAMS - 1)
+  return { ...data, watched: { ...Object.fromEntries(others), [stream]: { at: now, ranges: ranges.slice(0, WATCHED_RANGES) } } }
+}
 export function recordWatched(data: PersonalData, moment: LibraryMoment, epoch: number, now: number): PersonalData {
   const next = prunePersonalData(data, now)
   if (!data.preferences.captureHistory || data.epoch !== epoch) return next
@@ -212,27 +251,39 @@ export async function deletePersonal(scope: string): Promise<void> {
     })
   } finally { db.close() }
 }
+/**
+ * Reads one scope's record, or changes it, in one read-and-write transaction.
+ * A read that meets an expired watch also takes it out of storage.
+ */
 export async function personalTransaction(scope: string, update?: (data: PersonalData) => PersonalData): Promise<PersonalData> {
   const db = await database()
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction('personal', update ? 'readwrite' : 'readonly')
+      // Expiry and concurrent saves must share the same atomic read/write.
+      // Reading an unchanged (or missing) scope never issues a put.
+      const tx = db.transaction('personal', 'readwrite')
       const store = tx.objectStore('personal')
       const request = store.get(scope)
-      let data: PersonalData
+      let data: PersonalData | undefined
       let failure: unknown
       request.onsuccess = () => {
         try {
-          data = prunePersonalData(request.result ?? emptyPersonalData(), Date.now())
+          const stored = request.result ?? emptyPersonalData()
+          const now = Date.now()
+          data = prunePersonalData(stored, now)
           if (update) {
-            data = update(data)
-            if (new TextEncoder().encode(JSON.stringify(data)).length > 2 * 1048576) throw new Error('Local data allowance reached. Export and remove notes or clear history.')
-            store.put(data, scope)
+            data = prunePersonalData(update(data), now)
+            // Only a change can go over. A prune only makes the record smaller,
+            // so the allowance never keeps an expired watch in storage.
+            if (data !== stored && new TextEncoder().encode(JSON.stringify(data)).length > 2 * 1048576) throw new Error('Local data allowance reached. Export and remove notes or clear history.')
           }
+          if (data !== stored) store.put(data, scope)
         } catch (error) { failure = error; tx.abort() }
       }
-      tx.oncomplete = () => resolve(data)
-      tx.onerror = tx.onabort = () => reject(failure ?? tx.error ?? new Error('Local storage unavailable'))
+      tx.oncomplete = () => resolve(data!)
+      // A read whose prune could not be written still shows nothing expired;
+      // the next read tries again. A change that was not saved always says so.
+      tx.onerror = tx.onabort = () => !update && data ? resolve(data) : reject(failure ?? tx.error ?? new Error('Local storage unavailable'))
     })
   } finally { db.close() }
 }

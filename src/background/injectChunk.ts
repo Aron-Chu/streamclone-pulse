@@ -7,11 +7,12 @@ import { getMomentPicturesEnabled } from '../shared/storage.ts'
  * - AFTERGLOW_SCRIPT: the Afterglow header look, when a Supporter's header shows it;
  * - WALLPAPER_SCRIPT: the wallpaper engine, when a Supporter's panel shows a wallpaper;
  * - WALLPAPER_CITY_SCRIPT: Emote City's drawing, when that engine first draws Emote City;
+ * - WALLPAPER_SCENES_SCRIPT: the six redrawn wallpapers, when that engine first draws one of them;
  * - MOMENT_FRAMES_SCRIPT: moment pictures, so Pulse can hand it empty picture slots
  *   (nothing is injected while Moment pictures is off in Settings);
  * - CATCH_ME_UP_SCRIPT: Catch me up, so a stream recap can hand it an empty slot;
  * - SETTINGS_WINDOW_SCRIPT, RECAP_SCRIPT, ARRANGE_SCRIPT: the Settings window,
- *   the recap views and Arrange, the first time the panel shows them;
+ *   the recap views (with RECAP_BEST_FILE) and Arrange, the first time the panel shows them;
  * - TOP_SLOT_SCRIPT: the top of the live panel (the emote tube and its widgets);
  * - MY_MOMENTS_SCRIPT: My Moments in the panel, the first time its bookmark is used;
  * - ISLANDS_SCRIPT: the Add sheet's extras (Versus usual, Chat range, Will it last?,
@@ -19,14 +20,18 @@ import { getMomentPicturesEnabled } from '../shared/storage.ts'
  * - STREAMERS_SCRIPT: Your streamers, when that widget is on the top;
  * - TOP_MORE_SCRIPT: the top's smaller widgets (Also in this game, Chant now,
  *   While you were away, Next moment), the first time one shows;
- * - CLIP_PRESS_SCRIPT: the press of Twitch's own Clip control, when the pointer or
- *   focus first reaches the bar's Clip button;
  * - AWAY_CARD_SCRIPT: the Chat tab's While you were away card, the first time it shows.
+ * - CHAT_PAGE_SCRIPT: Settings > Chat, when the Settings window opens;
+ * - GLASS_SCRIPT: the panel's glass bar and Stream light, once the panel is on the page.
+ * - LIVE_CARDS_SCRIPT: Catch up, the card that reacts to a spike, and the Mini dock.
+ * - MOTION_SCRIPT: how the panel moves, once the panel is on the page.
+ * - THEATRE_CHAT_SCRIPT: see-through chat over the video in theatre mode, once someone turns it on.
  */
 export const HOSTED_CHUNK_FILES = {
   AFTERGLOW_SCRIPT: 'content/afterglow.js',
   WALLPAPER_SCRIPT: 'content/wallpaper.js',
   WALLPAPER_CITY_SCRIPT: 'content/wallpaper-city.js',
+  WALLPAPER_SCENES_SCRIPT: 'content/wallpaper-scenes.js',
   MOMENT_FRAMES_SCRIPT: 'content/moment-frames.js',
   CATCH_ME_UP_SCRIPT: 'content/catch-me-up.js',
   SETTINGS_WINDOW_SCRIPT: 'content/settings-window.js',
@@ -37,9 +42,16 @@ export const HOSTED_CHUNK_FILES = {
   ISLANDS_SCRIPT: 'content/islands.js',
   STREAMERS_SCRIPT: 'content/streamers.js',
   TOP_MORE_SCRIPT: 'content/top-more.js',
-  CLIP_PRESS_SCRIPT: 'content/clip-press.js',
   AWAY_CARD_SCRIPT: 'content/away-card.js',
+  CHAT_PAGE_SCRIPT: 'content/chat-page.js',
+  GLASS_SCRIPT: 'content/glass.js',
+  LIVE_CARDS_SCRIPT: 'content/live-cards.js',
+  THEATRE_CHAT_SCRIPT: 'content/theatre-chat.js',
+  MOTION_SCRIPT: 'content/motion.js',
 } as const
+
+/** Put in just before the recap, in the same injection, so the recap opens with its cover already there (src/shared/recapBestContract.ts). */
+export const RECAP_BEST_FILE = 'content/recap-best.js'
 
 export type HostedChunkType = keyof typeof HOSTED_CHUNK_FILES
 export type ChunkScripting = { executeScript: (injection: chrome.scripting.ScriptInjection<unknown[], unknown>) => Promise<unknown> }
@@ -102,7 +114,7 @@ export const BUILD_CHANGED_NOTE = 'Reload StreamPulse in your extensions page, t
 export type ChunkResult = boolean | 'stale'
 
 /**
- * Injects one fixed file into the asking tab, in the frame that asked, in the
+ * Injects one fixed file (or a fixed pair, in order) into the asking tab, in the frame that asked, in the
  * extension's isolated world (the one its content scripts share), so the panel
  * can call what it registers. The file comes from the table above; the message
  * carries nothing a page could steer. False without a sending tab or when the
@@ -111,14 +123,14 @@ export type ChunkResult = boolean | 'stale'
 export async function injectChunk(
   scripting: ChunkScripting,
   sender: chrome.runtime.MessageSender,
-  file: string,
+  file: string | string[],
   buildMatches: () => Promise<boolean> = packagedBuildMatches,
 ): Promise<ChunkResult> {
   const tabId = sender.tab?.id
   if (typeof tabId !== 'number' || tabId < 0) return false
   if (!(await buildMatches())) return 'stale'
   try {
-    await scripting.executeScript({ target: { tabId, frameIds: [sender.frameId ?? 0] }, world: 'ISOLATED', files: [file] })
+    await scripting.executeScript({ target: { tabId, frameIds: [sender.frameId ?? 0] }, world: 'ISOLATED', files: [file].flat() })
     return true
   } catch {
     return false
@@ -134,5 +146,5 @@ export async function injectHostedChunk(
 ): Promise<ChunkResult> {
   if (typeof sender.tab?.id !== 'number' || sender.tab.id < 0) return false
   if (type === 'MOMENT_FRAMES_SCRIPT' && !(await momentPicturesEnabled().catch(() => false))) return false
-  return injectChunk(scripting, sender, HOSTED_CHUNK_FILES[type])
+  return injectChunk(scripting, sender, type === 'RECAP_SCRIPT' ? [RECAP_BEST_FILE, HOSTED_CHUNK_FILES[type]] : HOSTED_CHUNK_FILES[type])
 }

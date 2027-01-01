@@ -101,7 +101,7 @@ describe('Clip via VOD', () => {
     document.body.prepend(stale)
     await vi.advanceTimersByTimeAsync(600)
     expect(press).toHaveBeenCalledTimes(1)
-    expect(press).toHaveBeenCalledWith(expect.any(Function), b)
+    expect(press).toHaveBeenCalledWith(b)
     const close = document.createElement('button')
     close.setAttribute('aria-label', 'Close Clip Editor Popup')
     Object.defineProperty(close, 'offsetWidth', { value: 32 })

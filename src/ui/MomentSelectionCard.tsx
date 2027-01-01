@@ -3,8 +3,8 @@ import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type R
 import { extensionEmoteImageUrls } from '../shared/emoteUrl.ts'
 import type { ExtensionEmote } from '../shared/messages.ts'
 import type { MomentPictureView } from '../shared/momentFramesContract.ts'
-import { useMomentBookmarks, type BookmarkTarget } from './momentBookmarks.tsx'
-import { useMomentPicture, type MomentGame } from './momentPicture.ts'
+import { SelectedReplayClip, useMomentBookmarks, type BookmarkTarget } from './momentBookmarks.tsx'
+import { gameCardArt, useMomentPicture, type MomentGame } from './momentPicture.ts'
 import { markGameArtLoaded } from './gameArt.ts'
 import { formatCount } from './mostReacted.ts'
 import { PulseEmoteImg } from './PulseEmoteImg.tsx'
@@ -85,9 +85,9 @@ export function MomentSelectionCard({
   const [note, setNote] = useState<JumpNote & { key?: string } | null>(null)
   const shownNote = note?.key === contentKey ? note : null
   // With no picture of the moment the card opens on the game's box art, or on
-  // chat's top emote for Just Chatting (its box art says nothing).
-  const art = game?.name.toLowerCase() === 'just chatting' ? undefined : game?.art
+  // chat's top emote for Just Chatting, whose box art says little.
   const emote = topEmotes[0] ? extensionEmoteImageUrls(topEmotes[0], backendUrl)[0] : undefined
+  const art = gameCardArt(game, emote)
   const pictureRef = useMomentPicture<HTMLDivElement>(picture && { ...picture, art, emote })
   const shownKeyRef = useRef(contentKey)
   // The first selection fades in with the card itself; a swap restarts the
@@ -192,6 +192,7 @@ export function MomentSelectionCard({
                   backendUrl={backendUrl}
                   width={18}
                   height={18}
+                  retryKey={contentKey}
                   style={emoteImgStyle}
                   eager
                   showHoverPreview
@@ -220,19 +221,6 @@ export function MomentSelectionCard({
                 {t(jumpLabel) === jumpLabel && jumpLabel.startsWith('Jump ') ? <span>Jump<span className="pulse-sel-jump-where">{jumpLabel.slice(4)}</span></span> : t(jumpLabel)}
               </button>
             ) : null}
-            {onJump && canBookmark ? (
-              <button
-                type="button"
-                className="pulse-action-chip pulse-sel-clip"
-                title={t('Open Twitch’s clip editor at this moment')}
-                aria-label={`${t('Clip')} ${kind} at ${about ? 'about ' : ''}${timeLabel}`}
-                data-moment-inspector-action="clip"
-                onClick={event => {
-                  event.stopPropagation()
-                  bookmarks!.clipReplay(bookmark!.offsetSeconds)
-                }}
-              >{t('Clip')}</button>
-            ) : null}
             {canBookmark ? (
               <button
                 type="button"
@@ -249,6 +237,9 @@ export function MomentSelectionCard({
               >
                 {saved ? '✓ ' : ''}{t(saved ? 'Saved' : 'Save')}
               </button>
+            ) : null}
+            {onJump && bookmark && bookmarks?.canSave ? (
+              <SelectedReplayClip replay={bookmarks.replay} offset={bookmark.offsetSeconds} about={about} />
             ) : null}
             {onJump ? (
               // One line under the buttons, in the space the card already keeps: cut with "…", the whole text in its title.
@@ -279,7 +270,8 @@ function ActivityFigures({ line }: { line: string }) {
         return (
           <Fragment key={index}>
             {index > 0 ? ' · ' : null}
-            {figure ? <><b className="pulse-sel-fig">{figure[1]}</b>{figure[2]}</> : part}
+            {/* A figure and its unit wrap together. */}
+            {figure ? <span style={{ whiteSpace: 'nowrap' }}><b className="pulse-sel-fig">{figure[1]}</b>{figure[2]}</span> : part}
           </Fragment>
         )
       })}

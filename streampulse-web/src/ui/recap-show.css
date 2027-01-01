@@ -1,0 +1,179 @@
+/* One stream's recap (scripts/recap-pilot.mjs, board one-site-board-20261229, pick "Show page").
+   In the entry stylesheet, so the served page has its look before any code runs. */
+.recap-show { --gap: clamp(40px, 5vw, 64px); --ground: var(--bg-base); position: relative; color: var(--text-muted); font-size: 1rem; line-height: 1.5; }
+.recap-show :is(h1, h2, p, ul, ol) { margin: 0; padding: 0; }
+.recap-show :is(ul, ol) { list-style: none; }
+.recap-show :is(h1, h2) { color: var(--text-primary); font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+.recap-show h2 { font-size: 1.25rem; }
+.recap-show :is(time, b, .recap-show__chart, .recap-show__used span) { font-variant-numeric: tabular-nums; }
+/* The analytics stylesheet has .sr-only too, but it comes later than this page. */
+.recap-show .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.recap-show__emote { display: block; height: auto; object-fit: contain; }
+.recap-show a:focus-visible, .recap-show summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+/* Until the hub loads, the served copy and then the boot copy keep the hub frame's gutter and width
+   (figma-analytics.css), so the browser never reports the hub's copy as a new, larger paint. */
+#root > .recap-show, #root > [data-reviewed-recap-mounted] > div > .recap-show { margin-inline: calc(max(0px, (100% - 1820px) / 2) + 24px); }
+/* The picture runs edge to edge; the page never scrolls sideways for it. */
+#root:has(.recap-show) { overflow-x: clip; }
+.figma-analytics__main:has(.recap-show) { overflow-x: visible; }
+.hub-sec--console > [data-reviewed-recap-mounted]:has(.recap-show) { margin-block: 0 clamp(24px, 4vw, 48px); }
+
+.recap-show__hero { position: relative; isolation: isolate; display: flex; align-items: flex-end; min-height: 620px; padding: 64px 0 110px; scroll-margin-top: 72px; }
+.recap-show__art { position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); overflow: hidden; background: linear-gradient(90deg, var(--ground) 24%, var(--tone)); }
+.recap-show__art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--ground) 34%, color-mix(in srgb, var(--ground) 45%, transparent) 58%, transparent), linear-gradient(0deg, var(--ground), transparent 42%); }
+.recap-show__frame { position: absolute; background-size: 500% 1000%; background-repeat: no-repeat; }
+.recap-show__art .recap-show__frame { left: 34%; width: 66%; top: 50%; aspect-ratio: 16 / 9; min-height: 100%; translate: 0 -50%; scale: 1.02; filter: blur(1.5px); }
+.recap-show__lead { max-width: 560px; }
+.recap-show__crumbs { position: absolute; top: 20px; left: 0; display: flex; gap: 8px; font-size: 0.875rem; }
+.recap-show__crumbs a, .recap-show__latest { color: var(--text-muted); }
+.recap-show__crumbs a:hover, .recap-show__latest:hover { color: #fff; }
+.recap-show__face { position: relative; display: grid; flex: none; place-items: center; overflow: hidden; width: 64px; height: 64px; border-radius: 50%; background: #26262b; color: #fff; font-size: 1.25rem; font-weight: 650; }
+.recap-show__face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.recap-show h1 { margin: 14px 0 4px; font-size: 2rem; font-weight: 700; letter-spacing: -0.025em; }
+.recap-show .recap-show__headline { margin: 22px 0 10px; color: #fff; font-size: 2.75rem; font-weight: 700; line-height: 1.06; letter-spacing: -0.03em; text-wrap: balance; }
+.recap-show__headline b { font-weight: inherit; white-space: nowrap; }
+.recap-show .recap-show__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
+.recap-show__actions .btn { gap: 9px; min-height: 44px; }
+.recap-show__actions svg { width: 12px; height: 12px; fill: currentColor; }
+.recap-show__latest { padding: 10px 4px; font-weight: 600; }
+.recap-show__burst > div { display: flex; align-items: flex-end; justify-content: flex-end; }
+.recap-show__burst img:nth-child(1) { order: 3; width: 56px; }
+.recap-show__burst img:nth-child(2) { order: 2; width: 40px; }
+.recap-show__burst img:nth-child(3) { width: 30px; }
+.recap-show__hero .recap-show__burst { position: absolute; right: 0; bottom: 120px; text-align: right; }
+.recap-show__hero .recap-show__burst img:nth-child(1) { width: 210px; }
+.recap-show__hero .recap-show__burst img:nth-child(2) { width: 130px; }
+.recap-show__hero .recap-show__burst img:nth-child(3) { width: 90px; }
+.recap-show__hero .recap-show__burst p { margin-top: 12px; color: #fff; font-size: 0.875rem; }
+.recap-show__hero--still { min-height: 540px; }
+
+.recap-show__player { position: absolute; right: 0; top: 16px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; width: min(58%, 836px); }
+.recap-show .recap-show__player p { color: #fff; font-weight: 600; }
+.recap-show__player iframe { grid-column: 1 / -1; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
+.recap-show__hero[data-playing] .recap-show__burst { display: none; }
+
+.recap-show__row { position: relative; display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 16px; margin-top: -70px; }
+.recap-show__card { position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: var(--tone); color: #fff; scroll-margin-top: 90px; }
+.recap-show__card .recap-show__frame { z-index: -1; inset: 0; }
+.recap-show__card::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(180deg, transparent 35%, rgb(5 5 7 / 0.8) 64%, rgb(5 5 7 / 0.94)); }
+/* With no replay there is no picture to give room to. */
+.recap-show__card--still { aspect-ratio: auto; min-height: 148px; }
+.recap-show__card--still::before { content: none; }
+/* A light edge, or a black emote is lost on these dark grounds. */
+:is(.recap-show__pin, .recap-show__burst) img { filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.55)); }
+.recap-show__card .recap-show__burst { position: absolute; top: 12px; right: 12px; }
+.recap-show__card > p { position: absolute; left: 16px; right: 16px; bottom: 14px; display: grid; gap: 2px; font-size: 0.875rem; pointer-events: none; }
+.recap-show__card > p b { font-size: 1.625rem; font-weight: 750; line-height: 1.1; letter-spacing: -0.03em; }
+:is(.recap-show__play, .recap-show__open) { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 12px; }
+.recap-show__open:hover ~ p b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.recap-show :is(.recap-show__play, .recap-show__open):focus-visible { outline-offset: -4px; border-radius: 12px; }
+.recap-show__play span { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #fff; }
+.recap-show__play:hover span { background: #e4e4e7; }
+.recap-show__play svg { width: 20px; height: 20px; margin-left: 3px; fill: #0a0a0c; }
+.recap-show :target:not(.recap-show__hero) { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.recap-show__whole { padding: 18px 20px; border-radius: 12px; background: #121214; }
+.recap-show__whole h2 { font-size: 1rem; }
+.recap-show__whole p { margin-top: 6px; font-size: 0.875rem; }
+.recap-show__chart { --plot: 72px; position: relative; height: 154px; color: var(--text-muted); font-size: 0.8125rem; }
+.recap-show__plot { position: absolute; inset: auto 0 26px; height: var(--plot); }
+.recap-show__plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.recap-show__area { fill: color-mix(in srgb, var(--accent) 13%, transparent); }
+.recap-show__line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.recap-show__dot { position: absolute; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #121214; translate: -50% -50%; }
+.recap-show__pin { position: absolute; left: clamp(18px, var(--x), calc(100% - 18px)); bottom: calc(36px + var(--y) / 100 * var(--plot)); display: grid; min-height: 24px; align-items: center; translate: -50% 0; }
+.recap-show__pin img { width: 36px; height: 36px; }
+.recap-show__pin--top { left: clamp(23px, var(--x), calc(100% - 23px)); }
+.recap-show__pin--top img { width: 46px; height: 46px; }
+.recap-show__chart--times .recap-show__pin { left: clamp(26px, var(--x), calc(100% - 26px)); color: var(--text-primary); font-weight: 600; }
+.recap-show__chart--flat { --plot: 8px; height: 92px; }
+.recap-show__chart--flat .recap-show__plot { border-radius: 4px; background: #26262b; }
+.recap-show__from, .recap-show__to { position: absolute; bottom: 0; }
+.recap-show__from { left: 0; }
+.recap-show__to { right: 0; }
+
+.recap-show section:not(.recap-show__whole) { margin-top: var(--gap); }
+.recap-show section:not(.recap-show__whole) > h2 { margin-bottom: 18px; }
+.recap-show__two { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; }
+.recap-show__used ol { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 24px clamp(20px, 4vw, 56px); }
+.recap-show__used li { display: grid; justify-items: center; gap: 2px; }
+.recap-show__used img { width: calc(var(--scale) * 138px); max-height: 138px; margin-bottom: 10px; }
+.recap-show__used b { color: var(--text-primary); }
+.recap-show__others li { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: baseline; padding: 13px 0; border-top: 1px solid var(--border); font-size: 0.9375rem; }
+.recap-show__others li:first-child { padding-top: 0; border: 0; }
+.recap-show__others :is(a, b) { color: var(--text-primary); font-weight: 650; }
+.recap-show__others a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.recap-show__more ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.recap-show__more a { display: block; color: inherit; }
+.recap-show__more a:hover .recap-show__who > b { text-decoration: underline; text-underline-offset: 3px; }
+.recap-show__poster { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 16 / 10; border-radius: 10px; }
+.recap-show__poster img { width: 42%; height: 60%; translate: 0 -6%; }
+.recap-show__poster b { position: absolute; left: 12px; bottom: 9px; color: #fff; font-size: 1.25rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+.recap-show__who { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.recap-show__who > b { color: var(--text-primary); }
+.recap-show__who .recap-show__face { width: 28px; height: 28px; font-size: 0.6875rem; }
+
+.recap-show__about { max-width: 76ch; }
+.recap-show section.recap-show__about > h2 { margin-bottom: 8px; font-size: 1rem; }
+.recap-show__about > p + p { margin-top: 10px; }
+.recap-show__about details { margin-top: 10px; }
+.recap-show__about summary { width: fit-content; padding: 4px 0; color: var(--text-primary); cursor: pointer; }
+.recap-show .recap-show__links { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 12px; }
+.recap-show__links a, .recap-show__whole p a { color: var(--accent); }
+/* Inside a sentence, colour alone is not enough to see a link (WCAG 1.4.1). */
+.recap-show__whole p a { text-decoration: underline; text-underline-offset: 3px; }
+.recap-show__links a { padding-block: 4px; }
+.recap-show :is(.recap-show__links, .recap-show__whole p) a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 1100px) {
+  .recap-show__row { grid-template-columns: 1fr 1fr; }
+  .recap-show__whole { grid-column: 1 / -1; }
+  .recap-show__two { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+/* No room for Twitch's player beside the words: play opens Twitch (recapShowPlayer.ts). */
+@media (max-width: 899px) {
+  .recap-show__here { display: none; }
+  .recap-show__here + .btn { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+}
+@media (scripting: none) { .recap-show__here { display: none; } }
+/* No room for them beside the sentence: the emotes sit above it, small. */
+@media (max-width: 1023px) {
+  .recap-show__hero .recap-show__burst { top: 16px; bottom: auto; }
+  .recap-show__hero .recap-show__burst img:nth-child(1) { width: 92px; }
+  .recap-show__hero .recap-show__burst img:nth-child(2) { width: 56px; }
+  .recap-show__hero .recap-show__burst img:nth-child(3) { width: 40px; }
+  .recap-show__more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 719px) {
+  #root > .recap-show, #root > [data-reviewed-recap-mounted] > div > .recap-show { margin-inline: 16px; }
+  .recap-show__hero { min-height: 560px; padding: 160px 0 16px; }
+  .recap-show__hero--still { min-height: 0; }
+  .recap-show__art { background: linear-gradient(0deg, var(--ground) 40%, var(--tone)); }
+  .recap-show__art::after { background: linear-gradient(180deg, color-mix(in srgb, var(--ground) 80%, transparent) 36px, transparent 84px), linear-gradient(0deg, var(--ground) calc(100% - 220px), transparent); }
+  .recap-show__crumbs a { color: var(--text-primary); }
+  .recap-show__art .recap-show__frame { left: 0; top: 0; width: 100%; min-height: 0; translate: none; }
+  .recap-show__crumbs { top: 12px; }
+  .recap-show__lead .recap-show__face { width: 48px; height: 48px; font-size: 1rem; }
+  .recap-show h1 { font-size: 1.625rem; }
+  .recap-show .recap-show__headline { margin: 14px 0 6px; font-size: 2rem; }
+  .recap-show__row { grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
+  .recap-show__card { min-height: 0; }
+  .recap-show__card--still { min-height: 88px; }
+  .recap-show__chart:not(.recap-show__chart--flat) { --plot: 56px; height: 142px; }
+  .recap-show__pin--wide { display: none; }
+  .recap-show__used ol { gap: 20px 24px; }
+  .recap-show__used img { width: calc(var(--scale) * 92px); max-height: 92px; }
+  .recap-show__poster b { left: 10px; bottom: 7px; font-size: 1.0625rem; }
+  .recap-show__who { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 8px; }
+  .recap-show__who .recap-show__face { grid-row: span 2; }
+  .recap-show__who > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 300px) { .recap-show__more ul { grid-template-columns: minmax(0, 1fr); } }
+/* High contrast drops backgrounds, and here they are the pictures and the chart. */
+@media (forced-colors: active) {
+  :is(.recap-show__frame, .recap-show__art, .recap-show__card, .recap-show__poster, .recap-show__play span) { forced-color-adjust: none; }
+  .recap-show__dot { background: CanvasText; box-shadow: none; }
+  .recap-show__line { stroke: CanvasText; }
+}

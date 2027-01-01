@@ -110,6 +110,9 @@ const MASTER = [
   'https://vod.example.ttvnw.net/abc/audio_only/index-dvr.m3u8',
 ].join('\n')
 
+/** A VOD Twitch made no smaller renditions of, at the TS fixture's own rate. */
+const SOURCE_ONLY = MASTER.split('\n').slice(0, 3).join('\n').replace('BANDWIDTH=8000000', 'BANDWIDTH=135000')
+
 function mediaPlaylist(segments: number, ended: boolean, mp4: boolean): string {
   return [
     '#EXTM3U',
@@ -151,16 +154,21 @@ function twitch(options: { variants?: string; segments?: number; ended?: boolean
 
 /** A stand-in WebCodecs decoder: each chunk comes out as a frame with the chunk's timestamp. */
 let configured: VideoDecoderConfig[] = []
+/** The software decoder refuses the video, as Chrome's does for some streamers' own full-size video. */
+let softwareFails = false
 let decoded: EncodedVideoChunk[] = []
 let closedFrames = 0
+let frameSize = { displayWidth: 284, displayHeight: 160 }
 
 beforeEach(() => {
   fetched = []
   ranges = []
   pulled = 0
+  softwareFails = false
   configured = []
   decoded = []
   closedFrames = 0
+  frameSize = { displayWidth: 284, displayHeight: 160 }
   class Decoder {
     state = 'unconfigured'
     constructor(private readonly init: VideoDecoderInit) {}
@@ -168,8 +176,14 @@ beforeEach(() => {
     configure(config: VideoDecoderConfig) { configured.push(config); this.state = 'configured' }
     decode(chunk: EncodedVideoChunk) { decoded.push(chunk) }
     async flush() {
+      if (softwareFails && configured.at(-1)?.hardwareAcceleration === 'prefer-software') {
+        decoded.length = 0
+        this.state = 'closed'
+        this.init.error(new DOMException('Decoding error.', 'EncodingError'))
+        throw new DOMException('Decoding error.', 'EncodingError')
+      }
       for (const chunk of decoded) {
-        this.init.output({ timestamp: chunk.timestamp, displayWidth: 284, displayHeight: 160, close: () => { closedFrames++ } } as unknown as VideoFrame)
+        this.init.output({ timestamp: chunk.timestamp, ...frameSize, close: () => { closedFrames++ } } as unknown as VideoFrame)
       }
     }
     close() { this.state = 'closed' }
@@ -258,14 +272,38 @@ describe('vodFrameInPage', () => {
     expect(decoded).toHaveLength(15)
   })
 
-  it('asks for 360p for a card, and never reads a rendition taller than 480p', async () => {
+  it('asks for 360p for a card, and a row reads no rendition taller than 480p', async () => {
     twitch()
     await vodFrameInPage('2906185983', 5, 360)
     expect(fetched).toContain('https://vod.example.ttvnw.net/abc/360p30/0.ts')
 
-    twitch({ variants: MASTER.split('\n').slice(0, 3).join('\n') })
+    twitch({ variants: SOURCE_ONLY })
     expect(await vodFrameInPage('2906185984', 5, 160)).toEqual({ error: 'no_small_rendition' })
     expect(fetched.filter(url => url.endsWith('.ts'))).toEqual(['https://vod.example.ttvnw.net/abc/360p30/0.ts'])
+  })
+
+  it.each([false, true])('gives a card the nearest segment’s first frame, at 360p, of a VOD with only full size (MP4: %s)', async mp4 => {
+    frameSize = { displayWidth: 1920, displayHeight: 1080 }
+    const data = twitch({ variants: SOURCE_ONLY, mp4 })
+    const vod = mp4 ? '2906185998' : '2906185997'
+    const ext = mp4 ? 'mp4' : 'ts'
+    const read = () => fetched.filter(url => new RegExp(`/\\d+\\.${ext}$`).test(url)).map(url => url.split('/').pop())
+    // 24 s is nearer the segment that starts at 20 s; 26 s nearer the next one's 30 s.
+    expect(await vodFrameInPage(vod, 24, 360)).toEqual({ image: 'data:image/jpeg;base64,/9j/2Q==', width: 640, height: 360, at: 20 })
+    expect(await vodFrameInPage(vod, 26, 360)).toMatchObject({ at: 30 })
+    // The last segment has no next one.
+    expect(await vodFrameInPage(vod, 59, 360)).toMatchObject({ at: 50 })
+    expect(read()).toEqual([`2.${ext}`, `3.${ext}`, `5.${ext}`])
+    // Only the segment's opening is read, and only its first keyframe decoded.
+    expect(pulled / 3).toBeLessThan(data.length * 0.2)
+    expect(decoded.map(chunk => chunk.type)).toEqual(['key', 'key', 'key'])
+  })
+
+  it('decodes with the browser’s default decoder what its software one refuses', async () => {
+    softwareFails = true
+    twitch({ variants: SOURCE_ONLY })
+    expect(await vodFrameInPage('2906185996', 24, 360)).toMatchObject({ at: 20 })
+    expect(configured.map(config => config.hardwareAcceleration)).toEqual(['prefer-software', 'no-preference'])
   })
 
   it('reads a VOD Twitch is still recording, and says when the second is not recorded yet', async () => {

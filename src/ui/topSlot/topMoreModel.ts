@@ -1,4 +1,5 @@
 import { displayMomentReasonLabel, reactionLeadInOffset, type LiveHeatPoint } from '@streampulse/pulse-core'
+import { readEmote, type ChatEmote } from '../../content/readEmote.ts'
 import type { PulsePayload } from '../../shared/messages.ts'
 
 /**
@@ -6,7 +7,7 @@ import type { PulsePayload } from '../../shared/messages.ts'
  * panel already has. Pure, so each rule is tested on its own.
  */
 
-/** Chant now: this many identical messages in a row is a chant (the chat effects rule). */
+/** Chat's chanting: this many identical messages in a row is a chant (the chat effects rule). */
 export const CHANT_MIN = 3
 /** While you were away: shown only after this long away. */
 export const AWAY_MS = 5 * 60_000
@@ -17,35 +18,50 @@ const LINE = '.chat-line__message, .seventv-message'
 const BODY = '[data-a-target="chat-line-message-body"], .message'
 const BODY_7TV = '.seventv-chat-message-body-text'
 const EMOTE = 'img.chat-line__message--emote, img.chat-image, img.seventv-chat-emote, img.bttv-emote, img.ffz-emote'
+/** Who said it: Twitch, BTTV and FFZ, then 7TV. */
+const AUTHOR = '.chat-author__display-name, .seventv-chat-user-username'
 /** Twitch and 7TV mark removed messages. */
 const DELETED = '[class*="deleted"]'
 /** The invisible characters chat tools add to a repeated message (the chat effects rule). */
 const INVISIBLE = /[\u034f\u180e\u200b-\u200d\u2060\u{e0000}-\u{e007f}]/gu
 
+/** A piece of a message: words, or an emote. */
+export type ChantPart = string | ChatEmote
+
 /**
- * A chat line's message as typed, with each emote as its name; '' for a
- * removed message or a node that is not a line. Chat effects' drawn copies
- * (`.sp-fx`, aria-hidden) are skipped, so an effect never changes what counts.
+ * A chat line's message in order, words and emotes; empty for a removed
+ * message or a node that is not a line. Chat effects' drawn copies (`.sp-fx`,
+ * aria-hidden) are skipped, so an effect never changes what counts.
  */
-export function chantText(node: Element): string {
+export function chantParts(node: Element): ChantPart[] {
   const line = node.matches(LINE) ? node : node.querySelector(LINE)
-  if (!line || line.matches(DELETED) || line.querySelector(DELETED)) return ''
+  if (!line || line.matches(DELETED) || line.querySelector(DELETED)) return []
   const body = line.querySelector(line.matches('.seventv-message') ? BODY_7TV : BODY)
-  if (!body) return ''
-  let text = ''
+  if (!body) return []
+  const parts: ChantPart[] = []
   const walk = (parent: Node): void => {
     for (const child of Array.from(parent.childNodes)) {
-      if (child.nodeType === 3) text += child.nodeValue ?? ''
+      if (child.nodeType === 3) {
+        const last = parts.length - 1
+        if (typeof parts[last] === 'string') parts[last] += child.nodeValue ?? ''
+        else parts.push(child.nodeValue ?? '')
+      }
       else if (child.nodeType === 1) {
         const el = child as Element
-        if (el.matches(EMOTE)) text += ` ${el.getAttribute('alt') ?? ''} `
+        if (el.matches(EMOTE)) parts.push({ name: el.getAttribute('alt') ?? '', src: readEmote(el)?.src })
         else if (!el.classList.contains('sp-fx') && el.getAttribute('aria-hidden') !== 'true') walk(el)
       }
     }
   }
   walk(body)
-  return text.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim()
+  return parts
+    .map(part => typeof part === 'string' ? part.replace(INVISIBLE, '').replace(/\s+/g, ' ') : part)
+    .filter(part => typeof part !== 'string' || part.trim())
 }
+
+/** The message as typed, with each emote as its name. */
+export const chantText = (parts: readonly ChantPart[]): string =>
+  parts.map(part => typeof part === 'string' ? part : ` ${part.name} `).join('').replace(/\s+/g, ' ').trim()
 
 export type Chant = { text: string; n: number }
 
@@ -63,6 +79,59 @@ export function chantRun() {
     else run = { text, n: text ? 1 : 0 }
     key = next
     return run
+  }
+}
+
+/** What a chant's tile draws: its emotes, each once, when it is only emotes with pictures; else null, and the words go in a chat bubble. */
+export function chantEmotes(parts: readonly ChantPart[]): ChatEmote[] | null {
+  const emotes = new Map<string, ChatEmote>()
+  for (const part of parts) {
+    if (typeof part === 'string' || !part.src) return null
+    emotes.set(part.name, part)
+  }
+  return [...emotes.values()].slice(0, 3)
+}
+
+/** Chat's voting: a vote is this fresh for this long, and it takes this many fresh ones to start and to stay. */
+const VOTE_MS = 15_000
+const VOTE_START = 8
+const VOTE_STAY = 3
+/** Each side needs this many before it is a vote and not a chant of 1s. */
+const VOTE_SIDE = 2
+
+export type Vote = { ones: number; twos: number }
+
+/**
+ * Chat's voting: "1 for yes, 2 for no". A line that is only 1s or only 2s is a
+ * vote. It starts once eight come within 15 seconds, both sides among them and at
+ * least a third of what chat says; then each viewer's last vote counts, until
+ * votes stop coming. Names are held only while a vote may be on, and go nowhere.
+ */
+export function chatVote() {
+  let recent: { at: number; side?: '1' | '2'; who: string }[] = []
+  let votes: Map<string, '1' | '2'> | null = null
+  let unnamed = 0
+  return (lines: readonly Element[], now: number): Vote | null => {
+    for (const node of lines) {
+      const text = chantText(chantParts(node))
+      if (!text) continue
+      const side = /^([12])(?: ?\1)*$/.exec(text)?.[1] as '1' | '2' | undefined
+      const line = { at: now, side, who: (side && node.querySelector(AUTHOR)?.textContent?.trim()) || `#${unnamed++}` }
+      recent.push(line)
+      if (side) votes?.set(line.who, side)
+    }
+    recent = recent.filter(line => now - line.at < VOTE_MS)
+    const fresh = recent.filter(line => line.side)
+    if (fresh.length < VOTE_STAY) votes = null
+    if (!votes) {
+      const start = new Map(fresh.map(line => [line.who, line.side!]))
+      const sides = [...start.values()]
+      const ones = sides.filter(side => side === '1').length
+      if (sides.length < VOTE_START || Math.min(ones, sides.length - ones) < VOTE_SIDE || fresh.length * 3 < recent.length) return null
+      votes = start
+    }
+    const ones = [...votes.values()].filter(side => side === '1').length
+    return { ones, twos: votes.size - ones }
   }
 }
 

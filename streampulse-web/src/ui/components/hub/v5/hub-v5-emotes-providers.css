@@ -1,0 +1,122 @@
+/*
+ * Providers, under Trending on the Emotes page (HubV5EmoteProviders): a card
+ * as Trending's, on the hub's tokens (hub-d3-tokens.css). Provider colours and
+ * marks are the map's (--emp-prov-*, hub-v5-emotes-map.css). No text under
+ * 12 px. Motion: a bar glides to its new length when a poll moves it (transform
+ * only); reduced motion keeps none.
+ */
+.hub-v5 .hv5-epv {
+  --epv-cols: minmax(0, 76px) minmax(0, 1fr) 52px;
+  position: relative;
+  margin-top: 16px;
+  padding: 14px 18px 12px;
+  border: 1px solid var(--sp-line);
+  border-radius: var(--sp-r);
+  background: var(--sp-panel);
+}
+.hub-v5 .hv5-epv[data-hour] { --epv-cols: minmax(0, 76px) minmax(0, 1fr) 52px 64px; }
+.hub-v5 .hv5-epv :is(*, *::before, *::after) { box-sizing: border-box; }
+.hub-v5 .hv5-epv :is(h2, p) { margin: 0; }
+
+/* the heading, and the two columns' names over their figures */
+.hv5-epv-head {
+  display: grid;
+  grid-template-columns: var(--epv-cols);
+  column-gap: 12px;
+  align-items: baseline;
+}
+.hub-v5 .hv5-epv h2 {
+  grid-column: 1 / 3;
+  font: 600 16px/22px var(--sp-font);
+  letter-spacing: -0.01em;
+  color: var(--sp-text-1);
+}
+.hv5-epv-cols { display: contents; }
+.hv5-epv-cols span {
+  justify-self: end;
+  font: 500 12px/16px var(--sp-font);
+  color: var(--sp-text-3);
+  white-space: nowrap;
+}
+
+/* a row: the provider's mark and name, its share as a bar, its share as a figure, the last hour's share. The
+   hover fill reaches into the card's padding, so the row's own content stays on the card's edges */
+.hv5-epv-list { display: grid; margin-top: 6px; }
+.hub-v5 .hv5-epv .hv5-epv-r {
+  display: grid;
+  grid-template-columns: var(--epv-cols);
+  column-gap: 12px;
+  align-items: center;
+  width: calc(100% + 16px);
+  min-height: 28px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--sp-text-1);
+  font: 500 13px/18px var(--sp-font);
+  letter-spacing: inherit;
+  text-align: left;
+}
+.hub-v5 .hv5-epv button.hv5-epv-r { cursor: pointer; }
+.hub-v5 .hv5-epv button.hv5-epv-r:is(:hover, :focus-visible) { background: var(--sp-raised); }
+.hub-v5 .hv5-epv button.hv5-epv-r:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: 0; }
+.hub-v5 .hv5-epv button.hv5-epv-r[aria-pressed="true"] { background: var(--sp-raised); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
+.hub-v5 .hv5-epv button.hv5-epv-r[aria-disabled="true"] { color: var(--sp-text-3); cursor: default; }
+.hub-v5 .hv5-epv button.hv5-epv-r[aria-disabled="true"]:hover { background: none; }
+
+.hv5-epv-nm { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* the map's marks: Twitch and 7TV a dot, BTTV a ring round a dot, FFZ a square */
+.hv5-epv-nm i { display: block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--fc, var(--sp-text-3)); }
+.hv5-epv-r[data-field="twitch"] { --fc: var(--emp-prov-twitch); }
+.hv5-epv-r[data-field="seventv"] { --fc: var(--emp-prov-seventv); }
+.hv5-epv-r[data-field="bttv"] { --fc: var(--emp-prov-bttv); }
+.hv5-epv-r[data-field="ffz"] { --fc: var(--emp-prov-ffz); }
+.hv5-epv-r[data-field="other"] { --fc: var(--emp-prov-other); }
+.hv5-epv-r[data-field="bttv"] .hv5-epv-nm i { background: radial-gradient(circle closest-side, var(--fc) 40%, transparent 46% 64%, var(--fc) 70%); }
+.hv5-epv-r[data-field="ffz"] .hv5-epv-nm i { border-radius: 1.5px; }
+.hv5-epv-r[aria-disabled="true"] .hv5-epv-nm i { opacity: 0.45; }
+
+/* the whole track is every counted use in the window; a provider with any uses shows at least a sliver */
+.hv5-epv-tr { position: relative; display: block; height: 8px; overflow: hidden; border-radius: 2px; background: var(--sp-step-4); }
+.hv5-epv-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  background: var(--fc);
+  opacity: 0.85;
+  transform: scaleX(var(--w, 0));
+  transform-origin: left;
+}
+.hv5-epv-v {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hv5-epv-hr { color: var(--sp-text-2); font-weight: 400; }
+
+/* one provider is alone on the map: the others step back, as their tiles do. Their bars and marks fade; their words
+   go to text-3 instead (5.85:1 on the panel) — faded to 0.45 they read 4.02:1, and the hour 2.77:1 (call 35). */
+.hv5-epv[data-one] .hv5-epv-r:not([aria-pressed="true"]) :is(.hv5-epv-tr, .hv5-epv-nm i) { opacity: 0.45; }
+.hv5-epv[data-one] .hv5-epv-r:not([aria-pressed="true"]) :is(.hv5-epv-v, .hv5-epv-nm) { color: var(--sp-text-3); }
+.hub-v5 .hv5-epv[data-one] button.hv5-epv-r:not([aria-pressed="true"]):is(:hover, :focus-visible) :is(.hv5-epv-tr, .hv5-epv-nm i) { opacity: 1; }
+.hub-v5 .hv5-epv[data-one] button.hv5-epv-r:not([aria-pressed="true"]):is(:hover, :focus-visible) :is(.hv5-epv-v, .hv5-epv-nm) { color: inherit; }
+.hub-v5 .hv5-epv[data-one] button.hv5-epv-r:not([aria-pressed="true"]):is(:hover, :focus-visible) .hv5-epv-hr { color: var(--sp-text-2); }
+
+.hub-v5 .hv5-epv .hv5-epv-foot { margin-top: 8px; font: 400 12px/16px var(--sp-font); color: var(--sp-text-3); }
+/* its place while the hub read runs: about four rows and the foot */
+.hv5-epv-skel { height: 136px; margin-top: 6px; border-radius: 6px; background: var(--sp-raised); }
+
+@media (max-width: 419px) {
+  .hub-v5 .hv5-epv { padding: 14px 14px 10px; --epv-cols: minmax(0, 72px) minmax(0, 1fr) 48px; }
+  .hub-v5 .hv5-epv[data-hour] { --epv-cols: minmax(0, 72px) minmax(0, 1fr) 48px 64px; }
+  .hv5-epv-head,
+  .hub-v5 .hv5-epv .hv5-epv-r { column-gap: 10px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hv5-epv-fill { transition: transform 280ms var(--sp-ease); }
+  .hv5-epv :is(.hv5-epv-tr, .hv5-epv-nm i) { transition: opacity 140ms var(--sp-ease); }
+  .hv5-epv :is(.hv5-epv-v, .hv5-epv-nm) { transition: color 140ms var(--sp-ease); }
+}

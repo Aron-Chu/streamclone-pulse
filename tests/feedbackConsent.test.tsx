@@ -40,7 +40,7 @@ it('copies only a requested draft and keeps the email and website URLs free of r
   await submit()
   expect(send).not.toHaveBeenCalled()
   expect(writeText).not.toHaveBeenCalled()
-  expect(host.querySelector('select')?.value).toBe('clips')
+  expect(host.querySelector<HTMLInputElement>('input[name=area]')?.value).toBe('clips')
   expect([...host.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual([
     'https://streampulse.stream/feedback', 'https://streampulse.stream/status', 'mailto:feedback@streampulse.stream',
   ])

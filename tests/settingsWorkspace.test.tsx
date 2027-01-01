@@ -225,37 +225,40 @@ describe('the StreamPulse page rows', () => {
     expect(page.querySelector('.pulse-settings-undo-pill')).toBeNull()
   })
 
-  it('lays out Panel as the window does: language, where Pulse sits, then the look, then Reset, with no sample beside it', async () => {
+  it('lays out Panel as the window does: language, where Pulse sits, then the background, then Reset, with no sample beside it', async () => {
     const page = await show('panel', 'chat')
     const panel = page.querySelector('[data-page-rows="panel"]')!
     const cards = panel.querySelectorAll(':scope > .pulse-sw-card')
-    expect(cards).toHaveLength(3)
+    expect(cards).toHaveLength(6)
     expect(cards[0]!.getAttribute('data-sw-row')).toBe('language')
-    const language = cards[0]!.querySelector('select')!
-    expect(language.labels?.[0]?.firstElementChild?.textContent).toBe(ROWS.language.label)
-    expect(Array.from(language.options, option => option.value)).toEqual(['auto', 'en', 'es', 'pt-BR', 'ja', 'zh-TW'])
-    // Where Pulse sits: the three placements, then the chat-closed switch indented as their dependent.
+    const language = cards[0]!.querySelector<HTMLButtonElement>('[role="combobox"]')!
+    expect(language.getAttribute('aria-label')).toContain(ROWS.language.label)
+    expect(language.textContent).toContain('Browser default')
+    // Where Pulse sits: the three placements, then the chat-closed switch in the same card.
     expect(cards[1]!.querySelector('.pulse-sw-ct')?.textContent).toBe(ROWS.placement.label)
     expect(cards[1]!.querySelectorAll('[role="radiogroup"][aria-label="Placement"] .pulse-placement-mini')).toHaveLength(3)
-    expect(switchNamed(cards[1]!, DOCK_LABEL).closest('.pulse-sw-row')?.classList.contains('pulse-sw-indent')).toBe(true)
-    // The look: accent swatches with the chosen name, then the panel title field. No Density (C1).
-    expect(cards[2]!.querySelector('[role="radiogroup"][aria-label="Accent"]')).not.toBeNull()
-    expect(cards[2]!.querySelector('.pulse-settings-choice-name')?.textContent).toBe('Volt')
-    expect(cards[2]!.querySelector('[role="radiogroup"][aria-label="Density"]')).toBeNull()
-    expect(cards[2]!.querySelector('[data-panel-title-row] label')?.textContent).toBe('Panel title')
+    expect(switchNamed(cards[1]!, DOCK_LABEL)).not.toBeNull()
+    // The background, drawn; then the accents, each with its name; then the panel title field. No Density (C1).
+    expect([...cards[2]!.querySelectorAll('[role="radio"] strong')].map(name => name.textContent)).toEqual(['Plain', 'Stream light', 'Wallpaper'])
+    expect(cards[2]!.querySelectorAll('.pulse-look-mini')).toHaveLength(3)
+    expect([...cards[3]!.querySelectorAll('[role="radio"]')].map(choice => choice.textContent)).toEqual(['Calm', 'Lively', 'Still'])
+    expect(cards[4]!.querySelector('[role="radiogroup"][aria-label="Accent"] [aria-checked="true"] strong')?.textContent).toBe('Volt')
+    expect(panel.querySelector('[role="radiogroup"][aria-label="Density"]')).toBeNull()
+    expect(cards[5]!.querySelector('[data-panel-title-row] label')?.textContent).toBe('Panel title')
     // Reset closes the section.
     expect(panel.lastElementChild?.querySelector('button')?.textContent?.trim()).toBe(ROWS.reset.label)
     // No sample panel and no "?" help links (board: one window, no sample).
     expect(page.querySelector('.pulse-settings-preview, .pulse-settings-sample-tag, a.pulse-settings-helpq')).toBeNull()
-    // Chat: chat effects (All · Colours only · Off), then its lesson folded under Show me how (closed).
+    // Chat: one page. Your message on top, then the chat effects switch, then the parts to pick.
     const chat = page.querySelector('[data-page-rows="chat"]')!
-    const effects = chat.querySelector(`[role="radiogroup"][aria-label="${ROWS.chatEffects.label}"]`)!
-    expect([...effects.querySelectorAll('[role="radio"]')].map(option => option.textContent)).toEqual(['All', 'Colours only', 'Off'])
-    const lesson = effects.closest('.pulse-sw-field')?.nextElementSibling as HTMLDetailsElement
-    expect(lesson.tagName).toBe('DETAILS')
-    expect(lesson.hasAttribute('data-chat-effects-tutorial-slot')).toBe(true)
-    expect(lesson.open).toBe(false)
-    expect(lesson.querySelector('summary')?.textContent).toBe('Start a message with a colour or a motion, like gold:wave: GGShow me how›')
+    const effects = chat.querySelector('[data-sw-row="chatEffects"]')!
+    expect(effects.querySelectorAll('input[type="checkbox"]')).toHaveLength(1)
+    const sample = chat.querySelector('[data-chat-page]')!
+    const make = chat.querySelector('.pulse-cp-make')!
+    expect(sample.compareDocumentPosition(effects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(effects.compareDocumentPosition(make) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect([...make.querySelectorAll('[role="tab"] span')].map(tab => tab.textContent)).toEqual(['Colour', 'Motion', 'Frame'])
+    expect(chat.querySelector('details')).toBeNull()
     // Moment pictures lives in Privacy & data only.
     expect(page.textContent).not.toContain(ROWS.momentPictures.label)
   })

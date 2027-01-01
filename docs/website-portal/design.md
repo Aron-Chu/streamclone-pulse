@@ -187,21 +187,23 @@ streampulse-web/
 
 ### 5.5 Theme tokens
 
-Mirror the extension's `src/ui/theme.ts` so all three surfaces share one visual language.
+The site's own tokens, checked against the code on 30 December 2026. The truth is
+`streampulse-web/src/ui/themes/analytics-themes/command-center.css` and
+`themes/analytics-surfaces.css`. The violet palette first planned here was not kept.
 
 | Token | Value | Use |
 |-------|-------|-----|
-| `--bg-base` | `#0a0a0f` | app background |
-| `--bg-surface` | `#14141c` | cards |
-| `--bg-elevated` | `#1d1d28` | hover/elevated |
-| `--violet-500` | `#8b5cf6` | primary/CTA |
-| `--purple-600` | `#7c3aed` | pressed/accent |
-| `--heat-ramp` | `#4c1d95 → #a855f7 → #f97316 → #fbbf24` | heatmap intensity only |
-| `--live` | `#f97316` | LIVE badge |
-| `--text-primary` | `#f4f4f7` | body |
-| `--text-muted` | `#8b8b9e` | secondary / "Collecting" |
+| `--sp-bg` | `#09090b` | page background |
+| `--sp-surface-1`, `-2`, `-3` | see the CSS | cards, nested parts, rows |
+| `--sp-accent` | `#5eead4` | the main button, selection, links |
+| `--sp-accent-strong` | `#99f6e4` | hover on the accent |
+| `--sp-text` | white at 90% | body |
+| `--sp-text-muted` | white at 55% | secondary |
 
-> Orange/yellow is **reserved** for intensity/peak scoring (heatmap ramp + LIVE). Never use it for generic buttons — it must stay semantically "hot".
+Violet appears only as the chat color in charts. Text is Inter. Keep one bright button
+per page.
+
+> Orange is **reserved** for hot moments and rank. Never use it for generic buttons.
 
 ---
 

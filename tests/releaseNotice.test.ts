@@ -66,5 +66,18 @@ describe('release notice', () => {
     await announceRelease('update', '0.3.2')
     expect(local).toEqual({ pulseNews: version, pulseAnnounced: version })
     expect(executeScript.mock.calls.map(([call]) => call.target.tabId)).toEqual([1, 2])
+    expect(executeScript.mock.calls[0]![0].args).toEqual([version, ['StreamPulse updated', CURRENT_RELEASE!.summary, 'Reload', 'Dismiss']])
+  })
+
+  it('keeps the whole notice in the viewer\'s language, because release notes are English', async () => {
+    const executeScript = vi.fn().mockResolvedValue([])
+    vi.stubGlobal('chrome', {
+      runtime: { getManifest: () => ({ version: CURRENT_RELEASE!.version }) },
+      storage: { local: { get: async () => ({}), set: async () => {} }, sync: { get: async () => ({ uiLanguage: 'ja' }) } },
+      tabs: { query: async () => [{ id: 1, url: 'https://www.twitch.tv/a' }] },
+      scripting: { executeScript },
+    })
+    await announceRelease('update', '0.3.3')
+    expect(executeScript.mock.calls[0]![0].args[1]).toEqual(['StreamPulse を更新しました', '再読み込みでライブ統計を再開します。', '再読み込み', '閉じる'])
   })
 })

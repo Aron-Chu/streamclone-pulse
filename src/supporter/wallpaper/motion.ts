@@ -71,30 +71,6 @@ export function install(WP) {
       };
     },
 
-    rain(env) {
-      const drops = [], spl = [], rnd = mulberry(5); let acc = 0;
-      return {
-        step(dt, I, spike) {
-          if (I > 0) { acc += dt * (I * 110 + (spike ? 160 : 0)); while (acc >= 1 && drops.length < 220) { drops.push({ x: rnd() * (env.W + 80) - 40, y: -20 - rnd() * 40, v: 560 + 240 * rnd(), len: 14 + 10 * rnd(), a: .45 + .5 * rnd(), wind: spike ? .28 : .1 }); acc--; } } else acc = 0;
-          for (let i = drops.length - 1; i >= 0; i--) {
-            const d = drops[i], y0 = d.y; d.y += d.v * dt; d.x += d.v * d.wind * dt; if (I === 0) d.a -= dt / FADE;
-            let hit = false;
-            /* Drops that cross a card's top edge in a gap splash on it. */
-            for (const c of env.cards) if (d.x > c.x + 8 && d.x < c.x + c.w - 8 && y0 < c.y && d.y >= c.y) { if (rnd() < .45) { hit = true; if (spl.length < 40) spl.push({ x: d.x, y: c.y - 1, t: 0 }); } break; }
-            if (hit || d.y > env.H + 20 || d.a <= 0) drops.splice(i, 1);
-          }
-          for (let i = spl.length - 1; i >= 0; i--) { spl[i].t += dt; if (spl[i].t > .22 || I === 0) spl.splice(i, 1); }
-        },
-        draw(g) {
-          g.lineCap = 'round';
-          for (const d of drops) { g.strokeStyle = `rgba(185,210,240,${clamp(d.a, 0, 1) * .75})`; g.lineWidth = 1; g.beginPath(); g.moveTo(d.x, d.y); g.lineTo(d.x - d.len * d.wind, d.y - d.len); g.stroke(); }
-          for (const s of spl) { const k = s.t / .22; g.strokeStyle = `rgba(200,220,250,${.7 * (1 - k)})`; g.lineWidth = .8; g.beginPath(); g.ellipse(s.x, s.y, 2 + 5 * k, 1 + 1.5 * k, 0, Math.PI, TAU); g.stroke(); }
-        },
-        settled: () => drops.length === 0 && spl.length === 0,
-        still(g) { const r = mulberry(9); for (let i = 0; i < 70; i++) { const x = r() * env.W, y = r() * env.H, L = 10 + 8 * r(); g.strokeStyle = `rgba(175,200,235,${.25 + .3 * r()})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x - L * .1, y - L); g.stroke(); } },
-      };
-    },
-
     snow(env) {
       const fl = [], rnd = mulberry(3); let acc = 0;
       /* Piles: 3 px columns on each card's top edge, 7 px at most, inside the gap above it. */
@@ -134,44 +110,24 @@ export function install(WP) {
   };
 
   /* A place in the panel's 32 px of open sky, so the picture stands on its own when chat is quiet or motion is off:
-     moonlit snowy peaks with pines, or a city in the rain. Its light runs on behind the header card, which frosts it. */
-  function land(g, C, snow) {
+     moonlit snowy peaks with pines. Its light runs on behind the header card, which frosts it. */
+  function land(g, C) {
     const { w, h, rnd, N } = C, t = new Float32Array(w + 2), at = v => Math.min(1, v / h);
-    vgrad(g, w, h, snow ? [[0, '#0b1530'], [at(30), '#36507c'], [at(48), '#121d33'], [at(130), '#080c17'], [1, '#05070d']]
-      : [[0, '#0b1219'], [at(28), '#2a4250'], [at(48), '#111a22'], [at(130), '#080c11'], [1, '#05070b']]);
-    if (snow) { pinStars(g, w, 26, rnd, w / 6, null, [WHITE, COOL], .8); glow(g, w * .7, 24, 120, [180, 205, 250], .16); }
+    vgrad(g, w, h, [[0, '#0b1530'], [at(30), '#36507c'], [at(48), '#121d33'], [at(130), '#080c17'], [1, '#05070d']]);
+    pinStars(g, w, 26, rnd, w / 6, null, [WHITE, COOL], .8); glow(g, w * .7, 24, 120, [180, 205, 250], .16);
     for (let j = 0; j < 3; j++) {
-      for (let x = 0; x <= w + 1; x++) t[x] = snow ? [33, 35, 37][j] - [30, 13, 5][j] * N.ridge(x / [62, 48, 40][j] + j * 7.3, j * 2.1, 4) : 0;
-      if (snow) {
-        const lo = [[74, 96, 140], [98, 120, 160], [120, 140, 176]][j], f = g.createLinearGradient(0, 10 + j * 9, 0, 44 + j * 10);
-        f.addColorStop(0, css(mixc(lo, [226, 234, 248], .55 - j * .1))); f.addColorStop(.4, css(lo, .9)); f.addColorStop(1, '#0a1120'); g.fillStyle = f;
-        g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w + 1; x++) g.lineTo(x, t[x]); g.lineTo(w + 1, h); g.fill();
-        /* Faces turned to the moon (right) catch its light. */
-        for (let x = 1; x <= w; x++) { const k = clamp((t[x - 1] - t[x + 1]) * .9, 0, 1); if (k > .05) { g.fillStyle = css([236, 242, 255], k * (.5 - j * .12)); g.fillRect(x, t[x], 1, Math.max(1 + 3 * k, t[x - 1] - t[x] + 1)); } }
-      } else {
-        /* Towers in three depths, fading into the mist; lit windows, a red light on the tallest. */
-        const col = ['#2c414d', '#19262f', '#0b1117'][j], win = [.3, .55, .85][j];
-        for (let x = -(rnd() * 8 | 0); x < w;) {
-          const tall = j && rnd() < .07, bw = 7 + (rnd() * (12 + j * 4) | 0), top = 12 + j * 7 + rnd() * (16 - j * 2) - (tall ? 9 : 0);
-          g.fillStyle = col; g.fillRect(x, top, bw, h);
-          if (tall) { g.fillRect(x + bw / 2, top - 6, 1, 6); glow(g, x + bw / 2 + .5, top - 6, 2.5, [255, 80, 64], .7); }
-          for (let y = top + 3; y < 64; y += 3) for (let k = x + 2; k < x + bw - 2; k += 2.5) if (rnd() < .2) {
-            const warm = rnd() < .6, c = warm ? [255, 206, 140] : [160, 214, 232];
-            g.fillStyle = css(c, win * (1 - (y - 20) / 50)); g.fillRect(k, y, 1.3, 1.4); if (warm && rnd() < .15) glow(g, k, y, 5, c, .25 * win);
-          }
-          x += bw + (rnd() < .3 ? 2 : 0);
-        }
-        /* Mist over each row's feet; below the nearest, the street sinks into the dark. */
-        const y0 = 20 + j * 8, m = g.createLinearGradient(0, y0, 0, y0 + 40); m.addColorStop(0, 'rgba(60,90,104,0)'); m.addColorStop(1, j < 2 ? 'rgba(60,90,104,.55)' : '#070a0f'); g.fillStyle = m; g.fillRect(0, y0, w, h - y0);
-      }
+      for (let x = 0; x <= w + 1; x++) t[x] = [33, 35, 37][j] - [30, 13, 5][j] * N.ridge(x / [62, 48, 40][j] + j * 7.3, j * 2.1, 4);
+      const lo = [[74, 96, 140], [98, 120, 160], [120, 140, 176]][j], f = g.createLinearGradient(0, 10 + j * 9, 0, 44 + j * 10);
+      f.addColorStop(0, css(mixc(lo, [226, 234, 248], .55 - j * .1))); f.addColorStop(.4, css(lo, .9)); f.addColorStop(1, '#0a1120'); g.fillStyle = f;
+      g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w + 1; x++) g.lineTo(x, t[x]); g.lineTo(w + 1, h); g.fill();
+      /* Faces turned to the moon (right) catch its light. */
+      for (let x = 1; x <= w; x++) { const k = clamp((t[x - 1] - t[x + 1]) * .9, 0, 1); if (k > .05) { g.fillStyle = css([236, 242, 255], k * (.5 - j * .12)); g.fillRect(x, t[x], 1, Math.max(1 + 3 * k, t[x - 1] - t[x] + 1)); } }
     }
-    if (snow) {
-      /* Pines along the nearest ridge, dark against the snow. */
-      g.fillStyle = '#0a1322';
-      for (let x = 2; x < w; x += 3 + rnd() * 4) if (N.n2(x / 26, 4.2) > .45) {
-        const s = 6 + 9 * rnd(), y = t[x | 0] + 2;
-        g.beginPath(); for (let k = 0; k < 3; k++) { const b = y - s * k * .27, r = s * (.3 - k * .07); g.moveTo(x - r, b); g.lineTo(x, b - s * .5); g.lineTo(x + r, b); } g.fill(); g.fillRect(x - .5, y - 1, 1, 3);
-      }
+    /* Pines along the nearest ridge, dark against the snow. */
+    g.fillStyle = '#0a1322';
+    for (let x = 2; x < w; x += 3 + rnd() * 4) if (N.n2(x / 26, 4.2) > .45) {
+      const s = 6 + 9 * rnd(), y = t[x | 0] + 2;
+      g.beginPath(); for (let k = 0; k < 3; k++) { const b = y - s * k * .27, r = s * (.3 - k * .07); g.moveTo(x - r, b); g.lineTo(x, b - s * .5); g.lineTo(x + r, b); } g.fill(); g.fillRect(x - .5, y - 1, 1, 3);
     }
   }
 
@@ -181,13 +137,14 @@ export function install(WP) {
     draw(g, C) { sky(g, C); if (!C.bare) FX[key]({ W: C.w, H: C.h, sky: C.sky, cards: [], E: C.E, rnd: C.rnd }).still(g); } });
   WP.add('moving', {
     emoterain: recipe('emoterain', 'Emote rain', "This stream's emotes fall in three depths behind the cards, more as chat picks up", (g, C) => { skyBase(g, C, '#0e1124', '#090b18'); skyStars(g, C, .5); }, { e: 1 }),
-    rain: recipe('rain', 'Rain', 'A city in the rain; streaks splash on the cards\' top edges, heavier as chat picks up', (g, C) => land(g, C, 0)),
-    snow: recipe('snow', 'Snow that settles', 'Snowy peaks under the moon; flakes fall through the gaps and pile up on the cards while chat is busy', (g, C) => land(g, C, 1)),
+    rain: WP.scene('rain', 'Rain on the window', 'A city street at night through a wet window; drops run faster as chat picks up', ['#1a2c3a', '#152430'], .6, { mv: 1 }),
+    snow: recipe('snow', 'Snow that settles', 'Snowy peaks under the moon; flakes fall through the gaps and pile up on the cards while chat is busy', land),
+    synth: WP.scene('synth', 'Coast road', 'A long exposure of a cliff road after sunset; the cars run faster as chat picks up', ['#1a2436', '#5a3a30'], .8, { mv: 1 }),
   });
 
   /* The cards particles land on: the panel's frosted islands and the Settings sample's cards. */
   const CARDS = '.pulse-section-card, .pulse-clips-section, .pulse-personal-banner, .pulse-supporter-sample';
-  const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = () => globalThis.__pulseStill === true || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* Runs one moving background over `base` (already painted bare). Returns null when it cannot move here. */
   const KICK = new WeakMap();

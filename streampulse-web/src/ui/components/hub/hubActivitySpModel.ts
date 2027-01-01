@@ -10,7 +10,7 @@
  * payload's `peakViewersAt` is never read.
  */
 import type { SpChartData } from '@streampulse/pulse-charts/spchart'
-import type { HubActivityPoint, HubBucketEmote, HubProviderCoverageMap } from '../../../lib/publicHub'
+import type { HubActivityPoint, HubProviderCoverageMap } from '../../../lib/publicHub'
 import { bucketMinutes as clientBucketMinutes, hasProviderSample, hasViewerSample, hubActivityEmoteCount } from '../../../lib/hubActivitySummary'
 import { isActivityGapMarker } from '../../../lib/hubActivityHonesty'
 
@@ -94,34 +94,6 @@ export function pointSpacingMinutes(points: readonly HubActivityPoint[]): number
     if (gap > 0 && gap < min) min = gap
   }
   return Number.isFinite(min) ? Math.max(1, Math.round(min / 60_000)) : null
-}
-
-/** Top emotes of a bucket, busiest first (a copy). */
-export function sortedTopEmotes(point: HubActivityPoint | null | undefined): HubBucketEmote[] {
-  const list = point?.topEmotes
-  if (!list?.length) return []
-  return list.filter((emote) => emote && typeof emote.name === 'string' && finite(emote.count)).slice().sort((a, b) => b.count - a.count)
-}
-
-type EmoteIdentity = Pick<HubBucketEmote, 'name' | 'provider' | 'imageUrl'>
-
-/** An emote's identity: a 7TV and a BTTV emote can share a name, and they are different emotes. */
-export function hubEmoteKey(emote: Pick<HubBucketEmote, 'name' | 'provider'>): string {
-  return `${emote.provider ?? ''}\u0000${emote.name}`
-}
-
-/** Picture fallbacks for bucket emotes that come without their own picture, from the hub's top emotes. */
-export function hubEmoteImageMap(emotes: readonly EmoteIdentity[]): Map<string, string> {
-  const map = new Map<string, string>()
-  for (const emote of emotes) {
-    if (emote.imageUrl) map.set(hubEmoteKey(emote).toLowerCase(), emote.imageUrl)
-  }
-  return map
-}
-
-/** An emote's own picture, else its fallback from {@link hubEmoteImageMap} (same provider and name). */
-export function hubEmoteImage(emote: EmoteIdentity, images?: ReadonlyMap<string, string> | null): string | undefined {
-  return emote.imageUrl || images?.get(hubEmoteKey(emote).toLowerCase())
 }
 
 export function hubActivityGrid(
@@ -246,20 +218,6 @@ export function buildHubActivitySpModel(
     peakViewers,
     latest,
   }
-}
-
-/** Top emotes over a bar's buckets (bucket totals summed by provider and name), busiest first. */
-export function barTopEmotes(model: HubActivitySpModel, fromIndex: number, toIndex: number, limit = 3): HubBucketEmote[] {
-  const byKey = new Map<string, HubBucketEmote>()
-  for (let index = Math.max(0, fromIndex); index < Math.min(model.count, toIndex); index += 1) {
-    for (const emote of sortedTopEmotes(model.points[index])) {
-      const key = hubEmoteKey(emote)
-      const known = byKey.get(key)
-      if (known) known.count += emote.count
-      else byKey.set(key, { ...emote })
-    }
-  }
-  return [...byKey.values()].sort((a, b) => b.count - a.count).slice(0, limit)
 }
 
 /** True when any bucket of [fromIndex, toIndex) has an emote total that is only a minimum. */

@@ -42,7 +42,7 @@ function renderBanner(hub: PublicHub, loadSource: 'full' | 'cache' = 'full') {
   )
 }
 
-const DEGRADED = 'Tracking or coverage is degraded in this snapshot — analytics may be incomplete.'
+const DEGRADED = 'Some data is missing from this snapshot, so numbers may be incomplete.'
 const FINE_CLAIM = /\bfine\b/i
 
 describe('the degraded-coverage warning survives the 24h backend fallback', () => {

@@ -161,6 +161,24 @@ function isCompletedRollup(r: LiveStatsRollup): boolean {
   )
 }
 
+/** How long after a minute starts its 0 can still mean "not counted yet". */
+const COUNT_SETTLES_MS = 3 * 60_000
+
+/**
+ * Leaves out a live stream's newest minute while its chat isn't counted yet. The server
+ * sends the row with its viewers first and the chat about 15 seconds later (seen 30 Dec
+ * 2026), so a busy chat read 0 once a minute. A silent minute still reads 0: the next
+ * row, or the time above, settles it.
+ */
+function withoutUncountedMinute(completed: LiveStatsRollup[], nowMs: number): LiveStatsRollup[] {
+  const last = completed[completed.length - 1]
+  const before = completed[completed.length - 2]
+  if (!last || !before || last.finalized === true) return completed
+  if (last.chatCount !== 0 || (last.totalEmoteCount ?? 0) > 0 || !((before.chatCount ?? 0) > 0)) return completed
+  const start = last.minuteTs ? Date.parse(last.minuteTs) : Number.NaN
+  return start <= nowMs && nowMs < start + COUNT_SETTLES_MS ? completed.slice(0, -1) : completed
+}
+
 /** A count the backend sent (clamped at 0), or null when it left the count out. */
 function measuredCount(value: number | undefined): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null
@@ -300,7 +318,7 @@ function lastKnownViewers(completed: LiveStatsRollup[]): number | null {
   return null
 }
 
-export function deriveLiveStats(input: LiveStatsInput): LiveStats {
+export function deriveLiveStats(input: LiveStatsInput, nowMs = Date.now()): LiveStats {
   const rollups = input.rollups ?? []
   const completed = rollups.filter(isCompletedRollup)
   const last = completed[completed.length - 1]
@@ -340,10 +358,12 @@ export function deriveLiveStats(input: LiveStatsInput): LiveStats {
 
   // Guardrail policy, "Quiet, not recorded, unknown": a left-out count is
   // unknown (null, shown as "—"), never a measured 0.
-  const lastChat = last ? measuredCount(last.chatCount) : null
+  const settled = isLive ? withoutUncountedMinute(completed, nowMs) : completed
+  const lastSettled = settled[settled.length - 1]
+  const lastChat = lastSettled ? measuredCount(lastSettled.chatCount) : null
   const chatPerMin1m = lastChat != null ? Math.round(lastChat) : null
 
-  const knownChat = completed
+  const knownChat = settled
     .slice(-DELTA_WINDOW_MINUTES)
     .map(r => measuredCount(r.chatCount))
     .filter((count): count is number => count != null)
@@ -355,8 +375,8 @@ export function deriveLiveStats(input: LiveStatsInput): LiveStats {
   const chatTrend =
     chatPerMin1m != null && chatPerMin5m != null ? computeTrend(chatPerMin1m, chatPerMin5m) : 'stable'
 
-  const emoteProviderRates = splitEmoteProviderRates(last)
-  const lastEmotes = last ? measuredCount(last.totalEmoteCount) : null
+  const emoteProviderRates = splitEmoteProviderRates(lastSettled)
+  const lastEmotes = lastSettled ? measuredCount(lastSettled.totalEmoteCount) : null
   const totalEmotePerMin = lastEmotes != null ? Math.round(lastEmotes) : null
 
   const topEmotes = (input.topEmotes ?? [])

@@ -24,8 +24,12 @@ export const STATUS_URL = `${SITE_ORIGIN}/status`
  */
 export const DISCORD_URL = `${SITE_ORIGIN}/discord`
 
+/** Every release note: the site's own page, never a list inside the extension. */
+export const CHANGELOG_URL = `${SITE_ORIGIN}/changelog`
+
 /** Public source, shared by the action bar and Settings. */
 export const GITHUB_REPO_URL = 'https://github.com/Aron-Chu/streamclone-pulse'
+
 
 export const SITE_URLS = {
   discord: DISCORD_URL,

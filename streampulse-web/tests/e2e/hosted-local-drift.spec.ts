@@ -91,7 +91,7 @@ async function describeSurface(page: import('@playwright/test').Page) {
         browseStoredActivity: has(/Browse stored activity by day/i),
         storedDayUnavailable: has(/Stored-day browsing is unavailable|Stored history is (?:temporarily unavailable|not available)/i),
         explorerUnavailable: has(/Pulse Explorer is unavailable/i),
-        pageNotFound: has(/Page not found/i),
+        pageNotFound: has(/Page not found|There’s no page here/i),
       },
       bodyHead: text.slice(0, 400),
       horizontalOverflow: document.documentElement.scrollWidth - window.innerWidth,

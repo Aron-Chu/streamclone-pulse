@@ -70,6 +70,7 @@ async function mockTwitch(context: BrowserContext): Promise<Twitch> {
     if (url.pathname === '/helix/streams' && url.searchParams.getAll('user_login').join() === 'tarik,awaychan') {
       return route.fulfill({ json: { data: [stream('tarik', 'tarik', 'VALORANT', 18_000, 200)], pagination: {} } })
     }
+    if (url.pathname === '/helix/users') return route.fulfill({ json: { data: [] } })
     twitch.unknown.push(request.url())
     return route.fulfill({ status: 404, json: {} })
   })
@@ -90,6 +91,21 @@ async function standInSignIn(worker: Worker, answer: 'same-state' | 'other-state
     }
   }, { token: TOKEN, answer })
 }
+
+/** The worker's private record (IndexedDB), where the token is kept; `put` writes one first. */
+const privateFollows = (worker: Worker, put?: object) => worker.evaluate(put => new Promise<unknown>((resolve, reject) => {
+  const open = indexedDB.open('pulse-account-private-v1', 1)
+  open.onupgradeneeded = () => open.result.createObjectStore('account')
+  open.onerror = () => reject(open.error)
+  open.onsuccess = () => {
+    const work = open.result.transaction('account', 'readwrite')
+    const store = work.objectStore('account')
+    if (put) store.put(put, 'twitchFollows:v1')
+    const read = store.get('twitchFollows:v1')
+    work.oncomplete = () => { open.result.close(); resolve(read.result) }
+    work.onerror = () => reject(work.error)
+  }
+}), put)
 
 const everyStore = (worker: Worker) => worker.evaluate(async () => ({
   local: await chrome.storage.local.get(null),
@@ -171,7 +187,7 @@ test.describe('Your streamers with Twitch follows', () => {
     const asked = new URL(await worker.evaluate(() => (globalThis as { __followsAsked?: string }).__followsAsked ?? ''))
     expect(`${asked.origin}${asked.pathname}`).toBe('https://id.twitch.tv/oauth2/authorize')
     expect(Object.fromEntries([...asked.searchParams].filter(([key]) => key !== 'state' && key !== 'redirect_uri')))
-      .toEqual({ client_id: CLIENT_ID, response_type: 'token', scope: 'user:read:follows' })
+      .toEqual({ client_id: CLIENT_ID, response_type: 'token', scope: 'user:read:follows', force_verify: 'true' })
     expect(asked.searchParams.get('state')).toMatch(/^[0-9a-f-]{36}$/)
 
     // One list, busiest first; the names added carry "added"; how long each has been live.
@@ -197,8 +213,9 @@ test.describe('Your streamers with Twitch follows', () => {
 
     // The token stays in this browser's local storage, and goes to Twitch alone.
     const stores = await everyStore(worker)
-    expect(stores.local['twitchFollows:v1']).toMatchObject({ v: 1, token: TOKEN, userId: '4242', login: 'viewerone' })
+    expect(await privateFollows(worker)).toMatchObject({ v: 1, token: TOKEN, userId: '4242', login: 'viewerone' })
     expect(stores.local.twitchFollowsState).toBe('on')
+    expect(JSON.stringify(stores.local)).not.toContain(TOKEN)
     expect(JSON.stringify(stores.sync)).not.toContain(TOKEN)
     expect(JSON.stringify(stores.session)).not.toContain(TOKEN)
     for (const request of api.requests()) {
@@ -226,10 +243,8 @@ test.describe('Your streamers with Twitch follows', () => {
     twitch.validate = 401
     const worker = extension.serviceWorker
     // Connected before this worker started; the token is checked first.
-    await worker.evaluate(token => chrome.storage.local.set({
-      'twitchFollows:v1': { v: 1, token, userId: '4242', login: 'viewerone', checkedAt: Date.now() },
-      twitchFollowsState: 'on',
-    }), TOKEN)
+    await privateFollows(worker, { v: 1, token: TOKEN, userId: '4242', login: 'viewerone', checkedAt: Date.now() })
+    await worker.evaluate(() => chrome.storage.local.set({ twitchFollowsState: 'on' }))
     const root = await openStreamers(extension)
     const face = root.locator('.pulse-ac')
     await expect(face.getByRole('button', { name: 'Reconnect' })).toBeVisible({ timeout: 15_000 })

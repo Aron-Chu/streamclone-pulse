@@ -11,6 +11,7 @@ import {
   emoteDayGrid,
   emoteMapData,
   emoteMapId,
+  emoteSpike,
   emoteTintFromPixels,
   emoteTintRamp,
   type DayGrid,
@@ -55,6 +56,15 @@ describe('dayRowUnit: a handful of rows, never hundreds', () => {
 })
 
 describe('emoteDayGrid (1C)', () => {
+  it('counts only the interval starts inside a misaligned range in both charts', () => {
+    const pts = points(8, 6, { 0: 100, 1: 7, 2: 99 })
+    const data = emoteMapData(pts, 6)!
+    const range = { from: T0 + 2 * MIN, to: T0 + 11 * MIN, label: 'picked' }
+    const day = grid(pts, 6, range)
+    expect(day.cells.map(c => c.count)).toEqual([7])
+    expect(emoteSpike(data, data.emotes.find(a => a.id === ID.id)!, range).bars).toEqual([7])
+  })
+
   it('lays a 24 h answer out in 6-hour rows on the local clock, a cell per interval', () => {
     const g = grid(points(239, 6, { 100: 60, 233: 24 }), 6)
     expect(g.unit).toBe('six')

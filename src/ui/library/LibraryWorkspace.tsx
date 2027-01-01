@@ -50,8 +50,8 @@ export interface LibraryWorkspaceProps {
   /**
    * One part of My Moments on the StreamPulse page (board settings-window,
    * Phase 2): 'moments' is Saved and History, the My Moments section;
-   * 'storage' is how long history is kept, space, sync and backup, shown in
-   * Privacy & data. Without it, all three tabs.
+   * 'storage' is how long history is kept, space, sync and backup, shown
+   * under it. Without it, all three tabs.
    */
   part?: 'moments' | 'storage'
 }
@@ -137,7 +137,7 @@ function BookmarksNotice({ state, onRetry, accountsOpen, deviceSection }: { stat
       </p>
       <div className="pl-row">
         {/* Retry only where a retry can change something: the unreachable state. */}
-        {linkable ? <a className="pl-button pl-primary" href="#supporter">Connect account</a> : <button type="button" className="pl-button" onClick={onRetry}>{t('Retry')}</button>}
+        {linkable ? <a className="pl-button pl-primary" href="#account">Connect account</a> : <button type="button" className="pl-button" onClick={onRetry}>{t('Retry')}</button>}
       </div>
     </PulseSectionCard>
   )
@@ -322,7 +322,7 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
   function changePreferences(value: LibraryPreferences) {
     if (!snapshot) return
     if (value.retentionDays < snapshot.preferences.retentionDays) setConfirmation({ kind: 'retention', preferences: value })
-    else void library.run({ kind: 'preferences', value }, value.captureHistory ? 'Local history enabled. Cloud sync was not changed.' : 'History paused. Existing records were not deleted.')
+    else void library.run({ kind: 'preferences', value }, value.captureHistory ? `Local history enabled.${accountsOpen ? ' Cloud sync was not changed.' : ''}` : 'History paused. Existing records were not deleted.')
   }
   // Import (H4): reads the file Export makes, then adds only what this browser lacks.
   async function importFile(file: File) {
@@ -420,6 +420,7 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
         <section ref={resultsPanel} className="pl-library-results" id={`${id}-panel-${view}`} role="tabpanel" aria-labelledby={`${id}-tab-${view}`} tabIndex={-1} aria-label={tabs.find(v => v.id === view)?.label}>
           {view === 'recent' ? <div className="pl-switch-row">
             <div><strong id={`${id}-history`}>{t('History')}</strong><span className="pl-muted pl-block" id={`${id}-history-help`}>{syncing ? 'Keeps the moments you watch, synced to your account.' : 'Keeps moments you play for 10 seconds, on this browser only.'}
+              {' It also keeps which minutes of a VOD you watched, only here, so a recap can show what you missed.'}
               {!snapshot.preferences.captureHistory && population.length ? ' While off, what it kept stays until it expires.' : ''}</span></div>
             {/* History's only on/off switch (★H1): Storage & privacy keeps how long it is kept, and sync. */}
             <button type="button" role="switch" className="pl-switch" aria-checked={snapshot.preferences.captureHistory} aria-labelledby={`${id}-history`} aria-describedby={`${id}-history-help`}
@@ -487,12 +488,16 @@ export function LibraryWorkspace({ repository, initialView = 'saved', onExport, 
                 : confirmation.kind === 'sync-off' ? { kind: 'history-sync' as const, enabled: false }
                   : { kind: 'preferences' as const, value: confirmation.preferences }
           if (await library.run(command, confirmation.kind === 'clear' ? 'History cleared. Bookmarks were kept.' : confirmation.kind === 'import' ? 'Added to your account.'
-            : confirmation.kind === 'sync-off' ? 'History sync is off. Your account’s copy was deleted; this device kept its history.' : 'Change saved.')) setConfirmation(null)
+            : confirmation.kind === 'sync-off' ? syncOffNotice : 'Change saved.')) setConfirmation(null)
         }}>{confirmation.kind === 'import' ? library.busy ? 'Adding…' : 'Add to account' : library.busy ? 'Saving…' : 'Confirm change'}</button></div>
     </LibraryDialog> : null}
   </Root>
 }
 
+/** Says the account's copy is gone only once the account confirmed it. */
+export const syncOffNotice = (next: Pick<LibrarySnapshot, 'historySync'>) => next.historySync?.state === 'off' && next.historySync.deleting
+  ? 'History sync is off on this device, which kept its history. Your account’s copy is not deleted yet.'
+  : 'History sync is off. Your account’s copy was deleted; this device kept its history.'
 function syncedLabel(at: number, now: number): string {
   const minutes = Math.round((now - at) / 60_000)
   if (minutes < 1) return 'Synced just now.'
@@ -509,11 +514,12 @@ export function HistorySyncCard({ sync, busy, onChange, now = Date.now(), accoun
     <p className="pulse-sw-ct">Sync with your account</p>
     {sync.state === 'signed_out'
       ? <div className="pulse-sw-row"><span className="pulse-sw-hint">Connect a free Pulse account to see this history in your other browsers. History kept while signed out stays on this device.</span>
-        <a className="pulse-secondary-btn" href="#supporter">Connect account</a></div>
+        <a className="pulse-secondary-btn" href="#account">Connect account</a></div>
       : <SwitchRow label="Sync watched history to your account" checked={sync.state === 'on'} disabled={busy} onChange={onChange}
         hint="Every browser signed in to your account shows the same history, and browsers that sign in later remember watched moments too (each can turn that off above). Up to 1,000 recent moments, kept for the period above. Notes stay on each device."
         note={sync.state === 'on' ? <span className="pulse-sw-hint" role="status">{sync.failed ? 'The last sync did not finish. It retries on its own; history on this device is safe.'
           : sync.syncedAt ? syncedLabel(sync.syncedAt, now) : 'Waiting for the first sync.'}{sync.pending ? ` ${sync.pending === 1 ? '1 moment is' : `${sync.pending} moments are`} waiting to be sent.` : ''}</span>
+          : sync.state === 'off' && sync.deleting ? <span className="pulse-sw-hint" role="status">Off on this device. StreamPulse has not confirmed deleting your account’s copy yet. This device asks again on its own while it is signed in.</span>
           : <span className="pulse-sw-hint">Off. Only this browser keeps its history, and removing the extension removes it. Turn sync on to keep it through a reinstall.</span>} />}
   </div>
 }

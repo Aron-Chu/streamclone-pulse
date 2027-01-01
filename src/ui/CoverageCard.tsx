@@ -132,7 +132,7 @@ const styles: Record<string, CSSProperties> = {
     padding: '8px 10px',
     borderRadius: 8,
     border: `1px solid ${theme.border}`,
-    background: 'rgba(var(--pulse-accent-rgb, 139, 92, 246), 0.06)',
+    background: 'rgba(var(--pulse-accent-rgb, 255, 255, 255), 0.06)',
   },
   status: {
     color: theme.textSecondary,
@@ -148,7 +148,7 @@ const styles: Record<string, CSSProperties> = {
     overflow: 'hidden',
   },
   progressFill: {
-    background: 'var(--pulse-accent-soft, #a78bfa)',
+    background: 'var(--pulse-accent-soft, #fff)',
     borderRadius: 999,
     display: 'block',
     height: '100%',
@@ -161,7 +161,7 @@ const styles: Record<string, CSSProperties> = {
     appearance: 'none',
     background: 'transparent',
     border: 0,
-    color: 'var(--pulse-accent-soft, #c4b5fd)',
+    color: 'var(--pulse-accent-soft, #fff)',
     cursor: 'pointer',
     fontSize: 12,
     fontWeight: 800,

@@ -2,6 +2,11 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { installHubUxMock, type HubUxMockOptions } from './helpers/hubUxMock'
+import { switchOn } from './helpers/momentWatchMock'
+import { appPage } from './helpers/appPage'
+
+// The live wire (VITE_PUBLIC_HUB_WIRE) holds the moments and Picking up lists beside the graph.
+const wireOn = switchOn('VITE_PUBLIC_HUB_WIRE')
 
 const proofDirectory = process.env.PORTAL_UX_PROOF_DIR
 
@@ -37,7 +42,7 @@ for (const surface of ['plot', 'navigator track'] as const) {
     const scrollZoom = navigator.getByRole('button', { name: /^Scroll zoom/ })
     const reset = navigator.getByRole('button', { name: 'Reset zoom', exact: true })
     const target = surface === 'plot' ? plot : navigator.locator('.hx-chart-navigator__track')
-    await expect(navigator.getByRole('status')).toContainText('240 of 240 6-min buckets')
+    await expect(navigator.getByRole('status')).toContainText('240 of 240 6-minute intervals')
     // Owner ask (2026-10-09): a plain wheel over the chart zooms by default.
     await expect(scrollZoom).toHaveAttribute('aria-pressed', 'true')
     await expect(scrollZoom).toHaveAttribute('title', 'Remembered in this browser')
@@ -50,6 +55,8 @@ for (const surface of ['plot', 'navigator track'] as const) {
     const rect = (await plot.boundingBox())!
     await plot.click({ position: { x: rect.width * .5, y: rect.height * .55 } })
     await expect(plot).toHaveAttribute('data-selection', '')
+    // The page's own first reads (the hub, the usual line, each site's bars) can still be going out.
+    await page.waitForLoadState('networkidle')
     const requestsBefore = dataRequests.length
     await moveInto(page, target)
     const zoomScrollY = await page.evaluate(() => window.scrollY)
@@ -90,7 +97,7 @@ for (const surface of ['plot', 'navigator track'] as const) {
     await scrollZoom.click()
     await expect(scrollZoom).toHaveAttribute('aria-pressed', 'false')
     await page.reload()
-    await expect(navigator.getByRole('status')).toContainText('240 of 240 6-min buckets')
+    await expect(navigator.getByRole('status')).toContainText('240 of 240 6-minute intervals')
     await expect(scrollZoom).toHaveAttribute('aria-pressed', 'false')
     await moveInto(page, target)
     const beforePageScroll = await page.evaluate(() => window.scrollY)
@@ -108,7 +115,7 @@ test('Ctrl+wheel and Meta+wheel stay the browser zoom, on and off the hub chart'
   await installHubUxMock(page)
   await page.goto('/analytics')
   const navigator = page.getByRole('group', { name: 'Chart navigator', exact: true })
-  await expect(navigator.getByRole('status')).toContainText('240 of 240 6-min buckets')
+  await expect(navigator.getByRole('status')).toContainText('240 of 240 6-minute intervals')
   await expect(navigator.getByRole('button', { name: /^Scroll zoom/ })).toHaveAttribute('aria-pressed', 'true')
   const initial = (await navigator.getAttribute('data-hub-chart-navigator-window'))!
   // A cancellable DOM event shows who owns it without changing the browser's own zoom or the next test's viewport.
@@ -136,7 +143,7 @@ test('on a phone the hub merges its chat bars so each stays readable', async ({ 
   await installHubUxMock(page)
   await page.goto('/analytics')
   const navigator = page.getByRole('group', { name: 'Chart navigator', exact: true })
-  await expect(navigator.getByRole('status')).toContainText('240 of 240 6-min buckets')
+  await expect(navigator.getByRole('status')).toContainText('240 of 240 6-minute intervals')
   // Bars merge in whole multiples of the served 6-minute bucket (never a hard-coded size).
   const plot = page.locator(HUB_PLOT)
   const minutes = Number(await plot.getAttribute('data-activity-bucket-minutes'))
@@ -148,7 +155,6 @@ test('on a phone the hub merges its chat bars so each stays readable', async ({ 
   expect(await bars.count()).toBeGreaterThan(20)
   const widths = await bars.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().width))
   expect(widths.filter(width => width < 3).length, 'merged bars stay readable').toBeLessThanOrEqual(2)
-  await expect(navigator.getByRole('status')).toContainText(`bars ${minutes}-min`)
   await assertNoPageOverflow(page)
 })
 
@@ -173,6 +179,25 @@ for (const { width, height, zoom } of responsiveCases) {
     await installHubUxMock(page, TOP_MOMENT)
     await page.goto('/analytics')
     await page.evaluate(value => { document.documentElement.style.zoom = String(value) }, zoom)
+    if (wireOn) {
+      // The live wire holds both lists: every row's words stay inside it, beside or under the graph.
+      const wire = page.locator('#wire')
+      const wireRows = wire.locator('.hw-row')
+      await expect(wireRows.first()).toBeVisible()
+      await expect(page.locator('#top-moments, #latest')).toHaveCount(0)
+      expect(await wireRows.evaluateAll(items => items.flatMap(item => {
+        const panel = item.closest('#wire')!.getBoundingClientRect()
+        const row = item.getBoundingClientRect()
+        // Its words, not its hover wash, which reaches 8 px into the panel's own padding.
+        const words = [...item.querySelectorAll('.hw-l1 > *, .hw-l2 > *')].every(word => word.getBoundingClientRect().right <= row.right + 1)
+        return row.left >= panel.left - 1 && row.right <= panel.right + 1 && words ? [] : [item.textContent?.trim()]
+      }))).toEqual([])
+      const channelRows = page.locator('#channels table')
+      await expect(channelRows.locator('tbody tr').first()).toBeVisible()
+      expect(await channelRows.evaluate(el => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1)).toBe(true)
+      await assertNoPageOverflow(page)
+      return
+    }
     const big = page.locator('#top-moments')
     const card = big.locator('.hv5-tm-list > .hv5-tm-it').first()
     await expect(card).toBeVisible()
@@ -205,13 +230,16 @@ for (const { width, height, zoom } of responsiveCases) {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/#demo')
     await page.evaluate(value => { document.documentElement.style.zoom = String(value) }, zoom)
-    const demo = page.locator('.es-demo')
-    const stage = demo.locator('.es')
-    await page.locator('#demo .sl-container > div:nth-child(2)').scrollIntoViewIfNeeded()
-    await expect(stage).toBeVisible()
-    // Under reduced motion it holds one still step: the camera in on the extension's column.
-    await expect(stage).toHaveAttribute('data-beat', '3')
-    await expect(page.getByRole('group', { name: 'Demo steps' })).toBeVisible()
+    const stage = page.locator('.sl-film__video')
+    // The #demo landing stays aligned for about a second and only a reader's own input ends it,
+    // so a scripted scroll alone gets pulled back. Press a key as a reader would, then scroll.
+    await expect(async () => {
+      await page.keyboard.press('Shift')
+      await page.locator('#demo').scrollIntoViewIfNeeded()
+      await expect(stage).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 15_000 })
+    // Under reduced motion it holds its picture until Play is pressed.
+    await expect(page.getByRole('button', { name: 'Play video' })).toBeVisible()
     expect(await stage.evaluate(element => {
       const column = element.closest('.sl-container')!
       const style = getComputedStyle(column)
@@ -226,7 +254,7 @@ for (const { width, height, zoom } of responsiveCases) {
     await saveProof(stage, `homepage-demo-${size}`)
     if (proofDirectory) {
       await mkdir(proofDirectory, { recursive: true })
-      await page.getByRole('heading', { name: /How do I see chat activity while watching Twitch/i }).scrollIntoViewIfNeeded()
+      await page.getByRole('heading', { name: 'See it beside Twitch chat' }).scrollIntoViewIfNeeded()
       await page.screenshot({ path: join(proofDirectory, `homepage-demo-viewport-${size}.png`), animations: 'disabled' })
     }
   })
@@ -237,20 +265,16 @@ test('Homepage demo plays on its own and keeps its shape through a resize', asyn
   await installHubUxMock(page)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
-  await page.locator('#demo .sl-container > div:nth-child(2)').scrollIntoViewIfNeeded()
-  const demo = page.locator('.es-demo')
-  const stage = demo.locator('.es')
+  await appPage(page)
+  await page.locator('#demo').scrollIntoViewIfNeeded()
+  const stage = page.locator('.sl-film__video')
   await expect(stage).toBeVisible()
-  await expect(stage).toHaveAttribute('data-beat', '1', { timeout: 10_000 })
-  await expect(demo).toHaveAttribute('data-cap', 'beside')
+  await expect(page.getByRole('button', { name: 'Pause video' })).toBeVisible({ timeout: 10_000 })
   await page.setViewportSize({ width: 860, height: 676 })
   await expect.poll(() => stage.evaluate(element => {
     const box = element.getBoundingClientRect()
-    return box.width < 860 && Math.abs(box.height - Math.round(box.width * 700 / 1120)) <= 1
+    return box.width < 860 && Math.abs(box.height - box.width * 9 / 16) <= 1
   })).toBe(true)
-  // At this width the caption no longer fits beside the column: it goes under the stage.
-  await expect(demo).toHaveAttribute('data-cap', 'below')
-  await expect(page.locator('.es-steps-cap')).toBeVisible()
   await assertNoPageOverflow(page)
   await saveProof(stage, 'homepage-demo-after-resize-860')
 })
@@ -269,9 +293,9 @@ for (const width of [360, 390, 768, 1024, 1440]) {
     if (phone) await expect(trigger).toBeVisible()
     else await expect(trigger).toBeHidden()
     const shown = await bar.locator('.site-header__links a:visible, .site-header__install:visible, .site-header__discord:visible, .hv5-dock-btn:visible').all()
-    // From 720px the three page links sit on the bar; below it they are hidden, not squeezed.
+    // From 720px the page links (three, and Emotes when its page is on) sit on the bar; below it they are hidden, not squeezed.
     if (phone) await expect(bar.locator('.site-header__links')).toBeHidden()
-    else await expect(bar.locator('.site-header__links a:visible')).toHaveCount(3)
+    else await expect(bar.locator('.site-header__links a:visible')).toHaveCount(switchOn('VITE_PUBLIC_EMOTES_PAGE') ? 4 : 3)
     const expectTapTarget = async (target: Locator, name: string) => {
       const box = await target.boundingBox()
       expect(box, name).not.toBeNull()
@@ -312,12 +336,12 @@ test('Top moments and Channels render while a legacy successful history reply aw
     const chart = page.locator('.figma-global-activity__hub-chart')
     await expect(chart.getByText('Loading measured activity…', { exact: true })).toBeVisible()
     await expect(chart.locator('.spc-bar')).toHaveCount(0)
-    const rows = page.locator('#top-moments .hv5-tm-list > .hv5-tm-it')
+    const rows = page.locator(wireOn ? '#wire .hw-row' : '#top-moments .hv5-tm-list > .hv5-tm-it')
     await expect(rows.first()).toBeVisible()
     const momentsBefore = await rows.allTextContents()
     const count = page.locator('#channels [data-hv5-channel-count]')
     await expect(count).toHaveText('Showing 14 live')
-    await expect(page.locator('#channels tbody tr')).toHaveCount(10)
+    await expect(page.locator('#channels tbody tr')).toHaveCount(14)
     releaseRepair()
     await expect(chart.getByText('Loading measured activity…', { exact: true })).toHaveCount(0)
     await expect(chart.locator('.spc-bar')).toHaveCount(30)

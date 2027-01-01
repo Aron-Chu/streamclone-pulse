@@ -1,17 +1,11 @@
 /**
- * Where chat is (9A, 11-22; board artifacts/hub-audit-board-20261122 Q9): one
- * share bar for the top games and the rest, then those games as rows: eight at
- * least, and as many more as fill the row down to the emote map's bottom
- * (11-29, Aron: "fill to the bottom"; sixteen at most). Each
- * row keeps the game's cover to the left of its name (Aron, 11-22: "the actual
- * game played card to the left the game name"; 27 × 36, else its initials),
- * then its tone, share and channel count. It replaces the ranked rack
- * (R5-22: 10 rows of bars, 16 in two columns). A row is a button: it lists the
- * game's channels in Channels (pressed), again shows every channel; the pressed
- * game's part of the bar takes the accent. Hover (after 90 ms) or keyboard
- * focus shows the game's card.
+ * Where chat is (Hub parts, 30 Dec: tiles). The top seven games as tiles of
+ * their covers, each as wide as its share of chat, then one line for the rest.
+ * A tile is a button: it lists the game's channels in Channels (pressed),
+ * again shows every channel. Hover (after 90 ms) or keyboard focus shows the
+ * game's card. A game with no cover shows its initials.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { askGameArt, gameArtFor, missGameArt, subscribeGameArt } from '../../../../lib/hubGameArt'
 import { HubToggletip } from '../d3/HubToggletip'
@@ -21,9 +15,7 @@ import { isTwitchPlaceholderBoxArt, twitchBoxArtByName } from '../../../../../..
 import {
   HUB_CHAT_COUNTS_DOWN,
   HUB_NO_CATEGORY,
-  HUB_RACK_ROWS,
   boxArtAt,
-  rackRowsFor,
   channelChat,
   formatHubInt,
   gameAria,
@@ -37,26 +29,8 @@ import {
 import { isFocusVisible, placeHubV5Card } from './hubV5HoverCard'
 
 const H_ID = 'hv5-gm-h'
-/** The rows' tones, chat purple stepping down to greys (9A); rows nine to sixteen keep stepping down (11-29). */
-const GAME_TONES = [
-  'var(--hv5-chat)',
-  'color-mix(in oklab, var(--hv5-chat) 72%, var(--sp-panel))',
-  'color-mix(in oklab, var(--hv5-chat) 50%, var(--sp-panel))',
-  'color-mix(in oklab, var(--hv5-chat) 32%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 82%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 62%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 44%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 30%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 26%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 23%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 20%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 18%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 16%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 14%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 12%, var(--sp-panel))',
-  'color-mix(in oklab, var(--sp-text-3) 10%, var(--sp-panel))',
-] as const
-const REST_TONE = 'var(--sp-line-strong)'
+/** Games with a tile: three wide ones, then four. */
+const TILES = 7
 
 /**
  * A game's cover: the vetted art, else Twitch's box art by name, else one a
@@ -67,12 +41,16 @@ const REST_TONE = 'var(--sp-line-strong)'
  * same way: Twitch has no cover for some ids either, and then it stays the
  * initials.
  */
-export function GameArt({ url, name, w, h, streamIds = [] }: { url: string | undefined; name: string; w: number; h: number; streamIds?: readonly (string | null | undefined)[] }) {
+export function GameArt({ url, name, w, h, streamIds = [], tile = false }: { url: string | undefined; name: string; w: number; h: number; streamIds?: readonly (string | null | undefined)[]; /** A tile that art fills: `w` is the file it wants at 1x, and it loads as it nears the screen. */ tile?: boolean }) {
+  // a phone's tile is a third of its screen (hub-parts.css), so the 1x file already fills it
+  const sharp = typeof window !== 'undefined' && window.devicePixelRatio > 1 && window.innerWidth > 719 ? 2 : 1
   const kept = useSyncExternalStore(subscribeGameArt, () => gameArtFor(name), () => undefined)
   // no vetted art: Twitch box art by name, at twice the box (fix, 10-30, LW-5/GP-5); a known miss goes straight to the initials
-  const byName = !url && kept === undefined && name !== HUB_NO_CATEGORY ? twitchBoxArtByName(name, w * 2, h * 2) : null
+  const byName = !url && kept === undefined && name !== HUB_NO_CATEGORY ? twitchBoxArtByName(name, w * (tile ? sharp : 2), h * (tile ? sharp : 2)) : null
   // three times the box, so the cover stays sharp
-  const src = url ? boxArtAt(url, w * 3, h * 3) : kept ? boxArtAt(kept, w * 3, h * 3) : byName
+  const times = tile ? sharp : 3
+  const loading = tile ? 'lazy' : undefined
+  const src = url ? boxArtAt(url, w * times, h * times) : kept ? boxArtAt(kept, w * times, h * times) : byName
   const [failed, setFailed] = useState<string | null>(null)
   const [checked, setChecked] = useState<string | null>(null)
   const missing = () => {
@@ -82,13 +60,14 @@ export function GameArt({ url, name, w, h, streamIds = [] }: { url: string | und
   }
   // the initials are the picture's stand-in: the row's own words name the game
   if (!src || failed === src) return <span aria-hidden="true">{gameInitials(name)}</span>
-  if (url) return <img src={src} alt="" width={w} height={h} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
+  if (url) return <img loading={loading} src={src} alt="" width={w} height={h} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
   // an unknown name or id gets Twitch's grey "?" cover with HTTP 200 (no onError):
   // it loads with CORS and stays hidden until checked; a proven placeholder or a
   // failed load shows the initials, a check that cannot tell keeps the cover
   return (
     <img
       key={src}
+      loading={loading}
       src={src}
       alt=""
       width={w}
@@ -138,7 +117,7 @@ function GameCard({ g, rank, of, pressed, art, avatars, basis }: { g: HubGameSha
   )
 }
 
-export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavailable }: {
+export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavailable, staleAt }: {
   games: HubWhereChatIs
   game: string | null
   onGame: (game: string | null) => void
@@ -148,21 +127,11 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
   loading?: boolean
   /** The hub request failed: the empty line says so (INT-02). */
   unavailable?: boolean
+  /** The numbers are past the 3-minute live rule: the line names their minute, not "live" (14 Dec, call 4A). */
+  staleAt?: string
 }) {
-  // the list's height comes from the grid row (the emote map beside it), never from its rows, so filling it cannot grow it
-  const [listEl, setListEl] = useState<HTMLOListElement | null>(null)
-  const [rows, setRows] = useState(HUB_RACK_ROWS)
-  useLayoutEffect(() => {
-    if (!listEl || typeof ResizeObserver === 'undefined') return undefined
-    const fit = () => setRows(rackRowsFor(listEl.getBoundingClientRect().height))
-    fit()
-    const ro = new ResizeObserver(fit)
-    ro.observe(listEl)
-    return () => ro.disconnect()
-  }, [listEl])
-  const list = games.all.slice(0, rows)
-  const restShare = games.all.slice(rows).reduce((sum, g) => sum + g.chatShare, 0)
-  const restCount = games.all.length - list.length
+  const list = games.all.slice(0, TILES)
+  const foot = rackFoot(games, list.length)
   const secRef = useRef<HTMLElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const [on, setOn] = useState<{ name: string; el: HTMLElement } | null>(null)
@@ -223,36 +192,25 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
   const current = on ? games.all.find((g) => g.name === on.name) : undefined
 
   return (
-    <section id="games" ref={secRef} className="hv5-sec hv5-games" aria-labelledby={H_ID} aria-busy={loading || undefined} {...handlers}>
+    <section id="games" ref={secRef} className="hv5-sec hv5-games hp-games" aria-labelledby={H_ID} aria-busy={loading || undefined} {...handlers}>
       <div className="hv5-rh hv5-gm-rh">
         <h2 id={H_ID}>Where chat is</h2>
-        <HubToggletip tip={whereChatIsTip(games, list.length)} label="About Where chat is" />
+        <HubToggletip tip={whereChatIsTip(games)} label="About Where chat is" />
         {/* the recent average says so (candidate, 10-30) */}
-        <span className="hv5-meta hv5-gm-meta">{games.basis === 'avg_35' ? 'share of chat across the live channels shown · recent average' : 'share of chat across the live channels shown · last 5 min'}</span>
+        <span className="hv5-meta hv5-gm-meta">{games.basis === 'avg_35' ? 'share of chat across the live channels shown · recent average' : staleAt ? `share of chat across the channels shown · 5 min to ${staleAt}` : 'share of chat across the live channels shown · last 5 min'}</span>
       </div>
       {list.length ? (
         <>
-          {/* one bar of the shares: the rows' tones, then the rest of the games in one part */}
-          <div
-            className="hv5-gs"
-            role="img"
-            aria-label={`${list.map((g) => `${g.name} ${g.chatShare.toFixed(1)}%`).join(', ')}${restCount ? `, and ${restCount} more ${restCount === 1 ? 'game' : 'games'} ${restShare.toFixed(1)}%` : ''}`}
-          >
-            {list.map((g, i) => (
-              <i key={g.name} style={{ flexGrow: g.chatShare, background: game === g.name ? 'var(--hv5-accent)' : GAME_TONES[i] }} />
-            ))}
-            {restCount > 0 && restShare > 0 ?<i style={{ flexGrow: restShare, background: REST_TONE }} /> : null}
-          </div>
-          <ol ref={setListEl} className="hv5-gr-list" aria-labelledby={H_ID}>
-            {list.map((g, i) => {
+          <ol className="hv5-gr-list" aria-labelledby={H_ID}>
+            {list.map((g) => {
               const pressed = game === g.name
               const n = g.rows.length
               return (
-                <li key={g.name}>
+                <li key={g.name} style={{ '--w': g.chatShare } as CSSProperties}>
                   <button type="button" className="hv5-gr" data-game={g.name} aria-pressed={pressed} onClick={onRow(g)}>
-                    <span className="hv5-gr-art"><GameArt url={art.get(g.name)} name={g.name} w={27} h={36} streamIds={g.rows.map((c) => c.streamId)} /></span>
+                    <span className="hv5-gr-art"><GameArt url={art.get(g.name)} name={g.name} w={285} h={380} tile streamIds={g.rows.map((c) => c.streamId)} /></span>
                     <span className="hv5-gr-nm" aria-hidden="true">{g.name}</span>
-                    <span className="hv5-gr-v" aria-hidden="true"><i className="hv5-gr-sw" style={{ background: pressed ? 'var(--hv5-accent)' : GAME_TONES[i] }} />{g.chatShare.toFixed(1)}%</span>
+                    <span className="hv5-gr-v" aria-hidden="true">{g.chatShare.toFixed(1)}%</span>
                     <span className="hv5-gr-c" aria-hidden="true">{formatHubInt(n)} {n === 1 ? 'channel' : 'channels'}</span>
                     {/* Its words for screen readers; an aria-label would not match the row's own text (WCAG 2.5.3). */}
                     <span className="hv5-vh">{gameAria(g, pressed, games.basis)}</span>
@@ -261,7 +219,7 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
               )
             })}
           </ol>
-          <p className="hv5-gr-foot">{rackFoot(games, list.length)}</p>
+          {foot ? <p className="hv5-gr-foot">{foot}</p> : null}
         </>
       ) : loading ? (
         <div className="hv5-gr-skel" aria-hidden="true" />

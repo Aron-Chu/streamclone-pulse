@@ -428,3 +428,8 @@
     font-size: 12px;
   }
 }
+
+/* forced colours drop the ink that shows which demo is picked */
+@media (forced-colors: active) {
+  .playShelf nav button[aria-pressed='true'] span { forced-color-adjust: none; background: Highlight; border-color: Highlight; }
+}

@@ -79,13 +79,12 @@ async function installRecentHistory(page: Page, options: HistoryFixtureOptions =
 // History is the Day river now (Aron's pick A, 28 Nov): these old History addresses open it, and a
 // server that can't list days says so instead of drawing a quiet archive.
 
-test('an unavailable archive says it isn’t open, offers a recheck, and fetches no moments', async ({ page }) => {
+test('an unavailable archive says so, offers recent recaps, and fetches no moments', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 })
   const { requests } = await installRecentHistory(page, { unavailable: true })
   await page.goto('/analytics/moments?view=history')
-  await expect(page.locator('.mr-notice b')).toHaveText('The archive isn’t open.')
-  const notice = page.locator('.mr-notice')
-  await expect(notice.getByRole('button', { name: 'Check again' })).toBeVisible()
+  await expect(page.locator('.mr-rr [role="status"]')).toHaveText('The big moments from past days are off for now. These streams are ready to read.')
+  await expect(page.locator('.mr-notice')).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'More activity' }).getByRole('link', { name: 'Latest moments' })).toHaveAttribute('href', '/analytics/moments?view=recent')
   // No day is drawn as a quiet one, and nothing is ranked from a range nobody checked.
   await expect(page.locator('[data-mark]:not([data-mark="live"])')).toHaveCount(0)
@@ -97,7 +96,7 @@ test('an old creator bookmark keeps its creator on a server that cannot list day
   await page.setViewportSize({ width: 1440, height: 900 })
   const { firstDay, requests } = await installRecentHistory(page)
   await page.goto(`/analytics/moments?view=recent&collection=history&creator=fixturealpha&month=${firstDay.slice(0, 7)}&calendar=year`)
-  await expect(page.locator('.mr-notice b')).toHaveText('This server’s archive can’t list days yet.')
+  await expect(page.locator('.mr-notice b')).toHaveText('Past days aren’t here yet.')
   await expect(page).toHaveURL(/[?&]creator=fixturealpha/)
   await expect(page).toHaveURL(/[?&]scope=creator/)
   await expect(page.getByRole('button', { name: 'Show every channel, not only fixturealpha' })).toBeVisible()

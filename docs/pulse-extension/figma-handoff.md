@@ -1,6 +1,10 @@
-# Figma handoff — Streamclone Pulse extension
+# Figma handoff — Streamclone Pulse extension (old, July 2026)
 
-Codex and other agents **without** Cursor’s Figma plugin should use this file plus the committed PNGs in [`figma/`](figma/). No live Figma MCP required.
+> **Old design. Do not build from this.** It shows the July 2026 product: other colors,
+> outlines and logo. The current look is in [`ui-design-guide.md`](./ui-design-guide.md).
+> Kept as a record.
+
+The committed PNGs are in [`figma/`](figma/).
 
 ## Quick links
 
@@ -26,7 +30,7 @@ Codex and other agents **without** Cursor’s Figma plugin should use this file 
 | Full design board node | `2:2` — **Streamclone Pulse — Extension UI** |
 | Page | `0:1` Page 1 |
 
-The complete board was built in Figma desktop via **Figma MCP Bridge**. Until the file is saved to cloud and shared, treat the **PNG exports in this repo** as the design source of truth for agents.
+The complete board was built in Figma desktop via **Figma MCP Bridge**. The PNG exports in this repo are what is left of it.
 
 ## Frame index (node IDs)
 

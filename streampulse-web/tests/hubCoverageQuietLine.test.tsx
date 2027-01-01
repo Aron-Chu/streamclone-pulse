@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import {
-  MINUTES_MISSING_NOTE,
+  activityCoverageNote,
   QUIET_COVERAGE_RATIO,
   isQuietCoverage,
   showsMinutesMissingNote,
@@ -49,23 +49,23 @@ describe('hub banner: no buckets row at any coverage', () => {
 
   it('carries no buckets or rollups wording beside the rows it still has', () => {
     const { container } = banner(summary(100, 240), { coverageState: 'degraded' })
-    expect(screen.getByText(/Tracking or coverage is degraded in this snapshot/)).toBeTruthy()
+    expect(screen.getByText(/Some data is missing from this snapshot/)).toBeTruthy()
     expect(container.textContent).not.toMatch(/bucket|rollup|Activity coverage|A few minutes/i)
     expect(container.querySelector('.hx-health-banner__row--warn')).not.toBeNull()
   })
 
   it('keeps the degraded title from 1% missing, and hides it below (HUB-7: 239 of 240 is not news)', () => {
     const view = banner(summary(237, 240), { coverageState: 'degraded' })
-    expect(screen.getByText(/Tracking or coverage is degraded in this snapshot/)).toBeTruthy()
+    expect(screen.getByText(/Some data is missing from this snapshot/)).toBeTruthy()
     view.unmount()
     banner(summary(239, 240), { coverageState: 'degraded' })
-    expect(screen.queryByText(/Tracking or coverage is degraded in this snapshot/)).toBeNull()
+    expect(screen.queryByText(/Some data is missing from this snapshot/)).toBeNull()
   })
 
-  it('keeps the critical coverage line and the limited-tracking warning', () => {
+  it('says a critical snapshot once, in plain words', () => {
     banner(summary(239, 240), { coverageState: 'critical' })
-    expect(screen.getByText(/Tracking or coverage is critical in this snapshot/)).toBeTruthy()
-    expect(screen.getByText(/Live tracking is limited/)).toBeTruthy()
+    expect(screen.getAllByText(/Live tracking is limited in this snapshot/)).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /more/ })).toBeNull()
   })
 
   it('keeps the error and fallback branches, with their retry', () => {
@@ -106,7 +106,7 @@ describe('the grey note under the chart: when it shows', () => {
   })
 
   it('says it in plain words', () => {
-    expect(MINUTES_MISSING_NOTE).toBe('A few minutes are missing from this chart.')
+    expect(activityCoverageNote(summary(206, 240, { bucketMinutes: 42 }))).toBe('Measured 206 of 240 intervals across the full window (42 min each).')
   })
 
   it('shows below 95% once the read has settled', () => {
@@ -132,5 +132,18 @@ describe('the grey note under the chart: when it shows', () => {
   it('does not call an empty chart "a few minutes", and ignores a window with no buckets', () => {
     expect(showsMinutesMissingNote(summary(0, 240), true)).toBe(false)
     expect(showsMinutesMissingNote(summary(0, 0), true)).toBe(false)
+  })
+})
+
+describe('hub banner beside a chart that says its own gaps', () => {
+  it('leaves gaps and an empty chart to the chart, and keeps the rest', () => {
+    const view = banner(summary(100, 240, { gapCount: 2 }), { chartSaysGaps: true })
+    expect(view.container.firstChild).toBeNull()
+    view.unmount()
+    const empty = banner(summary(0, 240), { chartSaysGaps: true })
+    expect(empty.container.firstChild).toBeNull()
+    empty.unmount()
+    banner(summary(100, 240, { gapCount: 2 }), { chartSaysGaps: true, coverageState: 'critical' })
+    expect(screen.getByRole('status').textContent).toBe('Live tracking is limited in this snapshot. Charts and moments may be missing some channels.')
   })
 })

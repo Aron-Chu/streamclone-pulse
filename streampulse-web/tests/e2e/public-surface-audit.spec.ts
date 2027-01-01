@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 const transparentPng = Buffer.from(
@@ -68,7 +69,7 @@ test.describe('public surface audit', () => {
     const context = await browser.newContext({ javaScriptEnabled: false })
     const page = await context.newPage()
     await page.goto(`${baseURL}/analytics`)
-    await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live chat stats for Twitch and Kick', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Twitch chat stats by streamer' })).toBeVisible()
     await expect(page.getByRole('link', { name: /^HasanAbi/ })).toHaveAttribute('href', '/analytics/hasanabi')
     await expect(page.getByRole('link', { name: 'How the stats are measured' })).toHaveAttribute('href', '/guides/find-twitch-moments#data-details')
@@ -82,30 +83,49 @@ test.describe('public surface audit', () => {
     const response = await request.get('/guides/twitch-vod-timestamps')
     expect(response.ok()).toBe(true)
     const html = await response.text()
-    expect(html).toContain('<title>Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse</title>')
-    expect(html).toContain('<meta name="description" content="Create a shareable Twitch VOD timestamp link in seconds.')
+    expect(html).toContain('<title>Twitch VOD Timestamp Link Maker | StreamPulse</title>')
+    expect(html).toContain('<meta name="description" content="Paste a Twitch VOD and a time to create a link that starts at that moment.')
     expect(html).toContain('<h1>Create a Twitch VOD timestamp link</h1>')
     expect(html).toContain('id="vod-link"')
-    expect(html).toContain('?t=1h23m45s')
+    expect(html.split('id="vod-link"')[0]).toContain('?t=1h23m45s')
+    expect(html).toContain('How long does a Twitch VOD stay up?</h2>')
+    expect(html).not.toContain('check replay availability')
     for (const path of ['/guides/find-twitch-moments', '/analytics', '/recaps']) {
       expect(html).toContain(`href="${path}"`)
     }
   })
 
+  for (const [width, zoom] of [[390, 1], [320, 1], [390, 2]] as const) {
+    test(`recaps and the guides fit ${width}px with ${zoom * 100}% text`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      for (const path of ['/recaps', '/guides/twitch-vod-timestamps', '/guides/find-twitch-moments']) {
+        await page.goto(path)
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+        await page.evaluate(size => { document.documentElement.style.fontSize = `${size * 100}%` }, zoom)
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: path }).toBeLessThanOrEqual(width)
+      }
+    })
+  }
+
   test('cold route documents contain their own prerendered heading before hydration', async ({ request }) => {
     const expected = [
       ['/', 'Find the Twitch moments people'],
       ['/help', '>Help</h1>'],
-      ['/docs', '>Help</h1>'],
-      ['/analytics', 'StreamPulse Analytics'],
+      ['/docs', '>StreamPulse for developers</h1>'],
+      ['/docs/api', '>API reference</h1>'],
+      ['/docs/connector', '>AI connector</h1>'],
       ['/feedback', '>Help</h1>'],
-      ['/feedback/', '>Help</h1>'],
     ] as const
     for (const [route, heading] of expected) {
       const response = await request.get(route)
       expect(response.ok()).toBe(true)
-      expect(await response.text()).toContain(heading)
+      expect(await response.text(), route).toContain(heading)
     }
+    // Vite preview does not execute Cloudflare Pages redirects. Check the
+    // emitted rule and its static destination instead of Vite's SPA fallback.
+    const redirects = await readFile('dist/_redirects', 'utf8')
+    expect(redirects).toMatch(/^\/feedback\/\s+\/help#feedback\s+301\s*$/m)
+    expect(await (await request.get('/help')).text()).toContain('id="feedback"')
   })
 
   test('cold route documents carry a large link preview with the shared card image', async ({ request }) => {
@@ -118,7 +138,7 @@ test.describe('public surface audit', () => {
       expect(meta('property', 'og:title'), route).toBeTruthy()
       expect(meta('property', 'og:description'), route).toBeTruthy()
     }
-    const image = await request.get('/og-default.png')
+    const image = await request.get('/og-default.png?v=chorus')
     expect(image.ok()).toBe(true)
     expect(image.headers()['content-type']).toContain('image/png')
   })
@@ -143,12 +163,12 @@ test.describe('public surface audit', () => {
       await expect(page.getByTestId('help-feedback-sub')).toContainText('No account needed.')
       await expect(page.getByTestId('feedback-private-note')).toContainText('Only the StreamPulse team reads it')
     }
-    // The audit build has no Turnstile key, so the card says the private form
-    // opens soon and makes no private-delivery promise above it.
+    // The audit build has no Turnstile key, so the card lists where
+    // to ask and makes no private-delivery promise above it.
     if (await off.isVisible()) {
-      await expect(page.getByTestId('help-feedback-sub')).toHaveText('Our private form opens soon. Until then, you can ask in public.')
+      await expect(page.getByTestId('help-feedback-sub')).toHaveText('Post in public, or email the team.')
       await expect(page.getByTestId('feedback-private-note')).toHaveCount(0)
-      await expect(off.getByTestId('feedback-public-alternatives')).toContainText('Public alternatives. Anyone can read these')
+      await expect(off.getByTestId('feedback-public-alternatives')).toContainText(/Anyone can read .*GitHub posts/)
       await expect(off.getByRole('link', { name: /Open a public issue on GitHub/ })).toBeVisible()
     }
     const footer = page.getByRole('navigation', { name: 'Footer' })
@@ -157,7 +177,7 @@ test.describe('public surface audit', () => {
   })
 
   test('cold public entries load no analytics UI or optional demo and report actual font downloads', async ({ page, request }, testInfo) => {
-    const budget = await (await request.get('/public-entry-budget.json')).json() as { staticJavaScript: string[]; publicPageJavaScript: string[]; analyticsUiModules: string[] }
+    const budget = await (await request.get('/public-entry-budget.json')).json() as { staticJavaScript: string[]; publicPageJavaScript: string[]; landingBackdropJavaScript: string[]; analyticsUiModules: string[] }
     expect(budget.analyticsUiModules).toEqual([])
     // The help and legal pages load on demand, so a cold page may also load its own chunk.
     const allowed = new Set([...budget.staticJavaScript, ...budget.publicPageJavaScript])
@@ -174,7 +194,9 @@ test.describe('public surface audit', () => {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
-      expect([...javascript].filter(file => !allowed.has(file))).toEqual([])
+      const extra = path === '/' ? budget.landingBackdropJavaScript : []
+      // Every page also loads the small link helper and its weak-device check, after its own code (main.tsx).
+      expect([...javascript].filter(file => !allowed.has(file) && !extra.includes(file) && !/^assets\/(?:pageLinks|weakDevice)-/.test(file)), path).toEqual([])
       expect(fonts.size).toBeLessThanOrEqual(2)
       receipt.push({ path, javascript: [...javascript], fonts: [...fonts] })
       page.off('request', onRequest)
@@ -258,11 +280,11 @@ test.describe('public surface audit', () => {
     expect(contrast).toBeGreaterThanOrEqual(4.5)
     await page.keyboard.press('Escape')
     await expect(menu).toBeFocused()
-    await expect(page.getByText(/Sample data · interactive demonstration/i)).toBeVisible()
+    await expect(page.locator('.sl-demo-note').getByText(/^Sample data\./)).toBeVisible()
     await expect(page.locator('details.sl-optional-demo')).toHaveCount(0)
     await page.locator('#demo .sl-container > div:nth-child(2)').scrollIntoViewIfNeeded()
-    await expect(page.locator('.es-demo .es')).toBeVisible()
-    await expect(page.getByRole('group', { name: 'Demo steps' })).toBeVisible()
+    await expect(page.locator('.sl-film__video')).toBeVisible()
+    await expect(page.locator('.sl-film__btn')).toBeVisible()
     await expectNoHorizontalOverflow(page)
   })
 
@@ -281,7 +303,8 @@ test.describe('public surface audit', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b))
     const top = await rail.locator(':scope > ol > li > a').evaluateAll((links) => links.map((link) => link.getAttribute('href')!.slice(1)))
     const sections = await page.getByTestId('help-page').locator('section[id]').evaluateAll((list) => list.map((section) => section.id))
-    expect(sections.slice(0, top.length)).toEqual(top)
+    // Ask us holds parts with no line of their own.
+    expect(sections.filter((id) => !['contact', 'security', 'feedback'].includes(id)).slice(0, top.length)).toEqual(top)
   })
 
   test('old documentation addresses open Help while unknown documentation routes retain not-found metadata', async ({ page }) => {
@@ -289,7 +312,7 @@ test.describe('public surface audit', () => {
     await expect(page).toHaveURL(/\/help#install$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible()
     await page.goto('/docs/unknown-audit-route')
-    await expect(page.getByRole('heading', { level: 1, name: /Page not found/i })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'There’s no page here' })).toBeVisible()
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/i)
   })
 
@@ -297,11 +320,12 @@ test.describe('public surface audit', () => {
     await page.route('**/v1/public/status', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }))
     await page.route('**/v1/extension/health', (route) => route.fulfill({ status: 502, contentType: 'application/json', body: '{}' }))
     await page.goto('/status')
-    await expect(page.getByRole('alert')).toContainText(/could not be completed/i)
+    await expect(page.getByRole('alert')).toHaveText('StreamPulse answered with an error. Try again in a minute.')
     await expect(page.getByText('All Systems Operational')).toHaveCount(0)
     await expect(page.getByText('Reported Services Operational')).toHaveCount(0)
     await expect(page.getByTestId('status-overall').locator('.status-verdict__word')).toHaveText('Down')
-    await expect(page.getByText('Down', { exact: true })).toHaveCount(4)
+    // the overall word and the two services; this page is the website, so its own row is not called down
+    await expect(page.getByText('Down', { exact: true })).toHaveCount(3)
     await expect(page.getByText('Working', { exact: true })).toHaveCount(0)
   })
 })

@@ -4,11 +4,10 @@ import {
   isWindowFrameSender,
   MESSAGE_SENDER_SCOPE,
   WINDOW_FRAME_MESSAGES,
-  WINDOW_FRAME_IN_CHAT_MESSAGES,
   WINDOW_FRAME_SUPPORTER_MESSAGES,
   windowFrameSenderKind,
 } from '../src/background/pulseBroadcastTargets.ts'
-import { framedPageMayRun, inChatFrameMayRun, supporterFrameMayRun, windowFrameMayRun } from '../src/background/windowFrameRules.ts'
+import { framedPageMayRun, supporterFrameMayRun, windowFrameMayRun } from '../src/background/windowFrameRules.ts'
 import type { BackgroundRequest } from '../src/shared/messages.ts'
 import type { MyMomentsRequest } from '../src/shared/myMoments.ts'
 import type { LibraryCommand, LibraryPreferences, MomentReference } from '../src/ui/library/model.ts'
@@ -246,73 +245,5 @@ describe('the framed pages on Firefox', () => {
     expect(windowFrameSenderKind(frame, extensionId, 'chrome-extension://per-session-id')).toBe('moments')
     expect(isWindowFrameSender(frame, extensionId, 'chrome-extension://per-session-id')).toBe(true)
     expect(isWindowFrameSender(firefoxFrame, geckoId, firefoxOrigin)).toBe(true)
-  })
-})
-
-describe('the framed In chat page (widgets-clip round 2, 7A)', () => {
-  const inChat = { ...frame, url: `${own}/window-frame/in-chat.html` }
-  const supporter = { ...frame, url: `${own}/window-frame/supporter.html` }
-  const content = { id: extensionId, frameId: 0, tab: { url: 'https://www.twitch.tv/xqc' } }
-  const optionsPage = { id: extensionId, url: `${own}/options/index.html#supporter`, origin: own }
-  // The worker's two checks, in its order (service-worker.ts, isAuthorizedRuntimeSender).
-  const workerRuns = (message: BackgroundRequest, sender: typeof frame | typeof content | typeof optionsPage) =>
-    isSenderAuthorizedForMessage(message.type, undefined, sender, extensionId) && framedPageMayRun(windowFrameSenderKind(sender, extensionId), message)
-  const on = { type: 'SUPPORTER_CHAT_BADGE', action: 'on' } as BackgroundRequest
-  const off = { type: 'SUPPORTER_CHAT_BADGE', action: 'off' } as BackgroundRequest
-  const status = { type: 'SUPPORTER_CHAT_BADGE', action: 'status' } as BackgroundRequest
-
-  it('is its own sender kind, by its exact path only', () => {
-    expect(windowFrameSenderKind(inChat, extensionId)).toBe('in-chat')
-    expect(isWindowFrameSender(inChat, extensionId)).toBe(false)
-    for (const path of ['/window-frame/in-chat.htm', '/window-frame/In-chat.html', '/window-frame/in-chat.html/', '/in-chat.html', '/window-frame/inchat.html']) {
-      expect(windowFrameSenderKind({ ...inChat, url: `${own}${path}` }, extensionId), path).toBeNull()
-    }
-    expect(windowFrameSenderKind({ ...inChat, frameId: 0 }, extensionId)).toBeNull()
-    expect(windowFrameSenderKind({ ...inChat, tab: { url: 'https://example.com/xqc' } }, extensionId)).toBeNull()
-    expect(windowFrameSenderKind({ ...inChat, id: 'other' }, extensionId)).toBeNull()
-    expect(windowFrameSenderKind({ ...inChat, origin: 'https://www.twitch.tv' }, extensionId)).toBeNull()
-  })
-
-  it('passes exactly its own list: membership, Seen in chat and the StreamPulse page', () => {
-    expect([...WINDOW_FRAME_IN_CHAT_MESSAGES].sort()).toEqual(['OPEN_SETTINGS_HOST', 'SUPPORTER_CHAT_BADGE', 'SUPPORTER_ENTITLEMENT'])
-    for (const type of Object.keys(MESSAGE_SENDER_SCOPE)) {
-      expect(isSenderAuthorizedForMessage(type, 'xqc', inChat, extensionId), type).toBe(WINDOW_FRAME_IN_CHAT_MESSAGES.has(type))
-    }
-  })
-
-  it('may read membership and turn Seen in chat on and off', () => {
-    for (const message of [on, off, status, { type: 'SUPPORTER_ENTITLEMENT' }, { type: 'SUPPORTER_ENTITLEMENT', held: true }, { type: 'OPEN_SETTINGS_HOST', section: 'supporter' }] as BackgroundRequest[]) {
-      expect(inChatFrameMayRun(message), JSON.stringify(message)).toBe(true)
-      expect(workerRuns(message, inChat), JSON.stringify(message)).toBe(true)
-    }
-  })
-
-  it('may not change the wave, the looks, the account, billing or My Moments', () => {
-    const refused = [
-      { type: 'SUPPORTER_CHAT_BADGE', action: 'style', wave: 'calm' },
-      { type: 'SUPPORTER_COSMETICS', enabled: true, finish: 'glass' },
-      { type: 'SUPPORTER_FINISH_INTENT', finish: 'halo' },
-      { type: 'SUPPORTER_APPEARANCE' },
-      { type: 'SUPPORTER_ACCOUNT', action: 'status' },
-      { type: 'SUPPORTER_BILLING', action: 'checkout' },
-      { type: 'TWITCH_SIGN_IN', action: 'sign_in', mode: 'interactive' },
-      { type: 'MY_MOMENTS', action: 'load' },
-    ] as BackgroundRequest[]
-    for (const message of refused) {
-      expect(inChatFrameMayRun(message), JSON.stringify(message)).toBe(false)
-      expect(workerRuns(message, inChat), JSON.stringify(message)).toBe(false)
-    }
-  })
-
-  it('the Supporter frame, the My Moments frame and a content script still may not turn Seen in chat on or off', () => {
-    for (const message of [on, off]) {
-      expect(workerRuns(message, supporter), `supporter ${JSON.stringify(message)}`).toBe(false)
-      expect(workerRuns(message, frame), `moments ${JSON.stringify(message)}`).toBe(false)
-      expect(workerRuns(message, content), `content ${JSON.stringify(message)}`).toBe(false)
-    }
-    // The Supporter frame keeps its read; the StreamPulse page itself keeps both.
-    expect(workerRuns(status, supporter)).toBe(true)
-    expect(workerRuns(on, optionsPage)).toBe(true)
-    expect(workerRuns(off, optionsPage)).toBe(true)
   })
 })

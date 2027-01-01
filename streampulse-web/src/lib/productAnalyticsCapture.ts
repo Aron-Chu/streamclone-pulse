@@ -3,7 +3,7 @@ import type { TimestampFeedbackSession } from './timestampFeedback'
 
 // Public POST-only API: https://posthog.com/docs/api/capture#single-event
 const INGEST_ENDPOINT = 'https://i.streampulse.stream/i/v0/e/'
-const categories = new Set(['home', 'docs', 'status', 'privacy', 'terms', 'refunds', 'supporter', 'support', 'channel_summary', 'stream_recap', 'tool', 'guide'])
+const categories = new Set(['home', 'help', 'docs', 'status', 'privacy', 'terms', 'refunds', 'supporter', 'support', 'channel_summary', 'stream_recap', 'tool', 'guide'])
 
 export interface PublicCaptureClient {
   capturePage(category: PublicPageCategory): void

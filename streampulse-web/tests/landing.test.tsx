@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import Landing from '../src/routes/public/Landing'
 import { prerenderPublicPage } from '../src/prerender'
+import { normalizePublicHub } from '../src/lib/publicHub'
+import { clearPublicHubCacheForTests, flushPublicHubCacheWritesForTests, readPublicHubCacheForCurrentBackend, schedulePublicHubCacheWrite } from '../src/lib/publicHubCache'
 
 // Plain-function mocks (not vi.fn) so the global afterEach restoreAllMocks in
 // tests/setup.ts cannot wipe their implementations between cases.
@@ -71,6 +75,32 @@ function stubWideScreen(wide: boolean, motion = true) {
 }
 
 describe('landing page', () => {
+  it('takes the served page over on a return visit, then shows the numbers saved last time', async () => {
+    const page = <MemoryRouter><Landing /></MemoryRouter>
+    const host = document.body.appendChild(document.createElement('div'))
+    host.innerHTML = renderToString(page)
+    const served = host.querySelector('h1')
+    schedulePublicHubCacheWrite('30m', normalizePublicHub({ generatedAt: new Date().toISOString(), hasHubData: true, topEmotes: [{ name: 'SAVED', provider: '7tv', count: 900, sharePct: 22 }] }), 'tickers')
+    flushPublicHubCacheWritesForTests()
+    expect(readPublicHubCacheForCurrentBackend('30m', 'tickers')).not.toBeNull()
+
+    const problems: unknown[] = []
+    // Without act: it runs every update at once, and the browser takes the page over piece by piece.
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+    const root = hydrateRoot(host, page, { onRecoverableError: (error) => { problems.push(error) } })
+    try {
+      await vi.waitFor(() => expect(host.textContent).toMatch(/SAVED|KEKW/))
+      expect(problems).toEqual([])
+      expect(host.querySelector('h1')).toBe(served)
+    } finally {
+      root.unmount()
+      await new Promise((done) => setTimeout(done))
+      vi.unstubAllGlobals()
+      host.remove()
+      clearPublicHubCacheForTests()
+    }
+  })
+
   it('keeps the search and demo with the requested streamer chat stats links', async () => {
     renderLanding()
     await screen.findByRole('heading', { name: /actually reacted to/i })
@@ -79,6 +109,8 @@ describe('landing page', () => {
     // (11-18), held back until the hero's field has gone up under the header.
     const main = within(screen.getByRole('main'))
     expect(main.getAllByRole('search')).toHaveLength(1)
+    // true of searching and reading; rating a moment asks for a sign-in, so it promises no more than this
+    expect(main.getAllByRole('search')[0]!.closest('.sl-search')!.nextElementSibling!.textContent).toBe('Free to search. No account needed.')
     expect(main.getAllByRole('combobox', { name: /search streamers or games/i })).toHaveLength(1)
     const dock = document.querySelector('.site-header .hv5-dock')
     expect(dock).toBeTruthy()
@@ -87,17 +119,25 @@ describe('landing page', () => {
     // Also in the works, right after the demo (board demos-1dec, ★ A; it replaced BrainChat's card, ★ B1 11-22). The
     // Fastest chats band is gone (debloat board 11-24): the hero leads straight to the demo.
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      expect.stringMatching(/how do i see chat activity while watching twitch/i),
+      'See it beside Twitch chat',
       'Also in the works',
       'Twitch chat stats by streamer',
       'What is StreamPulse?',
       'Guides',
     ])
-    const demo = within(screen.getByRole('region', { name: 'How do I see chat activity while watching Twitch?' }))
-    expect(demo.getByText(/select Pulse beside Chat/)).toBeTruthy()
+    const demo = within(screen.getByRole('region', { name: 'See it beside Twitch chat' }))
+    expect(demo.getByText('To see chat activity while watching Twitch, select Pulse beside Chat on a channel we track.')).toBeTruthy()
     expect(demo.getByRole('link', { name: 'How to read the chart' }).getAttribute('href')).toBe('/guides/find-twitch-moments#data-details')
-    expect(demo.getByText(/1:37:00 in this sample replay/)).toBeTruthy()
+    // What the film shows but the free panel lacks is said once, in the caption under it.
+    const note = demo.getByText(/Some of what it shows isn’t out yet/)
+    expect(note.textContent).toMatch(/^Sample data\./)
+    expect(document.querySelector('#demo .sl-section-head')!.nextElementSibling!.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(document.querySelector('#demo .sl-section-head')!.textContent).not.toMatch(/clip|supporter/i)
     expect(demo.getByRole('link', { name: 'Find highlights in a Twitch VOD' }).getAttribute('href')).toBe('/guides/find-twitch-moments#review-moment')
+    // Two ways in: the website needs no install, and the extension adds the panel on Twitch.
+    const about = screen.getByRole('heading', { name: 'What is StreamPulse?' }).closest('section')!
+    expect(about.textContent).toMatch(/Open the Hub on this website.*nothing to install/)
+    expect(about.textContent).toMatch(/free desktop extension for Chrome, Edge or Firefox.*beside Twitch chat/)
     const guides = within(screen.getByRole('navigation', { name: 'Guides' }))
     expect(guides.getByRole('link', { name: 'Create a Twitch VOD timestamp link' }).getAttribute('href')).toBe('/guides/twitch-vod-timestamps')
     expect(guides.getByRole('link', { name: 'Find and bookmark Twitch moments' }).getAttribute('href')).toBe('/guides/find-twitch-moments')
@@ -314,5 +354,14 @@ describe('landing hero on a phone (P1, 11-02)', () => {
   it('hides the install button and fills Open the Hub only below 720 px', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/ui/components/landing/landing.css'), 'utf8')
     expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.sl-hero__actions \[data-cta="chrome-install-hero"\] \{ display: none; \}\s*\.sl-hero__actions \.sc-btn\.sl-hero__hub \{[^}]*background: hsl\(var\(--sc-primary\)\);/)
+  })
+
+  it('starts the swipeable Try row at its first name on phones, on both home pages', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/ui/components/landing/landing.css'), 'utf8')
+    expect(css).toMatch(/\n\.sl-try \{[^}]*justify-content: center;/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{[^@]*\n {2}\.sl-try \{[^}]*justify-content: flex-start;[^}]*overflow-x: auto;/)
+    // a centred row that scrolls puts its first names past the left edge, where no swipe reaches them
+    const replay = readFileSync(resolve(process.cwd(), 'src/ui/components/landing/replay/replay.css'), 'utf8')
+    expect(replay).not.toMatch(/\.sl-try[^{}]*\{[^}]*justify-content/)
   })
 })

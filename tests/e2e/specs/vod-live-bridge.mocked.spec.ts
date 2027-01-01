@@ -186,6 +186,13 @@ async function captureDarkAndLight(page: Page, file: (theme: string) => string):
   await capturePanel(page, file('light'))
 }
 
+/** The "Stream recap" heading is there while the recap is still loading, so wait for the totals themselves. */
+async function expectRecapTotals(page: Page) {
+  const messages = page.locator('#streamclone-pulse-root .pulse-metric').filter({ hasText: 'Messages' })
+  await expect(messages.locator('.pulse-metric-value')).toHaveText('130', { timeout: 15_000 })
+  await expect(messages.locator('.pulse-metric-meta')).toHaveText('43 avg/min')
+}
+
 test.describe('VOD replay: the live bridge only for the stream that is live now', () => {
   test('a past VOD of a live channel shows its own stream as a replay', async ({ extension, prepare, evidence }, info) => {
     await prepare({ scenario: 'vod-ready', twitchKind: 'vod' })
@@ -199,10 +206,9 @@ test.describe('VOD replay: the live bridge only for the stream that is live now'
     // its chat ends at 3m); no game in the header (Games played is the one place that names games).
     // The nameplate names the channel before the date ("Nameplate: title, date").
     await expect.poll(() => pulseShadowText(extension.page)).toMatch(/Replay ?[A-Za-z0-9_]+ · [A-Z][a-z]{2} \d{1,2} · 3m/)
-    const text = await pulseShadowText(extension.page)
     // The length shows once, in the header; the recap's 130 messages over those 3 minutes are 43 a minute.
-    expect(text).toContain('Messages130')
-    expect(text).toContain('43 avg/min')
+    await expectRecapTotals(extension.page)
+    const text = await pulseShadowText(extension.page)
     expect(text).not.toContain('8h 25m')
     expect(text).not.toMatch(/Marvel Rivals|Live now|Live chart|50h/i)
     expect(model.vodRequests().length).toBeGreaterThan(0)
@@ -243,8 +249,7 @@ test.describe('VOD replay: the live bridge only for the stream that is live now'
     // Header and recap give one length: the recap's (the stream says 1h 0m, its chat ends at 3m).
     // The nameplate names the channel before the date ("Nameplate: title, date").
     expect(await pulseShadowText(extension.page)).toMatch(/Replay ?quietchan · [A-Z][a-z]{2} \d{1,2} · 3m/)
-    expect(await pulseShadowText(extension.page)).toContain('Messages130')
-    expect(await pulseShadowText(extension.page)).toContain('43 avg/min')
+    await expectRecapTotals(extension.page)
     for (const url of model.vodRequests()) expect(url.searchParams.get('allowLiveBridge')).toBeNull()
 
     await captureDarkAndLight(extension.page, theme => info.outputPath(`ordinary-past-vod-${theme}.png`))

@@ -28,6 +28,7 @@ import { buildRecapEmoteCatalog } from './recapEmotes.ts'
 import { pickRecapRollups, recapMomentToLiveHeatPoint } from './recapMomentMetrics.ts'
 import type { RecapUiState } from './recapUiState.ts'
 import type { FullHistoryRequestResult } from '../shared/fullHistoryAuth.ts'
+import type { RecapMomentItem } from '../shared/recapBestContract.ts'
 import { PulseMomentRow, momentRowKey } from './PulseMomentRow.tsx'
 import { SelectedMomentCard } from './SelectedMomentCard.tsx'
 import { MomentCardSlot } from './MomentCardSlot.tsx'
@@ -38,7 +39,9 @@ import {
   MOST_REACTED_VISIBLE_COUNT,
   TOP_MOMENTS_TITLE,
   sortLiveHeatPoints,
+  usualMinute,
   type MomentSortMode,
+  type UsualMinute,
 } from './mostReacted.ts'
 import { usePinnedCardHold } from './pinnedCardExit.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
@@ -187,18 +190,13 @@ function clearOnEscape(card: TopMomentCardProps) {
   return (event: { key: string }) => { if (event.key === 'Escape' && card.point) card.onClear() }
 }
 
-interface RecapMomentItem {
-  /** The selection key the recap picks the moment by. */
-  key: string
-  point: LiveHeatPoint
-}
-
 /**
  * Top moments, as on live (MostReactedSection): its own card, the title, Sort
  * and My Moments on one line, then the card of a moment picked in the list or
  * by its spike marker on the chart, above the first five rows, then Show more.
  * Collapsed, a picked row past the fold stays listed at the end. Hovering a row
- * marks its minute on the chart.
+ * marks its minute on the chart. content/recap-best.js draws the same list at
+ * the top of the recap instead, once it has a moment to show.
  */
 function RecapTopMoments({
   items,
@@ -207,6 +205,7 @@ function RecapTopMoments({
   arrivalNote,
   backendUrl,
   emptyScope,
+  usual,
   onSelect,
   onHighlight,
 }: {
@@ -214,6 +213,7 @@ function RecapTopMoments({
   items: RecapMomentItem[]
   /** Where the empty line says it looked: "in this stream", or the part read. */
   emptyScope: string
+  usual: UsualMinute | null
   selectedKey: string | null
   /** The card above the list, which shows a moment picked in it. */
   card: TopMomentCardProps
@@ -261,7 +261,7 @@ function RecapTopMoments({
         // leaves the list hands focus on to Show more (PulseMomentRow).
         <div>
           {arrivalNote}
-          <TopMomentCard {...card} />
+          <TopMomentCard {...card} moments={points} />
           <div ref={fold.ref} className="pulse-sr-list" data-pmf-list="true" onKeyDown={clearOnEscape(card)}>
             {shown.map(({ key, point }) => (
               <PulseMomentRow
@@ -273,6 +273,7 @@ function RecapTopMoments({
                 // Picking the moment the card shows again closes the card.
                 onSelect={() => (card.point && key === selectedKey ? card.onClear() : onSelect(key))}
                 controls={card.point ? card.id : undefined}
+                usual={usual}
               />
             ))}
           </div>
@@ -282,7 +283,7 @@ function RecapTopMoments({
                 {expanded ? 'Show less' : `Show ${hiddenCount} more moment${hiddenCount === 1 ? '' : 's'}`}
               </span>
               <span className="pulse-tm-chevron" aria-hidden="true">
-                {expanded ? '▾' : '▸'}
+                ›
               </span>
             </button>
           ) : null}
@@ -374,8 +375,10 @@ interface RecapContentProps {
 }
 
 /**
- * The recap as live lays itself out: a card of the figures and the chart, with
- * the card of an unranked minute right under the chart, then Top moments.
+ * The recap: Top moments first (content/recap-best.js), then a card of the
+ * figures, the chart and the story. A moment picked in the list opens its card
+ * there; one picked on the chart opens it right under the chart. Without that
+ * script, or with no moment to list, Top moments follows the chart as on live.
  */
 function RecapCards({
   content,
@@ -400,17 +403,45 @@ function RecapCards({
   const { payload, backendUrl, arrivalNote, onJump, onAnalytics } = content
   const [hoveredOffset, setHoveredOffset] = useState<number | null>(null)
   const cardId = useId()
+  const usual = useMemo(() => usualMinute(payload), [payload])
   const jumpLabel = content.vodPage || payload.vodId ? 'Jump in VOD' : undefined
-  const chartCardHold = usePinnedCardHold(listedPick ? null : selectedPoint, prefersReducedMotion())
-  const select = (key: string | null, point: LiveHeatPoint | null = null): void => {
+  // Checked by shape: a page element with this id can show through window's named access.
+  const best = typeof globalThis.__pulseRecapBest?.RecapCover === 'function' ? globalThis.__pulseRecapBest : null
+  const listFirst = best != null && items.some(({ point }) => !point.missing && !point.collecting)
+  const [listKey, setListKey] = useState<string | null>(null)
+  const inList = listFirst ? selectedKey != null && selectedKey === listKey : listedPick
+  const chartCardHold = usePinnedCardHold(inList ? null : selectedPoint, prefersReducedMotion())
+  const select = (key: string | null, point: LiveHeatPoint | null = null, fromList = false): void => {
     pick(key, point)
+    setListKey(fromList ? key : null)
     setHoveredOffset(null)
   }
   useExternalPick(content.externalPoint, selectedKey, select)
   const clear = (): void => select(null)
+  const points = useMemo(() => items.map(item => item.point), [items])
+  const slot = { payload, backendUrl, points, rollups: pickRecapRollups(payload), vodPage: content.vodPage, followVod: content.followVod, onJump }
+  const list = {
+    items,
+    usual,
+    selectedKey,
+    arrivalNote: inList ? arrivalNote : undefined,
+    card: {
+      id: cardId,
+      point: inList ? selectedPoint : null,
+      backendUrl,
+      jumpLabel,
+      onJump,
+      onAnalytics,
+      onClear: clear,
+      games: payload.games,
+    },
+    onHighlight: setHoveredOffset,
+  }
   return (
     <>
-      <PulseSectionCard title={t(RECAP_TITLE)}>
+      {best ? <best.RecapCover {...slot} {...list} onSelect={(key, point) => select(key, point, true)} /> : null}
+      {/* My Moments stands on Top moments' title line; the list at the top leaves that line to Watch. */}
+      <PulseSectionCard title={t(RECAP_TITLE)} titleAction={listFirst ? <TopMomentsControls sortMode="reaction" showSort={false} onSortChange={clear} /> : undefined}>
         {content.spikeNote ? <p className="pulse-sr-state" data-spike-note>{content.spikeNote}</p> : null}
         {content.stats}
       </PulseSectionCard>
@@ -425,13 +456,16 @@ function RecapCards({
           sidebarFill={content.sidebarFill}
           onClearSelection={clear}
           onSelectPoint={point => select(`bucket:${point.offsetSeconds}`, point)}
-          // A spike marker of a listed moment shows it in the Top moments card.
-          onSelectMoment={onSelectMoment}
+          // A spike marker of a listed moment shows that moment, not its bare minute.
+          onSelectMoment={peak => {
+            setListKey(null)
+            return onSelectMoment(peak)
+          }}
           onRequestFullRollups={content.onRequestFullRollups}
           followVod={content.followVod}
           belowChart={
             <RecapChartCard
-              arrivalNote={listedPick ? undefined : arrivalNote}
+              arrivalNote={inList ? undefined : arrivalNote}
               hold={chartCardHold}
               backendUrl={backendUrl}
               games={payload.games}
@@ -443,25 +477,10 @@ function RecapCards({
           }
         />
       </PulseSectionCard>
-      <RecapTopMoments
-        items={items}
-        emptyScope={emptyMomentsScope(recapReadSpan(payload))}
-        selectedKey={selectedKey}
-        arrivalNote={listedPick ? arrivalNote : undefined}
-        card={{
-          id: cardId,
-          point: listedPick ? selectedPoint : null,
-          backendUrl,
-          jumpLabel,
-          onJump,
-          onAnalytics,
-          onClear: clear,
-          games: payload.games,
-        }}
-        backendUrl={backendUrl}
-        onSelect={key => select(key)}
-        onHighlight={setHoveredOffset}
-      />
+      {listFirst ? null : (
+        <RecapTopMoments {...list} emptyScope={emptyMomentsScope(recapReadSpan(payload))} backendUrl={backendUrl} onSelect={key => select(key)} />
+      )}
+      {best ? <best.RecapStory {...slot} /> : null}
     </>
   )
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { pastVodThumbSrc, twitchLivePreviewUrl } from '../src/ui/PastVodsSection.tsx'
+import { pastVodThumbSrc } from '../src/ui/PastVodsSection.tsx'
+import { twitchLivePreviewUrl } from '../src/shared/twitchPreview.ts'
 import type { PastVodRow } from '../src/shared/messages.ts'
 
 /**

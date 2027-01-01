@@ -1,8 +1,8 @@
 import { CHAT_EFFECTS_KEY, getChatEffectsEnabled } from '../shared/chatEffects.ts'
 import { reconcileChatBadgeScript, type ChatScriptSpec } from './chatBadgeScript.ts'
 
-/** Built by vite.chatEffects.config.ts; never part of content/twitch.js. */
-export const CHAT_EFFECTS_SCRIPT: ChatScriptSpec = { id: 'pulse-chat-effects', file: 'content/chat-effects.js' }
+/** Built by vite.chatFrames.config.ts and vite.chatEffects.config.ts, in the order they run; never part of content/twitch.js. */
+export const CHAT_EFFECTS_SCRIPT: ChatScriptSpec = { id: 'pulse-chat-effects', files: ['content/chat-frames.js', 'content/chat-effects.js'] }
 
 let reconciling: Promise<void> | null = null
 let reconcileAgain = false

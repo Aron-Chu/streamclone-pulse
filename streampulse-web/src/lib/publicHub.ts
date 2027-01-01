@@ -1,8 +1,8 @@
 import { DEFAULT_PRODUCTION_BACKEND_URL } from './auth'
 import { hubDataAsOf } from './hubDataAge'
 import { measurementTimeIso, measurementTimeMs } from '@streampulse/pulse-core'
-import { apiClient, getBackendUrl, isApiError, type ApiError } from './apiClient'
-import { hubReadTimeoutMs, publicHubPath, takePrimedPublicHub } from './hubEarlyFetch'
+import { apiClient, getBackendUrl, isApiError, type ApiClientResult, type ApiError } from './apiClient'
+import { hubReadTimeoutMs, publicHubPath, readyPrimedPublicHub, takePrimedPublicHub } from './hubEarlyFetch'
 import type { HubApiWindow } from './hubWindows'
 import { absolutizeEmoteAssetUrl } from './emoteAssetUrl'
 import { resolveBackendSource } from './backendSource'
@@ -151,16 +151,27 @@ export interface HubActivityPoint {
   refilled?: boolean
 }
 
+/** Kick's counts on the graph's own bars. A bar that was not counted is absent, never zero. */
 export interface HubKickActivity {
   bucketMinutes: number
+  /** Kick channels counted in the range. */
   channels: number
+  /** False while some messages may be missing from the counts. */
   complete: boolean
   points: { t: number; chat: number; emotes: number }[]
+  /** What Kick usually counts at each bar's time of day; absent until enough days are kept. */
+  usual?: HubUsualPoint[]
 }
 
+/** The usual count for a bar: the average of the same time of day over the days the server keeps. Bucket totals; viewers are a mean. */
+export interface HubUsualPoint { t: number; chat?: number; emotes?: number; viewers?: number }
+
 export interface HubActivity {
-  kick?: HubKickActivity
   points: HubActivityPoint[]
+  /** Absent while the server has no Kick counts for the range. */
+  kick?: HubKickActivity
+  /** Absent while the server does not send it, or keeps too few days. */
+  usual?: HubUsualPoint[]
   /** Requested activity window (minutes). Preserved even when served data is shorter. */
   windowMinutes: number
   /** Actual bucket cadence in minutes for the returned points. */
@@ -287,6 +298,8 @@ export interface HubLiveChannel {
   platform?: 'kick'
   /** Kick only: some of the window's messages may be missing (a webhook gap), so its counts may be low (board pick 3A). */
   partlyCounted?: boolean
+  /** Kick only: Kick's own live picture of the channel. The server doesn't send it yet (1 Jan); a tile draws it once it does. */
+  livePictureUrl?: string
 }
 
 export type HubMomentKind =
@@ -576,7 +589,8 @@ export async function fetchHistoricalHubMoments(
 ): Promise<PublicHubMomentsResponse> {
   const response = await apiClient<PublicHubMomentsResponse>(
     publicHubMomentsPath(bucketT, activityWindow, limit),
-    { signal },
+    // A cold bucket takes about 5 s, longer with two at once: giving up at 8 s only asked for it again.
+    { signal, timeoutMs: 15_000 },
   )
   return normalizePublicHubMoments(response.data)
 }
@@ -613,6 +627,36 @@ export function hasPublicHubResponseShape(raw: unknown): raw is PublicHubInput {
     Array.isArray(raw.topEmotes) && Array.isArray(raw.topMovers)
 }
 
+/** One answer is read once, however many times it is asked for: a weak phone takes half a second over it. */
+const answers = new WeakMap<ApiClientResult<PublicHub>, FetchPublicHubResult>()
+
+function hubAnswer(primary: ApiClientResult<PublicHub>): FetchPublicHubResult | null {
+  let answer = answers.get(primary)
+  if (!answer) {
+    if (!hasPublicHubResponseShape(primary.data)) return null
+    answer = {
+      data: normalizePublicHub(primary.data),
+      dataAsOf: hubDataAsOf(primary.data as PublicHub & { snapshot?: { ageSeconds?: unknown } }, primary),
+      loadSource: 'full',
+      hubEndpointOk: true,
+      cache: primary.cache,
+      status: primary.status,
+    }
+    answers.set(primary, answer)
+  }
+  return answer
+}
+
+/** The page's first hub answer when it is already here, for its first draw. The read itself still goes through fetchPublicHubBase. */
+export function readyPublicHub(activityWindow?: PublicHubActivityWindow, projection?: PublicHubProjection): FetchPublicHubResult | null {
+  try {
+    const primary = readyPrimedPublicHub<PublicHub>(publicHubPath(activityWindow, projection))
+    return primary && hubAnswer(primary)
+  } catch {
+    return null
+  }
+}
+
 /** Fetch only the requested Hub view. */
 export async function fetchPublicHubBase(
   signal?: AbortSignal,
@@ -623,23 +667,18 @@ export async function fetchPublicHubBase(
   // reaches its error or stats fallback sooner. The moments read has no
   // fallback and gets the long deadline too.
   timeoutMs: number | undefined = hubReadTimeoutMs(activityWindow, projection),
+  onAnswer?: () => void,
 ): Promise<FetchPublicHubResult> {
   try {
     const path = publicHubPath(activityWindow, projection)
     // Adopt the request main.tsx primed for this exact path (plan §2.6).
-    const primed = takePrimedPublicHub<PublicHub>(path, signal)
-    const primary = await (primed ?? apiClient<PublicHub>(path, { signal, timeoutMs, slowOrigin: true }))
-    if (!hasPublicHubResponseShape(primary.data)) {
+    const primed = takePrimedPublicHub<PublicHub>(path, signal, onAnswer)
+    const primary = await (primed ?? apiClient<PublicHub>(path, { signal, timeoutMs, slowOrigin: true, onAnswer }))
+    const answer = hubAnswer(primary)
+    if (!answer) {
       throw { kind: 'server', message: 'Public hub returned an incomplete response', status: primary.status, code: 'invalid_hub_response' } satisfies ApiError
     }
-    return {
-      data: normalizePublicHub(primary.data),
-      dataAsOf: hubDataAsOf(primary.data as PublicHub & { snapshot?: { ageSeconds?: unknown } }, primary),
-      loadSource: 'full',
-      hubEndpointOk: true,
-      cache: primary.cache,
-      status: primary.status,
-    }
+    return answer
   } catch (error) {
     // Preserve typed API errors (esp. 429 + Retry-After) for the poll hook.
     if (isApiError(error)) throw error
@@ -782,6 +821,12 @@ export function sanitizeHubProfileImageUrl(value: unknown): string | undefined {
   }
 }
 
+/** A Kick picture is used only from the two addresses Kick serves them at; anything else counts as not sent. */
+const KICK_FACE_RE = /^https:\/\/files\.kick\.com\/images\/user\/[\w./-]{1,300}$/
+const KICK_LIVE_PICTURE_RE = /^https:\/\/web\.kick\.com\/api\/v1\/channels\/\d{1,20}\/thumbnail\.(?:jpe?g|webp)$/
+const kickPicture = (value: unknown, allowed: RegExp): string | undefined =>
+  typeof value === 'string' && allowed.test(value) && !value.includes('..') ? value : undefined
+
 function absolutizeEmotes(emotes: HubEmote[] | undefined): HubEmote[] {
   if (!emotes) return []
   return emotes.map((emote) => ({ ...emote, imageUrl: absoluteAssetUrl(emote.imageUrl) }))
@@ -829,7 +874,8 @@ function absolutizeLiveChannels(channels: HubLiveChannel[] | undefined): HubLive
     const platform = livePlatform(input)
     if (!platform) return []
     // Only a Kick row keeps a platform; a Twitch row comes out as it always has.
-    const { platform: _platform, partlyCounted, ...channel } = input as HubLiveChannel & { platform?: unknown; partlyCounted?: unknown }
+    const { platform: _platform, partlyCounted, livePictureUrl, ...channel } = input as HubLiveChannel & { platform?: unknown; partlyCounted?: unknown; livePictureUrl?: unknown }
+    const livePicture = platform === 'kick' ? kickPicture(livePictureUrl, KICK_LIVE_PICTURE_RE) : undefined
     const screener = normalizeHubChannelScreenerFields(channel.screener)
     // The wire carries v1 under `screener`; an already-normalized row (cache
     // hydrate) carries it under `screenerV1`. Both go through the same checks.
@@ -838,11 +884,12 @@ function absolutizeLiveChannels(channels: HubLiveChannel[] | undefined): HubLive
     return [{
       ...clearWrongTypedText(channel, ['displayName', 'title', 'category', 'streamId', 'hostLogin']),
       startedAt: measurementTimeIso(channel.startedAt),
-      profileImageUrl: sanitizeHubProfileImageUrl(channel.profileImageUrl),
+      profileImageUrl: platform === 'kick' ? kickPicture(channel.profileImageUrl, KICK_FACE_RE) : sanitizeHubProfileImageUrl(channel.profileImageUrl),
       screener: screener ?? undefined,
       ...(screenerV1 ? { screenerV1 } : {}),
       ...(platform === 'kick' ? { platform } : {}),
       ...(platform === 'kick' && partlyCounted === true ? { partlyCounted: true } : {}),
+      ...(livePicture ? { livePictureUrl: livePicture } : {}),
     }]
   })
 }
@@ -941,7 +988,6 @@ export function normalizePublicHub(input: PublicHubInput | null | undefined): Pu
     },
     activity: {
       points: activityPoints,
-      kick: normalizeKickActivity(raw?.activity?.kick),
       windowMinutes: raw?.activity?.windowMinutes ?? 7 * 24 * 60,
       bucketMinutes: normalizePositiveInt(raw?.activity?.bucketMinutes),
       requestedWindowMinutes:
@@ -966,6 +1012,8 @@ export function normalizePublicHub(input: PublicHubInput | null | undefined): Pu
         typeof raw?.activity?.providerTotalsComplete === 'boolean'
           ? raw.activity.providerTotalsComplete
           : undefined,
+      kick: normalizeKickActivity(raw?.activity?.kick),
+      usual: normalizeUsual(raw?.activity?.usual),
     },
     emoteIntel: {
       scope: raw?.emoteIntel?.scope === 'tracked_live_pool' ? 'tracked_live_pool' : undefined,
@@ -1108,11 +1156,18 @@ function normalizeHistoricalViewerPopulation(activity: Partial<HubActivity> | un
   })
 }
 
-function normalizeKickActivity(kick?: HubKickActivity): HubKickActivity | undefined {
+function normalizeKickActivity(kick: HubKickActivity | undefined): HubKickActivity | undefined {
   const bucketMinutes = normalizePositiveInt(kick?.bucketMinutes)
   if (!kick || !bucketMinutes || !Array.isArray(kick.points) || !isNonNegativeNumber(kick.channels)) return undefined
-  const points = kick.points.filter(p => measurementTimeMs(p?.t) != null && isNonNegativeNumber(p.chat) && isNonNegativeNumber(p.emotes))
-  return points.length ? { bucketMinutes, channels: kick.channels, complete: kick.complete === true, points } : undefined
+  const points = kick.points.filter((p) => measurementTimeMs(p?.t) != null && isNonNegativeNumber(p.chat) && isNonNegativeNumber(p.emotes))
+  const usual = normalizeUsual(kick.usual)
+  return points.length ? { bucketMinutes, channels: kick.channels, complete: kick.complete === true, points, ...(usual ? { usual } : {}) } : undefined
+}
+
+function normalizeUsual(list: HubUsualPoint[] | undefined): HubUsualPoint[] | undefined {
+  if (!Array.isArray(list)) return undefined
+  const points = list.filter((p) => measurementTimeMs(p?.t) != null && [p.chat, p.emotes, p.viewers].every((v) => v == null || isNonNegativeNumber(v)))
+  return points.length ? points : undefined
 }
 
 function normalizeActivityPoints(points: HubActivityPoint[] | undefined): HubActivityPoint[] {

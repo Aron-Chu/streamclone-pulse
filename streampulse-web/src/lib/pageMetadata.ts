@@ -1,6 +1,5 @@
 import { isChannelRouteLogin } from './channelRoute'
 import { GROWTH_PAGES, TIMESTAMP_TOOL_PATH } from './growthPages'
-import { findLocalizedPage } from './localizedPageMetadata'
 import reviewedRecapMetadata from '../generated/recap-page-metadata.json'
 
 export interface PageMetadata {
@@ -8,10 +7,45 @@ export interface PageMetadata {
   description: string
   canonicalPath: string
   robots: 'index,follow' | 'noindex,nofollow'
+  /** A local draft page: shown like a reviewed one, but its robots tag always says noindex. */
+  draft?: boolean
 }
+
+/**
+ * Pages whose title comes with their own code or data (the data pages in src/routes/public/DataPageRoute.tsx, the
+ * translated pages in localizedPageMetadata.ts), named once that is in, so the first script does not carry a title
+ * for every emote and language. Addresses are lowercase; the router matches any case.
+ */
+const loadedPages = new Map<string, PageMetadata>()
+const waiting = new Set<() => void>()
+export function registerPageMetadata(metadata: PageMetadata): void {
+  loadedPages.set(metadata.canonicalPath, metadata)
+  for (const update of waiting) update()
+}
+/** For useSyncExternalStore: a page shown before its code arrived gets its own title once it does. */
+export function onPageRegistered(update: () => void): () => void {
+  waiting.add(update)
+  return () => waiting.delete(update)
+}
+export const registeredPages = () => loadedPages.size
 
 const DEFAULT_DESCRIPTION =
   'StreamPulse adds free chat and emote stats beside Twitch chat, with Top Moments, pictures, and Stream Recap.'
+
+/**
+ * The Emotes page's own title and description. "and", not "&": the prerender splices the title into
+ * attributes as it is. It names the tracked channels, never all of Twitch.
+ */
+export const EMOTES_PAGE_METADATA: PageMetadata = {
+  title: 'Most Used Twitch Emotes Right Now, Counted From Chat — StreamPulse',
+  // 155 characters: search results cut a description at about 160
+  description: 'The most used Twitch, 7TV, BTTV and FFZ emotes of the last 24 hours across the live channels StreamPulse tracks, and which rose or cooled in the last hour.',
+  canonicalPath: '/analytics/emotes',
+  // Unlisted at first (hub reformat board, call 37): its HTML has no emote names or counts until the
+  // script runs. List it, here and in the sitemap (EMOTES_PAGE_LISTED, scripts/emotes-page-build.mjs),
+  // once the prerender carries a dated snapshot of the top emotes.
+  robots: 'noindex,nofollow',
+}
 
 function channelTitle(pathname: string): string | null {
   const match = pathname.match(/^\/analytics\/([^/]+)(?:\/(?:s\/)?[^/]+)?$/)
@@ -19,8 +53,36 @@ function channelTitle(pathname: string): string | null {
   try {
     const rawLogin = decodeURIComponent(match[1])
     if (!isChannelRouteLogin(rawLogin)) return null
-    const login = rawLogin.replace(/_/g, ' ').trim()
-    return login ? `${login} Analytics — StreamPulse` : null
+    return `${rawLogin} Analytics — StreamPulse`
+  } catch {
+    return null
+  }
+}
+
+/** A path as the reviewed recaps' metadata keys it: /s/… and /analytics/:login/s/… are the same page. */
+function reviewedRecapKey(normalizedPath: string): string {
+  return normalizedPath
+    .replace(/^\/s\/([^/]+)(\/[^/]+)?$/, '/analytics/$1$2')
+    .replace(/^\/analytics\/([^/]+)\/s\/([^/]+)$/, '/analytics/$1/$2')
+}
+
+/**
+ * Session layout v2 (VITE_PUBLIC_SESSION_LAYOUT): a session page's tab names its stream's date,
+ * "zackrawrr, Dec 9 stream — StreamPulse", once the page has read the stream. Null for a reviewed recap
+ * (its reviewed title stays), for a channel's own page and for any other address. Only the title: the
+ * description, robots and canonical stay as resolvePageMetadata gives them.
+ */
+export function sessionPageTitle(pathname: string, startedAt: string | null | undefined, timeZone?: string): string | null {
+  const normalizedPath = pathname !== '/' ? pathname.replace(/\/+$/, '') : pathname
+  const match = normalizedPath.match(/^\/analytics\/([^/]+)\/(?:s\/)?[^/]+$/)
+  if (!match || Object.prototype.hasOwnProperty.call(reviewedRecapMetadata, reviewedRecapKey(normalizedPath))) return null
+  const startMs = startedAt ? Date.parse(startedAt) : Number.NaN
+  if (!Number.isFinite(startMs)) return null
+  try {
+    const rawLogin = decodeURIComponent(match[1])
+    if (!isChannelRouteLogin(rawLogin)) return null
+    const day = new Date(startMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone })
+    return `${rawLogin}, ${day} stream — StreamPulse`
   } catch {
     return null
   }
@@ -54,9 +116,8 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
   }
   const normalizedPath = pathname !== '/' ? pathname.replace(/\/+$/, '') : pathname
 
-  // The home page and guides in another language: /es, /ja/guides/….
-  const localized = findLocalizedPage(normalizedPath)
-  if (localized) return { title: localized.title, description: localized.description, canonicalPath: localized.canonicalPath, robots: 'index,follow' }
+  const loadedPage = loadedPages.get(normalizedPath.toLowerCase())
+  if (loadedPage) return loadedPage
 
   const growthPage = GROWTH_PAGES.find(page => page.canonicalPath === normalizedPath)
   if (growthPage) {
@@ -69,12 +130,15 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
     return { ...metadata, robots: 'noindex,nofollow' }
   }
 
-  const reviewedPath = normalizedPath
-    .replace(/^\/s\/([^/]+)(\/[^/]+)?$/, '/analytics/$1$2')
-    .replace(/^\/analytics\/([^/]+)\/s\/([^/]+)$/, '/analytics/$1/$2')
+  const reviewedPath = reviewedRecapKey(normalizedPath)
   const reviewed = Object.prototype.hasOwnProperty.call(reviewedRecapMetadata, reviewedPath)
     ? (reviewedRecapMetadata as Record<string, PageMetadata>)[reviewedPath] : undefined
   if (reviewed) return reviewed
+
+  // The Emotes page, only in a build that has it (VITE_PUBLIC_EMOTES_PAGE, read inline as index.tsx reads it).
+  // Without it the address is the Hub's old alias, below.
+  const emotesFlag = import.meta.env.VITE_PUBLIC_EMOTES_PAGE
+  if ((emotesFlag === 'on' || emotesFlag === '1') && normalizedPath === '/analytics/emotes') return EMOTES_PAGE_METADATA
 
   switch (normalizedPath) {
     case '/':
@@ -97,10 +161,8 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
       }
     // The old help pages open a section of Help and point search to it.
     case '/help':
-    case '/docs':
     case '/docs/getting-started':
     case '/docs/coverage':
-    case '/docs/api':
     case '/support':
     case '/feedback':
       return {
@@ -124,7 +186,7 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
         robots: 'index,follow',
       }
     case '/supporter':
-      return { title: 'Pulse Supporter — StreamPulse', description: 'Optional monthly membership, cosmetics, pricing, and membership availability.', canonicalPath: normalizedPath, robots: 'index,follow' }
+      return { title: 'Pulse Supporter — StreamPulse', description: 'The optional Pulse Supporter membership: price, renewal, cancellation, and what it includes.', canonicalPath: normalizedPath, robots: 'index,follow' }
     case '/supporter/thanks':
         return { title: 'Return to your extension — StreamPulse', description: 'Return to StreamPulse to check your membership after Checkout.', canonicalPath: normalizedPath, robots: 'noindex,nofollow' }
     case '/terms':
@@ -136,7 +198,7 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
     case '/discord':
       return { title: 'Discord — StreamPulse', description: 'Join the public StreamPulse community on Discord.', canonicalPath: normalizedPath, robots: 'noindex,nofollow' }
     case '/changelog':
-      return { title: 'Release Notes — StreamPulse', description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.', canonicalPath: normalizedPath, robots: 'index,follow' }
+      return { title: 'Changelog — StreamPulse', description: 'What changed in each released version of the StreamPulse browser extension, newest first, with new features, fixes and known limitations.', canonicalPath: normalizedPath, robots: 'index,follow' }
     case '/brainchat':
       return { title: 'BrainChat — StreamPulse', description: 'BrainChat reads Twitch chat around a moment and says what it was about. Coming later.', canonicalPath: normalizedPath, robots: 'noindex,nofollow' }
     default: {
@@ -159,7 +221,7 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
           title: normalizedPath === '/analytics/newsroom' ? 'Moment updates — StreamPulse' : 'Moment update — StreamPulse',
           description: 'Explore grouped Twitch moment updates with source-relative evidence and timestamped stream context.',
           canonicalPath: normalizedPath,
-          robots: normalizedPath === '/analytics/newsroom' ? 'index,follow' : 'noindex,nofollow',
+          robots: 'noindex,nofollow',
         }
       }
       const channel = channelTitle(normalizedPath)

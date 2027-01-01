@@ -57,9 +57,9 @@ import {
   SP_LANE_WIDTH,
 } from './lanes.ts'
 import { linePaths, slotPhase, type SpLinePaths } from './lines.ts'
-import { canFade, snapshotBars, startFade, stopFade, type SpFade } from './fade.ts'
+import { canFade, prefersReducedMotion, snapshotBars, startFade, stopFade, type SpFade } from './fade.ts'
 import { clockTicks, compact, elapsedTicks, formatClock, formatElapsed, formatInt } from './scale.ts'
-import { prefersReducedMotion, SpSelBand } from './selBand.tsx'
+import { TrimStatus, crossesDay, spanText, TrimCursor, TrimFrame, TrimShade, type TrimCursorHandle } from './trim.tsx'
 import type { SpCaption, SpChartData, SpChartHandle, SpChartProps, SpHit, SpLane, SpLaneBox, SpLayerPanel, SpLayout, SpLevelInfo, SpRange, SpValuePanel } from './types.ts'
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4
@@ -104,7 +104,7 @@ const series = (k: string, l: SpLinePaths | null | undefined) =>
   )
 
 /** Lane head chip: "Chat · peak 757/min", "Viewers · peak 34.3K" (session-original ch-lcap). */
-const laneCaption = (L: SpLane, b: SpLaneBox) => {
+const laneCaption = (L: SpLane, b: SpLaneBox, zoomed: boolean) => {
   if (L.caption === false) return null
   const c = L.caption ?? { peak: b.raw }
   const rate = L.unit?.startsWith('/') ? L.unit : ''
@@ -119,7 +119,7 @@ const laneCaption = (L: SpLane, b: SpLaneBox) => {
       <i className={L.kind === 'bars' ? 'spc-lsw spc-lsw-bar' : 'spc-lsw'} style={{ background: L.color }} aria-hidden="true" />
       <b>{L.label}</b>
       {sep}
-      peak <span className="spc-n" data-chart-scale-value={L.key + '-peak'}>{laneFigure(c.peak) + rate}</span>
+      {(zoomed && L.peakName) || 'peak'} <span className="spc-n" data-chart-scale-value={L.key + '-peak'}>{laneFigure(c.peak) + rate}</span>
       {c.avg != null && Number.isFinite(c.avg) && (
         <>
           {sep}
@@ -172,6 +172,7 @@ interface Live {
   H: number
   /** Px per sample at the drawn view. */
   sx: number
+  alignMs: number
 }
 
 export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(p, ref) {
@@ -219,9 +220,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   const levels = useMemo(() => (n ? buildSpLevels(d!, alignMs, fixed || 1) : []), [d, alignMs, fixed])
   const maxes = useMemo(() => (d ? [d.chat, d.emotes, d.overlay, d.viewers].map(v => seriesMax(v, d.coverage)) : [0, 0, 0, 0]), [d])
   const showRates = sChat || sEm || sOv
-  const overlayMax = p.layers?.reduce((high, layer) =>
-    layer.panel === 'rates' && Number.isFinite(layer.ratesMax) ? Math.max(high, layer.ratesMax!) : high, 0) ?? 0
-  const ratesMax = Math.max(overlayMax, sChat ? maxes[0]! : 0, sEm ? maxes[1]! : 0, sOv ? maxes[2]! : 0)
+  const ratesMax = Math.max(sChat ? maxes[0]! : 0, sEm ? maxes[1]! : 0, sOv ? maxes[2]! : 0)
   const [view, setView] = useState(() => ({ range: { ...vp.getTarget() }, moving: false }))
   // laneFit: the drawn lanes fit the last settled view, never a re-window mid-gesture; between settles a y-scale
   // per lane follows the view (fitApply)
@@ -246,9 +245,9 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
       W > 0
         ? lanesIn
           ? laneLayout({ width: W, height: H, tickColumn: tickCol, band: p.band ?? !hub, topPx, gap: laneGap, lanes: lanesIn, raw: laneRaw ?? [], scale: laneScale, fit: p.laneFit })
-          : spLayout({ width: W, height: H, tickColumn: tickCol, band: p.band ?? !hub, topPx, rates: showRates, viewers: sV, viewersCaption: !!caps?.viewers, ratesMax, viewersMax: maxes[3]! })
+          : spLayout({ width: W, height: H, tickColumn: tickCol, band: p.band ?? !hub, topPx, rates: showRates, viewers: sV, viewersCaption: !!caps?.viewers, ratesMax, viewersMax: maxes[3]!, ratesHead: p.ratesHead })
         : null,
-    [W, H, tickCol, p.band, hub, topPx, showRates, sV, !!caps?.viewers, ratesMax, maxes, lanesIn, laneRaw, laneScale, laneGap, p.laneFit],
+    [W, H, tickCol, p.band, hub, topPx, showRates, sV, !!caps?.viewers, ratesMax, maxes, p.ratesHead, lanesIn, laneRaw, laneScale, laneGap, p.laneFit],
   )
   const LB = layout?.lanes ?? null
   const PW = layout?.plotWidth ?? 0
@@ -263,7 +262,11 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   // mutable state that never renders
   const m = useRef({
     view, step: 0, pw: 0, tick: [] as string[], attr: '', rewin: false, settling: false, reported: false,
-    px: null as number | null, down: null as { x: number; y: number; t: string } | null, seq: undefined as number | undefined,
+    px: null as number | null, down: null as { x: number; y: number; t: string; drag?: boolean } | null,
+    /** Ends a range drag in progress and drops its window listeners. */
+    stop: null as (() => void) | null,
+    /** The page was told of a range. */
+    ranged: false, seq: undefined as number | undefined,
     live: null as unknown as Live,
     /** The visual range as of the last frame. */
     vis: { ...view.range } as SpRange,
@@ -294,40 +297,70 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   const fine = fineLinesPx != null && sxS >= fineLinesPx
   const lineStep = fine ? 1 : level?.step ?? 1
   const info = useMemo(() => level && { step: level.step, slotMs: level.slotMs, minutes: level.slotMs / 60_000 }, [level])
-  const sel = p.selected
+  // Trimmer: a dragged range is the chart's own; a bar the page selects next replaces it
+  const [pick, setPick] = useState<{ startMs: number; endMs: number } | null>(null)
+  const pageKey = p.selected ? p.selected.startMs + '-' + p.selected.endMs : ''
+  const pageWas = useRef(pageKey)
+  useEffect(() => {
+    if (pageKey && pageKey !== pageWas.current) setPick(null)
+    pageWas.current = pageKey
+  }, [pageKey])
+  // another window or stream (a new view store), or live data that moved past the range, drops it
+  const vpWas = useRef(vp)
+  const pickGone = !!pick && (vpWas.current !== vp || (!!d && (pick.endMs <= d.startMs || pick.startMs >= d.startMs + n * d.stepMs)))
+  useLayoutEffect(() => {
+    vpWas.current = vp
+    if (!pickGone) return
+    m.stop?.()
+    setPick(null)
+  }, [vp, pickGone, m])
+  useEffect(() => () => m.stop?.(), [m])
+  const sel = pick && !pickGone ? { ...pick, kind: 'bar' as const } : p.selected
   const selU = sel && d ? [uOf(sel.startMs), uOf(sel.endMs)] : null
   const selBar = !!selU && sel!.kind !== 'minute'
   const barRule = bo?.rule
   const slide = p.selSlide ?? null
-  // lanes / selSlide: the selection snapped outward to whole bars at the current level
-  const selS = selU && level && (lanesIn || slide) ? snapToSlots(selU[0]!, selU[1]!, level.step, slotPhase(d!, alignMs, level.step), n) : null
-  // A released band fades out (Aron, 1 Dec: "the unlock is like instant with no animation"): the last band stays
-  // for one fade as long as the bucket card's own (120 ms), then goes. A new selection, a level change, reduced
-  // motion or no Web Animations (jsdom) drop it at once (canFade).
-  const lastSel = useRef<{ a: number; b: number; step: number } | null>(null)
-  const selOutRef = useRef<SVGGElement>(null)
-  const [hadSel, setHadSel] = useState(!!selS)
-  const [selOut, setSelOut] = useState<{ a: number; b: number; step: number } | null>(null)
-  if (!!selS !== hadSel) {
-    setHadSel(!!selS)
-    setSelOut(!selS && slide && lastSel.current && lastSel.current.step === level?.step && canFade() ? lastSel.current : null)
-  }
+  // lanes, selSlide or a dragged range: the selection snapped outward to whole bars at the current level
+  const selS = selU && level && (lanesIn || slide || pick) ? snapToSlots(selU[0]!, selU[1]!, level.step, slotPhase(d!, alignMs, level.step), n) : null
+  const still = slide?.reducedMotion ? slide.reducedMotion() : prefersReducedMotion()
+  const rangeKey = pick && !pickGone && selS && d ? d.startMs + selS[0] * d.stepMs + '-' + (d.startMs + selS[1] * d.stepMs) : ''
   useEffect(() => {
-    lastSel.current = selS && level ? { a: selS[0], b: selS[1], step: level.step } : null
-  })
-  useLayoutEffect(() => {
-    const g = selOutRef.current
-    if (!selOut || !g) return
-    const fade = g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
-    fade.onfinish = () => setSelOut(null)
-    return () => {
-      fade.onfinish = null
-      fade.cancel()
+    const [a, b] = rangeKey.split('-').map(Number)
+    if (!rangeKey && !m.ranged) return
+    m.ranged = !!rangeKey
+    m.live?.p.onRange?.(rangeKey ? { startMs: a!, endMs: b! } : null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rangeKey])
+  // a chart that goes away takes its range with it
+  useEffect(() => () => {
+    if (m.ranged) m.live?.p.onRange?.(null)
+  }, [m])
+  // Escape drops the range and nothing else. On <html>, so a popover's own document listener goes first and the
+  // page's Escape (zoom out, collapse the chart) after; a text field or an open dialog keeps its Escape.
+  const picked = !!pick
+  useEffect(() => {
+    if (!picked) return
+    const page = document.documentElement
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      const at = e.target as Element, box = at.closest?.('[role=dialog],[role=menu],[role=listbox],dialog')
+      if (at.closest?.('input,textarea,select,[contenteditable=true]') || (box && !box.contains(rootRef.current))) return
+      e.preventDefault()
+      e.stopPropagation()
+      m.stop?.()
+      // the grips go with the range: focus on one moves to the plot
+      if (at.closest?.('.spc-grip') && rootRef.current?.contains(at)) svgRef.current?.focus({ preventScroll: true })
+      setPick(null)
     }
-  }, [selOut])
+    page.addEventListener('keydown', onKey, true)
+    return () => page.removeEventListener('keydown', onKey, true)
+  }, [picked, m])
+  const curRef = useRef<TrimCursorHandle>(null)
 
+  // a layer that draws the bars itself (a stacked bar, say) takes the chart's own bars' place
+  const ownBars = !!p.layers?.some(l => l.bars)
   const bars = useMemo(() => {
-    if (!level || !win || !R || !sChat || lanesIn) return null
+    if (!level || !win || !R || !sChat || lanesIn || ownBars) return null
     const gap = gapPx(level.step * sxS) / sxS
     const pw = barRule === 'prod' ? barWidthPx(level.step * sxS, barRule) / sxS : 0
     return level.buckets.slice(win.from, win.to).map(b => {
@@ -335,7 +368,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
       return (
         <rect
           key={b.startMs}
-          className={selBar && (b.to <= selU![0]! || b.from >= selU![1]!) ? 'spc-bar spc-dim' : 'spc-bar'}
+          className={selBar && b.to > selU![0]! && b.from < selU![1]! ? 'spc-bar spc-picked' : 'spc-bar'}
           x={r4(pw ? (b.from + b.to) / 2 - pw / 2 : b.from + gap / 2)}
           y={r1(y)}
           width={r4(pw || Math.max(0.6 / sxS, b.to - b.from - gap))}
@@ -345,7 +378,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
       )
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level, win, R, sChat, sxS, selBar, selU?.[0], selU?.[1], lanesIn, barRule])
+  }, [level, win, R, sChat, sxS, selBar, selU?.[0], selU?.[1], lanesIn, barRule, ownBars])
 
   // laneFit: each lane clips to its box, and a group inside the clip takes the lane's y-scale (fitApply)
   const fitOn = !!p.laneFit
@@ -625,6 +658,8 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   const gesture = (on: boolean) => {
     frame.moving = on
     rootRef.current?.toggleAttribute('data-gesture', on)
+    // the cursor's marks are hidden while the view moves and placed again once it rests
+    if (!on) curRef.current?.draw()
   }
 
   // ---- laneFit: each lane's y-scale follows the view ----
@@ -745,13 +780,48 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   const cursor = () => {
     const L = m.live, h = hover.get()
     const [a, b] = h && L.layout ? cols(h) : []
-    hovRef.current?.setAttribute('d', a == null ? '' : boxPath(a, b!, L.top, L.H))
+    // hub: the hovered bar itself lights up; lanes keep the faint column
+    const lit = h?.bar && L.layout?.rates && !L.layout.lanes && L.p.series?.chat !== false && h.bar.observed > 0
+    const g = lit ? gapPx((b! - a!) * frame.scale) / frame.scale / 2 : 0
+    hovRef.current?.classList.toggle('spc-hov-bar', !!lit)
+    hovRef.current?.setAttribute('d', a == null ? '' : lit ? boxPath(a + g, b! - g, panelY(L.layout!.rates, h!.bar!.chat), L.layout!.rates!.y + L.layout!.rates!.height) : boxPath(a, b!, L.top, L.H))
     crossRef.current?.setAttribute('d', a == null ? '' : rule((a + b!) / 2, L.top, L.H))
+    curRef.current?.draw()
   }
+
+  // Before the commit below: it is remade on every render, and a frame listener asks it for positions during the commit.
+  useImperativeHandle(ref, () => ({
+    hitTest: clientX => hitX(plotX(clientX), 'pointer'),
+    barAnchor: index => {
+      const L = m.live, dd = L.d, lv = L.level, lay = L.layout
+      const b = dd && lv && lay && barBucketAt(lv, dd.startMs + index * dd.stepMs)
+      if (!b) return null
+      const x0 = frame.xOfIndex(b.from), g = gapPx(lv!.step * frame.scale), r = lay!.rates
+      const pw = L.p.barOptions?.rule === 'prod' ? barWidthPx(lv!.step * frame.scale, 'prod') : 0
+      return {
+        x: pw ? (x0 + frame.xOfIndex(b.to)) / 2 - pw / 2 : x0 + g / 2,
+        width: pw || Math.max(0.6, frame.xOfIndex(b.to) - x0 - g),
+        // lanes: the top of the first lane (rates spans every lane)
+        top: r ? (lay!.lanes ? r.y : panelY(r, b.avg[0]!)) : L.top,
+        bottom: r ? r.y + r.height : L.H,
+        colTop: L.top,
+        colBottom: L.H,
+      }
+    },
+    plotElement: () => svgRef.current,
+    xOfMs: ms => frame.xOfMs(ms),
+    level: () => m.live.info,
+    frame: () => frame,
+    layout: () => m.live.layout,
+    clearRange: () => {
+      m.stop?.()
+      setPick(null)
+    },
+  }))
 
   useLayoutEffect(() => {
     const before = m.live?.level?.step
-    m.live = { d, n, layout, level, info, win, fine, ticks, minGap, originMs, p, top, H, sx: sxS }
+    m.live = { d, n, layout, level, info, win, fine, ticks, minGap, originMs, p, top, H, sx: sxS, alignMs }
     m.rewin = false
     m.tick = []
     m.attr = ''
@@ -829,35 +899,78 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   }, [])
 
   // sp:chart-ready at the first rAF after the first commit with bars
-  const hasRects = !!bars?.length || !!laneRects?.some(g => g != null)
+  const hasRects = !!bars?.length || (ownBars && !!level && !!win) || !!laneRects?.some(g => g != null)
   useLayoutEffect(() => {
     if (hasRects) requestAnimationFrame(() => spMark('sp:chart-ready'))
   }, [hasRects])
 
-  useImperativeHandle(ref, () => ({
-    hitTest: clientX => hitX(plotX(clientX), 'pointer'),
-    barAnchor: index => {
-      const L = m.live, dd = L.d, lv = L.level, lay = L.layout
-      const b = dd && lv && lay && barBucketAt(lv, dd.startMs + index * dd.stepMs)
-      if (!b) return null
-      const x0 = frame.xOfIndex(b.from), g = gapPx(lv!.step * frame.scale), r = lay!.rates
-      const pw = L.p.barOptions?.rule === 'prod' ? barWidthPx(lv!.step * frame.scale, 'prod') : 0
-      return {
-        x: pw ? (x0 + frame.xOfIndex(b.to)) / 2 - pw / 2 : x0 + g / 2,
-        width: pw || Math.max(0.6, frame.xOfIndex(b.to) - x0 - g),
-        // lanes: the top of the first lane (rates spans every lane)
-        top: r ? (lay!.lanes ? r.y : panelY(r, b.avg[0]!)) : L.top,
-        bottom: r ? r.y + r.height : L.H,
-        colTop: L.top,
-        colBottom: L.H,
-      }
-    },
-    plotElement: () => svgRef.current,
-    xOfMs: ms => frame.xOfMs(ms),
-    level: () => m.live.info,
-    frame: () => frame,
-    layout: () => m.live.layout,
-  }))
+  // ---- the range pick ----
+  const msOf = (u: number) => (d ? d.startMs + u * d.stepMs : 0)
+  /** The sample under a clientX, held inside the plot. */
+  const uAt = (clientX: number) =>
+    Math.max(0, Math.min(m.live.n - 1e-6, (Math.max(0, Math.min(m.live.layout!.plotWidth - 0.01, plotX(clientX))) - frame.offset) / frame.scale))
+  const slotAt = (clientX: number): [number, number] => {
+    const L = m.live, u = uAt(clientX)
+    return snapToSlots(u, u, L.level!.step, slotPhase(L.d!, L.alignMs, L.level!.step), L.n)
+  }
+  const edgeAt = (clientX: number) => {
+    const [a, b] = slotAt(clientX), u = uAt(clientX)
+    return u - a < b - u ? a : b
+  }
+  const takeRange = (startMs: number, endMs: number) => {
+    const next = { startMs, endMs }
+    // the range is on screen before the page drops its bar, so the grip being dragged stays mounted
+    flushSync(() => setPick(cur => (cur && cur.startMs === next.startMs && cur.endMs === next.endMs ? cur : next)))
+    if (m.live.p.selected) m.live.p.onRangeStart?.()
+  }
+  const onDown = (e: PointerEvent) => {
+    m.down = { x: e.clientX, y: e.clientY, t: e.pointerType }
+    if (e.button !== 0 || e.pointerType === 'touch' || !p.dragPick || !m.live.level || (e.target as Element).closest('.spc-pe')) return
+    // full view, and at rest there: while a zoom-out still eases, the page pans
+    if (p.dragPick === 'full' && [vp.getTarget(), vp.getVisual()].some(t => Math.round(t.startIndex) > 0 || Math.round(t.endIndex) < n - 1)) return
+    m.stop?.()
+    // the start is kept in ms: live data may move the samples under it
+    const x0 = e.clientX, down = m.down, id = e.pointerId
+    const slotMs = (clientX: number) => slotAt(clientX).map(u => m.live.d!.startMs + u * m.live.d!.stepMs)
+    const from = slotMs(x0)
+    const go = (ev: globalThis.PointerEvent) => {
+      if (ev.pointerId !== id || !m.live.d || !m.live.level) return
+      // released outside the window
+      if (ev.pointerType === 'mouse' && !ev.buttons) return end()
+      if (!down.drag && Math.abs(ev.clientX - x0) <= 6) return
+      down.drag = true
+      const to = slotMs(ev.clientX)
+      takeRange(Math.min(from[0]!, to[0]!), Math.max(from[1]!, to[1]!))
+    }
+    const end = (ev?: globalThis.PointerEvent) => {
+      if (ev && ev.pointerId !== id) return
+      m.stop = null
+      removeEventListener('pointermove', go)
+      removeEventListener('pointerup', end)
+      removeEventListener('pointercancel', end)
+    }
+    m.stop = end
+    addEventListener('pointermove', go)
+    addEventListener('pointerup', end)
+    addEventListener('pointercancel', end)
+  }
+  /** Pans just enough to keep a sample edge in view (a grip moved by the keyboard). */
+  const reveal = (u: number) => {
+    const t = vp.getTarget(), by = u < t.startIndex ? u - t.startIndex : u > t.endIndex + 1 ? u - t.endIndex - 1 : 0
+    if (by) vp.setTarget({ startIndex: t.startIndex + by, endIndex: t.endIndex + by })
+  }
+  /** Escape on a grip of the page's own bar: the page drops it, and focus stays on the chart. */
+  const gripEscape = () => {
+    svgRef.current?.focus({ preventScroll: true })
+    p.onEscape?.()
+  }
+  /** A press on a grip that never dragged is the plot's click, so focus goes to the plot: the grip may leave with its bar. */
+  const tapAt = (clientX: number) => {
+    svgRef.current?.focus({ preventScroll: true })
+    const h = hitX(plotX(clientX), 'pointer')
+    if (pick) setPick(null)
+    else if (h) p.onBarClick?.(h, new MouseEvent('click') as never)
+  }
 
   // ---- input ----
   const onPointerMove = (e: PointerEvent) => {
@@ -873,6 +986,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   const onClick = (e: MouseEvent) => {
     const dn = m.down, touch = dn?.t === 'touch'
     m.down = null
+    if (dn?.drag) return
     if (dn && Math.hypot(e.clientX - dn.x, e.clientY - dn.y) > 6) return
     // a click's clientX is whole px in Chrome; the pointerdown's is exact, like the hover's,
     // so the click lands on the sample the readout names (1-minute bars are ~1 px wide)
@@ -880,6 +994,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
     if (!h) return
     // touch: the first tap shows the readout, a second tap on the same bar opens it
     if (touch && (!cur || cols(cur)[0] !== cols(h)[0])) return hover.set(h)
+    if (pick) setPick(null)
     p.onBarClick?.(h, e)
   }
   const onKeyDown = (e: KeyboardEvent) => {
@@ -901,26 +1016,24 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
     else if (k === 'Escape') p.onEscape?.()
   }
 
-  // ---- lanes: line, trend and area paths (opacity drops while a selection shows) ----
-  const selOn = !!selU
+  // ---- lanes: line, trend and area paths. The shade outside the frame says what is picked, so they keep their strength ----
   const laneLines = (all: NonNullable<typeof lanePathsAll>) =>
     lanesIn!.map((L, k) => {
       const ps = all[k]
       if (!ps) return null
-      const area = L.kind === 'area'
       if (L.kind === 'bars') {
         const w = L.trend!.width ?? SP_LANE_WIDTH
         return fitLane(
           L.key,
           <g key={'t' + L.key} className="spc-lane-trend" data-lane={L.key}>
             {ps[0]!.line && (
-              <path ref={regW(w)} d={ps[0]!.line} fill="none" stroke={ps[0]!.color} strokeOpacity={o3((L.trend!.opacity ?? 1) * (selOn ? 0.65 : 1))} strokeWidth={r2(laneWidth(w, span, n))} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              <path ref={regW(w)} d={ps[0]!.line} fill="none" stroke={ps[0]!.color} strokeOpacity={o3(L.trend!.opacity ?? 1)} strokeWidth={r2(laneWidth(w, span, n))} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             )}
           </g>,
         )
       }
       const w = L.width ?? (L.key === 'viewers' ? ([1.25, 1.25] as const) : ([1.5, 1.5] as const))
-      const lop = L.lineOpacity != null ? o3(L.lineOpacity * (selOn && !area ? 0.65 : 1)) : selOn && !area ? 0.55 : undefined
+      const lop = L.lineOpacity != null ? o3(L.lineOpacity) : undefined
       return fitLane(
         L.key,
         <g key={'l' + L.key} className={'spc-lane-' + L.kind} data-lane={L.key}>
@@ -948,6 +1061,12 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
         </g>,
       )
     })
+
+  const timeLabel = (ms: number) => (p.axis?.format ? p.axis.format(ms) : hub ? formatClock(ms) : formatElapsed(ms, originMs))
+  // both ends of a clock span name their day when it crosses midnight
+  const dated = hub && !p.axis?.format && !!selS && crossesDay(msOf(selS[0]), msOf(selS[1]))
+  const endLabel = (ms: number) => (dated ? `${formatClock(ms, true)}, ${timeLabel(ms)}` : timeLabel(ms))
+  const markAt = selS && n ? ({ '--trim-a': (selS[0] / n) * 100 + '%', '--trim-w': ((selS[1] - selS[0]) / n) * 100 + '%' } as CSSProperties) : undefined
 
   // ---- render ----
   const hl = p.highlightRange && d ? [uOf(p.highlightRange.startMs), uOf(p.highlightRange.endMs)] : null
@@ -986,7 +1105,8 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
               data-selection={selBar ? '' : undefined}
               onPointerMove={onPointerMove}
               onPointerLeave={onPointerLeave}
-              onPointerDown={e => void (m.down = { x: e.clientX, y: e.clientY, t: e.pointerType })}
+              data-drag-pick={p.dragPick}
+              onPointerDown={onDown}
               onMouseDown={e => e.preventDefault()}
               onClick={onClick}
               onKeyDown={onKeyDown}
@@ -1011,24 +1131,19 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
                   {hatch && <path className="spc-hatch" d={hatch} fill={'url(#' + uid + ')'} />}
                   <g ref={barLayerRef} className="spc-barlayer">
                     <g className="spc-bars">{bars}</g>
+                    {lay(PANELS, 'bars')}
                     {laneRects}
                   </g>
                   {lanePathsAll && laneLines(lanePathsAll)}
                   {series('viewers', lines?.v)}
+                  {lines?.e?.solid && <path className="spc-line spc-halo" d={lines.e.solid} vectorEffect="non-scaling-stroke" />}
                   {series('emotes', lines?.e)}
                   {series('overlay', lines?.o)}
                   {hl && <path className="spc-hl-dim" d={boxPath(-n, hl[0]!, top, H) + boxPath(hl[1]!, 2 * n, top, H)} />}
                   {hl && !LB && line('spc-hl-edge', rule(hl[0]!, top, H) + rule(hl[1]!, top, H))}
                   {selS && R
-                    ? slide
-                      ? <SpSelBand key={level!.step} a={selS[0]} b={selS[1]} y0={R.y} y1={R.y + R.height} sx={sxS} settleMs={slide.settleMs} reduced={slide.reducedMotion ? slide.reducedMotion() : prefersReducedMotion()} />
-                      : line('spc-sel', boxPath(selS[0], selS[1], R.y, R.y + R.height))
+                    ? p.dimOutside !== false && <TrimShade key={level!.step} sel={selS} n={n} y0={R.y} y1={R.y + R.height} sx={sxS} settleMs={slide?.settleMs} still={still || picked} />
                     : selU && R && line('spc-sel', selBar ? boxPath(selU[0]!, selU[1]!, R.y, R.y + R.height) : rule((selU[0]! + selU[1]!) / 2, top, H))}
-                  {!selS && selOut && R && selOut.step === level?.step ? (
-                    <g ref={selOutRef} data-chart-selband-out="" aria-hidden="true">
-                      <SpSelBand a={selOut.a} b={selOut.b} y0={R.y} y1={R.y + R.height} sx={sxS} reduced />
-                    </g>
-                  ) : null}
                   <path ref={crossRef} className="spc-cross" vectorEffect="non-scaling-stroke" />
                   {liveU != null && line('spc-live-rule', rule(liveU, top, H))}
                   {lay(PANELS, 'scaled')}
@@ -1043,7 +1158,7 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
             <div className="spc-ov" style={{ width: PW }}>
               {!LB && caps?.rates && R && caption(caps.rates, R.y + 4, caps.rates.unit ?? '', '')}
               {!LB && caps?.viewers && V && caption(caps.viewers, V.y + 1, caps.viewers.unit ?? 'viewers', 'viewers-')}
-              {LB && lanesIn && LB.map((b, k) => laneCaption(lanesIn[k]!, b))}
+              {LB && lanesIn && LB.map((b, k) => laneCaption(lanesIn[k]!, b, range.startIndex > 0 || range.endIndex < n - 1))}
               {overMarks}
               {le && (
                 <span ref={dotRef} className={le.stale ? 'spc-live spc-live-hollow' : 'spc-live'} data-chart-live-edge="" data-chart-live-edge-tone={le.tone}>
@@ -1053,6 +1168,13 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
                 </span>
               )}
               {lay(PANELS, 'html')}
+              <TrimCursor ref={curRef} svg={() => svgRef.current} hover={hover} frame={frame} PW={PW} H={H} msOf={msOf} label={timeLabel} />
+              {R && level && selS && (
+                <TrimFrame
+                  sel={selS} step={level.step} n={n} PW={PW} y0={R.y} y1={R.y + R.height} H={H} sx={sxS} settleMs={slide?.settleMs} still={still || picked}
+                  frame={frame} msOf={msOf} label={endLabel} edgeAt={edgeAt} onRange={(a, b) => takeRange(msOf(a), msOf(b))} onReveal={reveal} onTap={tapAt} onEscape={gripEscape}
+                />
+              )}
             </div>
           </>
         ) : (
@@ -1074,7 +1196,8 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
           </svg>
         )}
       </div>
-      {p.navigator != null && <div className="spc-navslot">{p.navigator}</div>}
+      <TrimStatus text={rangeKey && selS ? `Picked ${endLabel(msOf(selS[0]))} to ${endLabel(msOf(selS[1]))}, ${spanText((selS[1] - selS[0]) * d!.stepMs)}` : ''} />
+      {p.navigator != null && <div className="spc-navslot" data-trim={markAt ? '' : undefined} style={markAt}>{p.navigator}</div>}
     </div>
   )
 })

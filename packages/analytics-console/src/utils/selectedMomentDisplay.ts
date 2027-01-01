@@ -4,10 +4,11 @@ import {
   computeStreamBaselines,
   detectPickReason,
   heatmapEmotesFromRollup,
+  heatmapEmoteToRollupHit,
   momentScoreReasonLabel,
+  normalizeMinuteBucket,
   recapMomentAnalyticalOffset,
   recapMomentSeekOffset,
-  topEmotesFromRollup,
   type RollupEmoteHit,
 } from "@streampulse/pulse-core";
 import type {
@@ -23,7 +24,49 @@ import { minuteEmoteTotal } from "../components/analytics/chartRollupUtils.ts";
 import { alignedVodOffset, buildTwitchVodUrl, type VodLinkState } from "./twitchVodUrl.ts";
 import { formatVodOffset, rollupOffsetSeconds } from "./consoleFormat.ts";
 import { resolveMomentEmotesForOffset } from "./recapEmoteEnrich.ts";
-import { recapEmotesToRollupHits } from "./momentRowDisplay.ts";
+import {
+  minuteEmotesWithSnapshot,
+  momentSnapshotFor,
+  recapEmotesToRollupHits,
+  resolveMomentRowRollup,
+} from "./momentRowDisplay.ts";
+
+/**
+ * The emotes the detection stored for exactly this minute: the picked moment's, matched as its list row matches
+ * it, else the minute's heatmap point's. A moment that starts in another minute says nothing about this one.
+ */
+function minuteSnapshotEmotes({
+  rollup,
+  startedAt,
+  recapMoment,
+  heatmapPoints,
+  topEmotesCatalog,
+}: {
+  rollup: AnalyticsMinuteRollup;
+  startedAt?: string;
+  recapMoment?: PulseRecapMoment | null;
+  heatmapPoints: Array<ReplayHeatmapPoint | null | undefined>;
+  topEmotesCatalog?: AnalyticsTopEmote[];
+}): RollupEmoteHit[] {
+  if (
+    recapMoment?.topEmotes?.length &&
+    resolveMomentRowRollup({
+      moment: recapMoment,
+      rollups: [rollup],
+      streamStartedAt: startedAt,
+    })
+  )
+    return momentSnapshotFor(recapMoment, rollup, topEmotesCatalog);
+  const bucket = normalizeMinuteBucket(rollup.minuteTs);
+  const point = heatmapPoints.find(
+    (entry) =>
+      entry?.topEmotes?.length &&
+      normalizeMinuteBucket(entry.minuteTs) === bucket,
+  );
+  return (point?.topEmotes ?? [])
+    .map((emote) => heatmapEmoteToRollupHit(emote, topEmotesCatalog))
+    .filter((emote): emote is RollupEmoteHit => Boolean(emote));
+}
 
 export interface MomentVodJump {
   url: string;
@@ -165,7 +208,17 @@ export function buildSelectedMomentDisplay({
           limit: 3,
         })
       : [];
-  const measuredEmotes = topEmotesFromRollup(rollup, 3, topEmotesCatalog);
+  const measuredEmotes = minuteEmotesWithSnapshot({
+    rollup,
+    snapshot: minuteSnapshotEmotes({
+      rollup,
+      startedAt,
+      recapMoment,
+      heatmapPoints: [heatmapPoint, ...(heatmapPoints ?? [])],
+      topEmotesCatalog,
+    }),
+    topEmotesCatalog,
+  });
   const momentEmotes: RollupEmoteHit[] = rollup.emotes != null
     ? measuredEmotes
     : fromPulse.length > 0 ? recapEmotesToRollupHits(fromPulse, topEmotesCatalog) : measuredEmotes;

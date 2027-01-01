@@ -185,6 +185,9 @@ for (const variant of VARIANTS) {
     ]
     for (const pick of picks) {
       await setTop(page, extension.serviceWorker, pick)
+      // During the cross-fade both the old and current top are mounted.
+      // Require the outgoing top to leave before measuring the new one.
+      await expect(box).toHaveCount(1)
       await expect(box.locator(pick.length > 1 ? '.pulse-top-two' : pick[0] === 'tube' ? '.pulse-tube-track' : pick[0] === 'across' ? '.pulse-ac' : '.pulse-top-face')).toHaveCount(1)
       await settle(pick)
       if (variant.chat && pick.join() === 'chatnow,topnow') {

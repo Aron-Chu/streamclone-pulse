@@ -186,21 +186,6 @@ export class ChatBadgeList {
   }
 
   /**
-   * Your own name effect on the list in force, 0 for none: the signed entry
-   * for the ID you last turned on with, else for your login. Turned off, or
-   * not on the list, is none. The list is public; this only finds your row.
-   */
-  async ownEffect(login: string | undefined): Promise<number> {
-    await this.load()
-    const own = this.stored?.own
-    const id = own?.kind === 'on' ? own.entry[0] : null
-    const yours = (entry: ChatBadgeEntry) => id ? entry[0] === id : entry[1] === login
-    // The view drops an expired list and applies your own on or off; only a signed entry carries an effect.
-    if (!this.view()?.u.some(yours)) return 0
-    return this.doc?.u.find(yours)?.[5] ?? 0
-  }
-
-  /**
    * `listReceived`: the feature is live here (a verified list arrived and no
    * kill switch since). `keysPinned`: this build can verify a list at all; a
    * build that pins no key must not offer publishing your Twitch ID.

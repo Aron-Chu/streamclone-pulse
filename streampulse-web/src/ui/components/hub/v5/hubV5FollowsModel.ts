@@ -10,7 +10,6 @@
 import type { HubLiveChannel } from '../../../../lib/publicHub'
 import type { TwitchFollows } from '../../../../lib/twitchFollows'
 import {
-  BUSIEST_PICTURE_LINE,
   channelChat,
   channelHref,
   formatHubInt,
@@ -81,26 +80,15 @@ export function followsMeta(set: Pick<HubFollowsSet, 'live'>, follows: Pick<Twit
 }
 
 /** The (i): one paragraph per line. The follows are matched in the live pool, sized as Channels sizes it. */
-export function followsTip(set: HubFollowsSet, follows: TwitchFollows, _liveCount: number, _poolSize: number): string {
-  const lines = [
-    `These are channels you follow that appear on the Hub. Other channels you follow may also be live.`,
-  ]
-  if (set.basis === 'avg_35') {
-    lines.push('Ranked like Busiest now: the 5-minute counts did not load, so by recent average chat per minute (up to the last 35 minutes). Channels without one show viewers and come after.')
-  } else if (Number.isFinite(set.windowStart)) {
-    lines.push(`Ranked like Busiest now: chat messages per minute in the last full 5-minute window (${hubClockRange(set.windowStart, set.windowEnd)}). Channels without that count show viewers and come after.`)
-  } else {
-    lines.push('No channel has a full 5-minute chat count right now, so these show viewers.')
-  }
-  if (set.live > set.rows.length) lines.push(`The busiest ${formatHubInt(set.rows.length)} are shown.`)
-  lines.push(BUSIEST_PICTURE_LINE)
-  const read = `Read from Twitch at ${hubClock(follows.at)} for ${follows.name}`
-  lines.push(follows.total > follows.logins.length
-    ? `${read}: Twitch lists ${formatHubInt(follows.total)} follows and the ${formatHubInt(follows.logins.length)} most recent are used.`
-    : `${read}.`)
-  lines.push('Only this tab keeps the list, and it is never sent to StreamPulse. Forget clears it.')
+export function followsTip(set: HubFollowsSet, follows: TwitchFollows): string {
+  const rank = set.basis === 'avg_35' ? 'busiest first by average chat over up to the last 35 minutes'
+    : Number.isFinite(set.windowStart) ? `busiest first by chat over the last 5 full minutes (${hubClockRange(set.windowStart, set.windowEnd)})`
+      : 'by viewers, as there are no chat counts for them right now'
+  const lines = [`Channels ${follows.name} follows that are on the Hub, ${rank}. Only this tab keeps the list, and it is never sent to StreamPulse.`]
+  // Not every follow was looked at, so a missing channel is not "not live".
+  if (follows.total > follows.logins.length) lines.push(`We checked the ${formatHubInt(follows.logins.length)} most recent of ${formatHubInt(follows.total)} follows.`)
   return lines.join('\n')
 }
 
 /** The hero's (i) beside the button. */
-export const FOLLOWS_START_TIP = 'Twitch asks you first. Then this tab reads which channels you follow and shows the ones live here, busiest first. Only this tab keeps the list, and it is never sent to StreamPulse.'
+export const FOLLOWS_START_TIP = 'Twitch asks you first, then this shows the channels you follow that are live here. Only this tab keeps the list, and it is never sent to StreamPulse.'

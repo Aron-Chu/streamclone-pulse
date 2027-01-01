@@ -26,7 +26,10 @@ function Cover({ game }: { game: MomentsGame }) {
  * an edge with more past it fades.
  */
 export function MomentsGameRow({ games, total, picked, onPick }: {
-  games: MomentsGame[]; total: number; picked: string; onPick: (name: string | null) => void
+  games: MomentsGame[]
+  /** How many moments the list holds; left out where the list shows fewer cards than that. */
+  total?: number
+  picked: string; onPick: (name: string | null) => void
 }) {
   const ref = useRef<HTMLUListElement>(null)
   const [edge, setEdge] = useState({ left: false, right: false })
@@ -86,10 +89,9 @@ export function MomentsGameRow({ games, total, picked, onPick }: {
   return <ul ref={ref} className={`moments-covers${edge.left ? ' more-l' : ''}${edge.right ? ' more-r' : ''}`} aria-label="Games, busiest first" onFocus={onFocus}>
     <li>
       <button className="moments-cover moments-cover-all" type="button" aria-pressed={!picked} onClick={() => onPick(null)}
-        aria-label={`All games: ${count(total)}. Shows every game’s moments.`}>
+        aria-label={`All games${total == null ? '' : `: ${count(total)}`}. Shows every game’s moments.`}>
         <span className="moments-cover-art"><span>All games</span></span>
-        <span className="moments-cover-name">Everything</span>
-        <span className="moments-cover-count">{count(total)}</span>
+        {total == null ? null : <span className="moments-cover-count">{count(total)}</span>}
       </button>
     </li>
     {shown.map(game => <li key={game.name}>

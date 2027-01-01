@@ -1,5 +1,5 @@
 import { test, expect } from '../helpers/testFixtures.ts'
-import { EARLY_ACCESS, OFFER_LINE } from '../helpers/earlyAccess.ts'
+import { EARLY_ACCESS, OFFER_LINE, TRIAL_LINE, USE_BUTTON } from '../helpers/earlyAccess.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 import { mkdirSync } from 'node:fs'
@@ -31,7 +31,7 @@ test('an open Supporter preview survives the first chart response', async ({ ext
     await openTwitchChannel(page)
     await waitForPulseRoot(page)
     await expect.poll(() => reads).toBeGreaterThan(0)
-    await expect(page.locator('.pulse-chart-hub')).toHaveCount(0)
+    await expect(page.locator('.pulse-chart-island')).toHaveCount(0)
     await page.locator('[data-supporter-door="header"]').click({ timeout: 5000 })
     const dialog = page.getByRole('dialog', { name: 'StreamPulse settings' })
     await expect(dialog).toBeVisible()
@@ -40,7 +40,7 @@ test('an open Supporter preview survives the first chart response', async ({ ext
     const frame = page.frames().find(f => f.url().includes('/window-frame/supporter.html'))!
     expect(frame).toBeDefined()
     release()
-    await expect(page.locator('.pulse-chart-hub')).toBeAttached({ timeout: 8000 })
+    await expect(page.locator('.pulse-chart-island')).toBeAttached({ timeout: 8000 })
     // Let React flush effects scheduled by the chart commit before checking the dialog.
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
     await expect(dialog).toBeVisible({ timeout: 2000 })
@@ -54,7 +54,7 @@ test('an open Supporter preview survives the first chart response', async ({ ext
   }
 })
 
-test('the overlay shows Supporter without a price or purchase link, and its page button opens the extension’s own page', async ({ extension, prepare }) => {
+test('the overlay shows Supporter without a price or purchase link, and the extension’s own page has the same offer', async ({ extension, prepare }) => {
   mkdirSync(CAPTURE_DIR, { recursive: true })
   await prepare({ storage: { overlayPlacement: 'sidebar', overlayMode: 'expanded', sidebarTab: 'pulse' } })
   await openTwitchChannel(extension.page)
@@ -64,11 +64,10 @@ test('the overlay shows Supporter without a price or purchase link, and its page
   await page.getByRole('button', { name: 'Open settings', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'StreamPulse settings' })).toBeVisible()
 
-  // Supporter is up front (owner's pick): the first tab, and a button to the StreamPulse page.
+  // Supporter is up front (owner's pick): the first tab, with no second link to it.
   const win = page.getByRole('dialog', { name: 'StreamPulse settings' })
   await expect(win.getByRole('tab').first()).toHaveText('Supporter')
-  const link = win.locator('[data-settings-host-cta="supporter"]')
-  await expect(link).toBeVisible()
+  await expect(win.locator('[data-settings-host-cta="supporter"]')).toHaveCount(0)
   // Still no price, no purchase link, no buy button in the window.
   const windowText = await win.innerText()
   for (const forbidden of ['4.99', 'Become a Supporter', 'Subscribe']) expect(windowText).not.toContain(forbidden)
@@ -78,18 +77,9 @@ test('the overlay shows Supporter without a price or purchase link, and its page
     path: join(CAPTURE_DIR, 'overlay-supporter-cta.png'),
   })
 
-  // Clicking opens the packaged options page at the Supporter section. A new
-  // extension page is the honest destination: it is the only surface that can
-  // read entitlement.
-  const opened = page.context().waitForEvent('page')
-  await link.click()
-  const settings = await opened
-  await settings.waitForLoadState('domcontentloaded')
-  expect(new URL(settings.url()).protocol).toBe('chrome-extension:')
-  expect(settings.url()).toContain('#supporter')
-  // The Supporter section, where entitlement is known.
-  await settings.goto(settings.url().replace(/#.*$/, '#supporter'))
-  expect(settings.url()).toContain('#supporter')
+  // The packaged options page's Supporter section, where entitlement is known.
+  const settings = await page.context().newPage()
+  await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
   await expect(settings.locator('[data-settings-section="supporter"], .pulse-supporter-settings').first()).toBeVisible()
   // A fresh install in a build without Twitch sign-in reads not on sale: no price, no button.
   const journey = settings.locator('.pulse-journey')
@@ -99,21 +89,19 @@ test('the overlay shows Supporter without a price or purchase link, and its page
   // A (1 Dec): the banner is always there; with nothing on sale it says so once, and no member card.
   await expect(settings.locator('[data-supporter-card="offer"] .pulse-supporter-stage-status')).toHaveText(OFFER_LINE)
   await expect(settings.locator('[data-supporter-card="member"]')).toHaveCount(0)
-  await expect(journey.getByRole('button', { name: 'Try the looks', exact: true })).toHaveCount(0)
   await expect(journey.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
   await expect(journey.locator('.pulse-journey-primary')).toHaveCount(0)
   await expect(journey).not.toContainText('US$4.99')
   const studio = settings.locator('.pulse-supporter-studio')
-  // A (1 Dec): the banner said Supporter isn't on sale; the lock note only says a look is tried here.
-  // During early access nothing is locked, and Equip look saves in this profile.
-  if (EARLY_ACCESS) await expect(studio.locator('.pulse-supporter-lock-note')).toHaveCount(0)
-  else await expect(studio.locator('.pulse-supporter-lock-note')).toHaveText('Supporter looks. Click any to try it here.')
-  await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(EARLY_ACCESS ? 1 : 0)
-  await expect(studio.locator('.pulse-supporter-look-set > legend, .pulse-supporter-look-row > legend')).toHaveText(['Your looks', 'Motion', 'Islands'])
+  // One button, under the preview; what pressing it would start is said beside it.
+  await expect(studio.locator('[data-supporter-use]')).toHaveText(USE_BUTTON)
+  if (!EARLY_ACCESS) await expect(studio.locator('.pulse-supporter-use-line').filter({ hasText: TRIAL_LINE })).toBeVisible()
+  await studio.getByRole('button', { name: /^Fine-tune/ }).click()
+  await expect(studio.locator('.pulse-supporter-look fieldset > legend')).toHaveText([/^Picture/, /^Motion/, /^Cards/, /^Title colour/])
   // Looks is one page (wallpaper rehaul, 11 Dec): no tabs, and the Wallpaper part is open on arrival.
   // The one tab list is the wallpaper grid's family filter (Browsing ★A, 22 Dec), inside Wallpaper.
   await expect(studio.locator('[role="tab"]:not(.pulse-wallpaper-tab)')).toHaveCount(0)
-  await expect(studio.getByRole('group', { name: 'Wallpaper', exact: true })).toBeVisible()
+  await expect(studio.getByRole('group', { name: 'All wallpapers', exact: true })).toBeVisible()
   await settings.screenshot({
     animations: 'disabled',
     fullPage: true,

@@ -4,7 +4,7 @@ import { RelativeTimeText } from './RelativeTimeText.tsx'
 
 /**
  * The session lifecycle facts prod showed as a row above the chart, as they
- * read in one sentence ("Past broadcast · Offline confirmed … · Started … ·
+ * read in one sentence ("Past stream · Offline confirmed … · Started … ·
  * Measured span 1h 0m"). Null while the row would not show: live collection,
  * a sync in progress, or no chart data yet.
  */
@@ -30,9 +30,9 @@ export function sessionLifecycleSentence({
   const lifecycleKnown = stream?.lifecycleState === 'confirmed_ended' || ended
   const lifecycleUnknown = !stream?.lifecycleState || stream.lifecycleState === 'unknown'
   const parts = isLiveRoute
-    ? lifecycleKnown ? ['Streamer offline', 'Showing last broadcast']
-      : lifecycleUnknown ? ['Session lifecycle unknown', 'Showing measured session'] : ['Showing measured session']
-    : [lifecycleKnown ? 'Past broadcast' : lifecycleUnknown ? 'Session lifecycle unknown' : 'Measured session']
+    ? lifecycleKnown ? ['Streamer offline', 'Showing the last stream']
+      : lifecycleUnknown ? ['Not known if this stream has ended', 'Showing the measured stream'] : ['Showing the measured stream']
+    : [lifecycleKnown ? 'Past stream' : lifecycleUnknown ? 'Not known if this stream has ended' : 'Measured stream']
   if (!isLiveRoute && stream?.lifecycleState === 'confirmed_ended') {
     parts.push(`Offline confirmed ${formatDateTime(stream?.lifecycleDetectedAt)} (exact end time unknown)`)
   }
@@ -50,7 +50,7 @@ export function sessionLifecycleSentence({
  *
  * Keeps prod's hooks: `data-session-lifecycle-row` on the item that carries
  * the lifecycle words, `data-has-action` when the meta line holds the row's
- * link (Watch VOD or Open session page).
+ * link (Watch VOD or Open stream page).
  */
 export function SessionLifecycleMeta({
   isLiveRoute,
@@ -64,6 +64,7 @@ export function SessionLifecycleMeta({
   buildSessionPath,
   streamedLine,
   ended = false,
+  rangeLine = null,
 }: {
   isLiveRoute: boolean
   isActiveLiveCollector: boolean
@@ -77,8 +78,11 @@ export function SessionLifecycleMeta({
   buildSessionPath: (login: string, streamId: string) => string
   /** An ended stream: "Streamed Oct 29 · 4h" in place of "Started 3d ago". */
   streamedLine?: string | null
-  /** The shared ended rule (sessionIsEnded): the hidden sentence says "Past broadcast", not "lifecycle unknown". */
+  /** The shared ended rule (sessionIsEnded): the hidden sentence says "Past stream", not "lifecycle unknown". */
   ended?: boolean
+  /** Session layout v2: the header's one time range is the visible item in place of "Started …". It keeps the
+   *  lifecycle sentence (its title and the hidden status), so an unknown lifecycle still says so. */
+  rangeLine?: string | null
 }) {
   const lifecycle = sessionLifecycleSentence({ isLiveRoute, isActiveLiveCollector, stream, syncing, hasChartData, ended })
   const sessionPath = lifecycle && isLiveRoute && sessionStreamId?.trim()
@@ -91,14 +95,25 @@ export function SessionLifecycleMeta({
         'data-has-action': sessionPath || hasVodLink ? '' : undefined,
       }
     : {}
-  const title = [startedAt ? formatDateTime(startedAt) : null, lifecycle?.sentence].filter(Boolean).join(' · ') || undefined
+  // The range already reads the date and times, so its title is the lifecycle sentence alone.
+  const title = rangeLine
+    ? lifecycle?.sentence
+    : [startedAt ? formatDateTime(startedAt) : null, lifecycle?.sentence].filter(Boolean).join(' · ') || undefined
+
+  // "Dec 25, from 5:47 PM MST": beside a phone's Watch live picture the day goes (sp-session-page.css), as the
+  // heading above says it.
+  const fromAt = rangeLine?.indexOf('from ') ?? -1
 
   return (
     <>
       {startedAt ? (
         <span className="mi" title={title} {...lifecycleHooks}>
-          {streamedLine ? <span data-session-streamed>{streamedLine}</span> : <RelativeTimeText prefix="Started" value={startedAt} />}
-          {lifecycle ? <span role="status" className="sr-only">{`. ${lifecycle.sentence}`}</span> : null}
+          {rangeLine
+            ? <span data-session-time-range>{fromAt > 0 ? <><span className="ssp-range-day">{rangeLine.slice(0, fromAt)}</span>{rangeLine.slice(fromAt)}</> : rangeLine}</span>
+            : streamedLine ? <span data-session-streamed>{streamedLine}</span> : <RelativeTimeText prefix="Started" value={startedAt} />}
+          {lifecycle ? <span role="status" className={lifecycle.phrase === 'Not known if this stream has ended' ? 'ssp-unknown' : 'sr-only'}>
+            {lifecycle.phrase === 'Not known if this stream has ended' ? '· ' + lifecycle.phrase : '. ' + lifecycle.sentence}
+          </span> : null}
         </span>
       ) : lifecycle ? (
         // No start time to hang the facts on: the phrase itself is the item.
@@ -108,7 +123,7 @@ export function SessionLifecycleMeta({
       ) : null}
       {sessionPath ? (
         <span className="mi">
-          <a href={sessionPath}>Open session page</a>
+          <a href={sessionPath}>Open stream page</a>
         </span>
       ) : null}
     </>

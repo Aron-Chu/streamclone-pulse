@@ -1,4 +1,5 @@
-import { subscribeToLanguage, useUiLanguage } from './useUiLanguage.ts'
+import { useUiLanguage } from './useUiLanguage.ts'
+import { languageChanges } from '../content/overlayLanguage.ts'
 import { t, uiLanguage } from './uiText.ts'
 import { FeedbackButton } from './FeedbackButton.tsx'
 import { memo, useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react'
@@ -15,7 +16,8 @@ import {
 } from '@streampulse/pulse-core'
 import { CollapsedPill } from './CollapsedPill.tsx'
 import { AwayCardSlot } from './AwayCardSlot.tsx'
-import { MiniDock } from './MiniDock.tsx'
+import type { LiveCardsProps } from '../shared/liveCardsContract.ts'
+import { LiveCardsSlot, MiniDockSlot, PlayerCatchUpSlot } from './LiveCardsSlot.tsx'
 import { useNewMoments } from './newMoments.ts'
 import { useAwayNote } from './awayNote.ts'
 import { LiveStatsBand } from './LiveStatsBand.tsx'
@@ -23,7 +25,7 @@ import { MostReactedSection } from './MostReactedSection.tsx'
 import { CoverageCard } from './CoverageCard.tsx'
 import { loadSettingsWindow } from './settingsWindowLoader.ts'
 import { usePulsePortalRoot } from './pulsePortalContext.ts'
-import type { SettingsWindowView } from '../shared/settingsWindowContract.ts'
+import type { SettingsAsk, SettingsWindowView } from '../shared/settingsWindowContract.ts'
 import { loadMyMoments } from './myMomentsLoader.ts'
 import { WINDOW_FRAME_SUPPORTER_DOCUMENT, windowFrameAvailable } from '../windowFrame/frameProtocol.ts'
 import type { MyMomentsPanelView } from '../shared/myMomentsContract.ts'
@@ -32,13 +34,13 @@ import { StreamPulseTitleBlock, streamPulseHeaderChrome, streamPulseHeaderChrome
 import { PulseBannerBackdrop, afterglowSignal, channelBanner, usePulseBanner } from './PulseBanner.tsx'
 import { useReleaseNews } from './useReleaseNews.tsx'
 import { usePanelWallpaper } from './PulseWallpaper.tsx'
+import type { PanelTryOn } from '../shared/panelTryOn.ts'
 import { usePanelFrost } from './panelFrost.ts'
 import { useIslandsRise, useWallpaperDepth } from './motion/panelMotion.ts'
 import { revealCardBelow, useKeepPressedInPlace } from './keepPressedInPlace.ts'
-import { PulseActionBar } from './PulseActionBar.tsx'
+import { PulseActionBar, pulseHubHref } from './PulseActionBar.tsx'
 import { usePanelArrange } from './usePanelArrange.tsx'
-import { useClipPress } from './useClipPress.ts'
-import { PanelIslands } from './PanelIslands.tsx'
+import { FOLLOWS_ISLAND, PanelIslands } from './PanelIslands.tsx'
 import { useUsualViewers } from './usualViewers.ts'
 import { EXITING, EXIT_MS, useExitPresence } from './useExitPresence.ts'
 import { prefersReducedMotion } from './motion/useReducedMotion.ts'
@@ -58,7 +60,6 @@ import {
   getBackendUrl,
   getFirstRunLineDismissed,
   getVodJumpChartPinEnabled,
-  getPanelGlass,
   getOverlayDisplayPreferences,
   getSidebarTab,
   isHostedBackendUrl,
@@ -73,7 +74,7 @@ import {
   type PulseBannerPreference,
 } from '../shared/storage.ts'
 import { buildTwitchVodUrl } from '../shared/pastVods.ts'
-import { rememberVodAnalyticsBridge } from '../shared/vodAnalyticsBridge.ts'
+import { readVodAnalyticsBridge, rememberVodAnalyticsBridge } from '../shared/vodAnalyticsBridge.ts'
 import { rememberMomentArrival, takeMomentArrival, type MomentArrival } from '../shared/momentArrival.ts'
 import { keptVodOriginDelta } from '../shared/vodOriginAlignment.ts'
 import { jumpHistoryReference, keptMomentSecond } from './keptMoment.ts'
@@ -118,6 +119,7 @@ import { PulseNotChartedPanel } from './PulseNotChartedPanel.tsx'
 import { PulseSidebarSkeleton } from './PulseSidebarSkeleton.tsx'
 import { coverageTierStatusLabel, resolvePulseLiveAccess } from './resolvePulseLiveAccess.ts'
 import { PULSE_STREAM_START_TOLERANCE_SEC } from './coverageStartHint.ts'
+import { StartingCard } from './StartingCard.tsx'
 import {
   evaluateBackfillRefresh,
   isPulseBackfillTerminal,
@@ -141,7 +143,8 @@ import { recapTopPoint } from './recapChartPeaks.ts'
 import { resolveRecapUiState } from './recapUiState.ts'
 import { formatPulseApiError } from './pulseApiErrors.ts'
 import { resolveJumpMomentAction, type JumpNote } from './jumpMomentAction.ts'
-import type { ChartTimelineWindow } from './chatActivityEmotes.ts'
+import { liveOriginDelta } from './liveCards/catchUp.ts'
+import { keepPolledMinutes, type ChartTimelineWindow } from './chatActivityEmotes.ts'
 import type { ExtensionVodPulseResponse } from '../types/vodPulseTypes.ts'
 import { resolveVodPulseState, MAX_VOD_SECONDS } from '../vod/normalizeVodPulseFetch.ts'
 import { vodFullHistoryUpdate } from '../vod/vodPulseToChannelPayload.ts'
@@ -180,8 +183,8 @@ interface OverlayProps {
   pendingTrackPrompt?: boolean
   onTrackStarted?: () => void
   sessionOpenedAtMs?: number | null
-  /** When the toolbar popup's Supporter row asked for the Settings window at Supporter (mount.tsx; board supporter-door ★1C). */
-  supporterAsk?: number
+  /** The toolbar popup asked for the Settings window: its gear, My Moments or Supporter (mount.tsx; board supporter-door ★1C). */
+  settingsAsk?: SettingsAsk
   coverageTier?: ExtensionCoverageTierResponse | null
   effectivePlacement?: OverlayPlacement
   sidebarSnapped?: boolean
@@ -212,12 +215,6 @@ type NoticeKind = 'ok' | 'warn' | 'info'
 export function shouldApplyTopClipResponse(requestId: number, currentRequestId: number): boolean {
   return requestId === currentRequestId
 }
-
-const languageChanges = subscribeToLanguage(async language => {
-  const result = await sendBackgroundMessage({ type: 'UI_COPY', language })
-  if (!result || !('type' in result) || result.type !== 'UI_COPY') throw new Error('Language unavailable')
-  return result.strings
-})
 
 export function Overlay(props: OverlayProps) {
   useUiLanguage(languageChanges)
@@ -350,7 +347,7 @@ function OverlayMain({
   pendingTrackPrompt = false,
   onTrackStarted,
   sessionOpenedAtMs = null,
-  supporterAsk = 0,
+  settingsAsk,
   coverageTier = null,
   effectivePlacement,
   sidebarSnapped = false,
@@ -410,7 +407,9 @@ function OverlayMain({
   }, [])
   // Twitch light mode has no wallpaper: it is not loaded, drawn or frosted there, and there is no open sky.
   const twitchLight = useHostTwitchLight(shellEl)
-  const wallpaper = usePanelWallpaper(login, payload, backendUrl, twitchLight, context.kind === 'channel')
+  // A look being tried in this tab's Settings window, worn until it closes (panelTryOn.ts).
+  const [tried, setTried] = useState<PanelTryOn | null>(null)
+  const wallpaper = usePanelWallpaper(login, payload, backendUrl, twitchLight, context.kind === 'channel', tried)
   const [notice, setNotice] = useState<{ kind: NoticeKind; text: string } | null>(null)
   const [trackBusy, setTrackBusy] = useState(false)
   // Only Try now's own request: Track and the other refresh buttons never show "Trying…" here.
@@ -449,20 +448,11 @@ function OverlayMain({
   const [settingsSupporter, setSettingsSupporter] = useState(false)
   // A Supporter's tab reads Your look; the header reports it from the check it already runs.
   const [member, setMember] = useState(false)
-  // The popup's row asked a moment ago; the panel drawn again later doesn't ask again.
-  const supporterAsked = useRef(0)
-  useEffect(() => {
-    if (!supporterAsk || supporterAsk === supporterAsked.current || Date.now() - supporterAsk > 5_000) return
-    supporterAsked.current = supporterAsk
-    openSupporter()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new ask opens the window
-  }, [supporterAsk])
   const closeMoments = useCallback(() => setMomentsOpen(false), [])
   const [MyMoments, setMyMoments] = useState<MyMomentsPanelView | null>(() => typeof globalThis.__pulseMyMoments === 'function' ? globalThis.__pulseMyMoments : null)
   const momentsRequest = useRef(0)
   const [chartPinOffset, setChartPinOffset] = useState<number | null>(null)
   const [vodJumpChartPinEnabled, setVodJumpChartPinEnabled] = useState(true)
-  const [panelGlass, setPanelGlass] = useState(false)
   // Hidden until storage says the reader hasn't dismissed it.
   const [firstRunLine, setFirstRunLine] = useState(false)
   // Dismissed, it fades out (EXIT_MS) instead of vanishing on the click.
@@ -554,6 +544,12 @@ function OverlayMain({
     // from the same values and intentionally not a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activationIdentity, payload])
+
+  // Without this, a panel open for more than an hour loses the minutes between
+  // the Full history it loaded and the hour each poll carries.
+  useEffect(() => {
+    if (payload) setFullHistoryPayload(current => current && keepPolledMinutes(current, payload))
+  }, [payload])
 
   function tokenIsLive(token: BackfillOperationToken | null | undefined): boolean {
     return Boolean(
@@ -790,9 +786,6 @@ function OverlayMain({
       void getVodJumpChartPinEnabled().then(value => {
         if (mounted) setVodJumpChartPinEnabled(value)
       })
-      void getPanelGlass().then(value => {
-        if (mounted) setPanelGlass(value)
-      })
       void getFirstRunLineDismissed().then(dismissed => {
         if (mounted) setFirstRunLine(!dismissed)
       })
@@ -836,7 +829,6 @@ function OverlayMain({
           if (mounted) setVodJumpChartPinEnabled(value)
         })
       }
-      if (changes.panelGlass) setPanelGlass(changes.panelGlass.newValue === true)
       // Dismissed in another tab: gone here too.
       if (changes[FIRST_RUN_LINE_DISMISSED_KEY]?.newValue === true) setFirstRunLine(false)
     }
@@ -1075,10 +1067,6 @@ function OverlayMain({
   }, [awayNoteShown, onChatNoteChange])
   // A replay of a stream that is still live shows the live chart: its minute card opens under it.
   const liveChartShown = canRenderPayload && pulseSupported && pulseLiveAccess.state === 'full_live' && Boolean(panelSections?.showLiveStatsBand)
-  // Clip button board (10 Dec): the bar presses Twitch's own Clip control. Off only when a read
-  // already says this channel is offline (2D); with the live chart up, its foot carries the Hub (1c-E).
-  const clip = useClipPress()
-  const clipOff = context.kind === 'channel' && payload != null && !uiIsLive
   const hubInChart = liveChartShown && Boolean(displayPayload)
 
   // Board E: a Watch link that opened this VOD locks its moment's minute, with
@@ -1254,9 +1242,23 @@ function OverlayMain({
     momentsRequest.current += 1
     setMomentsOpen(false)
   }, [login])
+  // The popup asked a moment ago; the panel drawn again later doesn't ask again. After the effects above: a panel just drawing must not close what it asked for.
+  const settingsAsked = useRef<SettingsAsk>()
+  useEffect(() => {
+    if (!settingsAsk || settingsAsk === settingsAsked.current || Date.now() - settingsAsk.at > 5_000) return
+    settingsAsked.current = settingsAsk
+    const { section } = settingsAsk
+    if (section === 'supporter') openSupporter()
+    else if (section === 'moments' && !momentsFramed) openSettingsPage(section)
+    else showSettings(false, section === 'moments')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new ask opens the window
+  }, [settingsAsk])
   // W1 hold to move: the live islands' saved order, the 450 ms hold and the bar's Arrange button.
   // Edit mode loads from content/panel-arrange.js on the first hold or press.
   const arrange = usePanelArrange(shellEl, barShown && liveChartShown && !isVodPage && Boolean(displayPayload))
+  // The stream's first minute: nothing to show yet, so one card stands in for the empty ones.
+  const starting = warming && pulseLiveAccess.state === 'full_live' && !arrange.arranging && !mostReactedHeat?.completedRollupCount
+    && Math.max(payload?.currentOffsetSeconds ?? 0, pulseLiveAccess.coverageStartOffsetSeconds ?? 0) < PULSE_STREAM_START_TOLERANCE_SEC
   useEffect(() => {
     if (arrange.arranging) { setMenuOpen(false); setMomentsOpen(false) }
   }, [arrange.arranging])
@@ -1498,7 +1500,7 @@ function OverlayMain({
   }
 
   /** The live archive's id for this stream: the page, then Twitch GQL, then stream history. */
-  async function discoverPageVodId(op: BackfillOperationToken | null): Promise<string | null> {
+  async function discoverPageVodId(op: BackfillOperationToken | null, requireMatch = false): Promise<string | null> {
     if (!payload?.streamId) return null
     const domHint = discoverLiveVodIdFromDom(payload.streamId)
     await pulseDebug('vod.discover.dom', domHint ? 'found archive id in page' : 'no archive id in page html', {
@@ -1522,7 +1524,7 @@ function OverlayMain({
       // Reject uncorrelated archives (previous broadcast, sidebar links).
       hint =
         gql.vodId
-        && (!gql.streamId || gql.streamId === payload.streamId)
+        && (gql.streamId === payload.streamId || (!requireMatch && !gql.streamId))
           ? gql.vodId
           : null
       await pulseDebug(
@@ -1550,6 +1552,7 @@ function OverlayMain({
         login,
         liveStreamId: payload.streamId,
         isLive: true,
+        contextVodId: context.vodId ?? undefined,
       })
       if (op && !tokenIsLive(op)) return null
       if ('type' in historyRes && historyRes.type === 'PAST_VODS') {
@@ -2087,6 +2090,21 @@ function OverlayMain({
     openAnalytics(reactionAnalyticalOffset(point))
   }
 
+  /**
+   * On the replay of a stream that is still live the server may not have linked the two yet.
+   * This page's id, once the Jump that opened it or the archive lookup ties it to this very stream.
+   */
+  async function pageVodOfStream(requireMatch = false): Promise<string | null> {
+    const { vodId } = context
+    const streamId = payload?.streamId
+    if (!vodId || !streamId) return null
+    if ((await readVodAnalyticsBridge(vodId))?.streamId === streamId) return vodId
+    if (await discoverPageVodId(null, requireMatch) !== vodId) return null
+    // The next Jump here asks nobody.
+    void rememberVodAnalyticsBridge({ vodId, login, streamId })
+    return vodId
+  }
+
   /** Jumps, then answers with what happened so the card or dock can say it where Jump was pressed (U). */
   async function jumpMoment(point: LiveHeatPoint): Promise<JumpNote | null> {
     if (jumpBusyRef.current) return null
@@ -2102,14 +2120,15 @@ function OverlayMain({
       const jumpVodId = payload?.vodId ?? (
         uiIsLive && context.kind === 'channel' && payload?.streamId
           ? await submitPageVodHint().catch(() => null)
-          : null
+          : context.kind === 'vod' ? await pageVodOfStream().catch(() => null) : null
       )
       if (stale()) return null
       const action = resolveJumpMomentAction({
         context,
         payloadVodId: jumpVodId,
         payloadMode: payload?.mode === 'live_dvr' ? 'live_dvr' : payload?.mode === 'vod' ? 'vod' : undefined,
-        vodOriginDeltaSeconds: payload?.vodOriginDeltaSeconds,
+        // Live, before the server has the gap: Twitch's own uptime, as Catch up's button reads it, so both open the same second.
+        vodOriginDeltaSeconds: payload?.vodOriginDeltaSeconds ?? (payload && context.kind === 'channel' ? liveOriginDelta(payload) : undefined),
         effectiveIsLive: uiIsLive,
         payloadIsLive: payload?.isLive,
         liveCurrentOffset: payload?.currentOffsetSeconds,
@@ -2118,7 +2137,8 @@ function OverlayMain({
       const at = formatMomentOffset(action.offsetSeconds)
       if (action.kind === 'seek-vod' || action.kind === 'open-vod-tab' || action.kind === 'seek-live-dvr') {
         if (vodJumpChartPinEnabled) {
-          setChartPinOffset(action.offsetSeconds)
+          // The five-second playback lead-in and the VOD clock never change the selected stream time.
+          setChartPinOffset(reactionAnalyticalOffset(point))
         } else {
           setChartPinOffset(null)
           setMostReactedPinOffset(null)
@@ -2164,6 +2184,8 @@ function OverlayMain({
         return null
       }
 
+      if (action.kind === 'vod-unlinked') return { ok: false, text: 'This VOD isn’t matched to the stream yet' }
+
       if (action.kind === 'seek-live-dvr') {
         const liveCurrentOffset = streamOffsetSecondsForLiveSeek({
           startedAt: payload?.startedAt,
@@ -2197,7 +2219,7 @@ function OverlayMain({
     // The mount docks the host where the mini dock sits only while the note
     // shows, so the note takes the kept panel's place there.
     return (
-      <section lang={uiLanguage()} className={shellClass} style={styles.miniHost} data-away-glass={panelGlass} aria-label="StreamPulse note">
+      <section lang={uiLanguage()} className={shellClass} style={styles.miniHost} data-away="" aria-label="StreamPulse note">
         <AwayCardSlot
           note={away.note}
           nowOffset={payload?.currentOffsetSeconds}
@@ -2251,7 +2273,7 @@ function OverlayMain({
           : null
     return (
       <section lang={uiLanguage()} className={shellClass} style={sidebarBodyOnly ? styles.miniHost : undefined} aria-label="StreamPulse mini overlay" {...(shellExiting ? EXITING : null)}>
-        <MiniDock
+        <MiniDockSlot
           login={login}
           payload={payload}
           tracking={pulseLiveAccess.state === 'full_live'}
@@ -2271,6 +2293,13 @@ function OverlayMain({
     )
   }
 
+  /** Above the live graph and on the player: Catch up, and the card that reacts (content/live-cards.js). */
+  const liveCards = (shown: PulsePayload): LiveCardsProps => ({
+    login, backendUrl, payload: shown, onReplay: context.kind === 'vod', onJump: jumpMoment,
+    vodId: context.kind === 'vod' ? context.vodId : payload?.vodId ?? liveVodId,
+    points: mostReactedHeat?.points ?? NO_POINTS,
+  })
+
   return (
     <PanelLeavesContext.Provider value={panelLeaves}>
     <FrozenWhileHidden hidden={!bodyShown}>
@@ -2280,13 +2309,13 @@ function OverlayMain({
       className={`${shellClass} pulse-personal-panel`}
       data-wallpaper={wallpaper.key ? (wallpaper.shown ? 'shown' : 'pending') : undefined}
       data-frost={wallpaper.shown ? wallpaper.frost : undefined}
-      // Glass islands (theme.ts): over a Supporter's drawn backdrop, as before, or on Dusk when chosen (★G1).
-      data-glass={wallpaper.shown ? 'wallpaper' : panelGlass ? 'dusk' : undefined}
+      // Glass islands (theme.ts) only over a Supporter's drawn backdrop; without one the panel is plain black.
+      data-glass={wallpaper.shown ? 'wallpaper' : undefined}
       style={{ ...styles.panel, overflow: 'hidden', boxSizing: 'border-box', height: sidebarBodyOnly ? '100%' : undefined, padding: showSidebarTabs || sidebarBodyOnly ? 0 : 12 }}
       aria-label="StreamPulse overlay"
       {...(shellExiting ? EXITING : null)}
     >
-      {wallpaper.key ? <canvas ref={wallpaper.ref} className="pulse-wallpaper" aria-hidden="true" /> : null}
+      {wallpaper.key ? <canvas ref={wallpaper.ref} className="pulse-wallpaper" aria-hidden="true" /> : <canvas key="field" className="pulse-field" width={12} height={20} aria-hidden="true" />}
       {showSidebarTabs ? (
         <div className="pulse-sidebar-tabs-wrap">
           <PulseSidebarTabs active={resolvedSidebarTab} onChange={tab => void persistSidebarTab(tab)} />
@@ -2329,8 +2358,9 @@ function OverlayMain({
         vodOriginDeltaSeconds={payload?.vodOriginDeltaSeconds}
         // Lookup only: linking the VOD mid-save would re-key the bookmark row and drop the save.
         // Live, the live archive; an ended stream's recap, its row in stream history.
-        resolveVodId={context.kind !== 'channel' ? undefined
-          : uiIsLive ? () => discoverPageVodId(null)
+        resolveVodId={context.kind === 'vod' ? () => pageVodOfStream(true)
+          : context.kind !== 'channel' ? undefined
+          : uiIsLive ? () => discoverPageVodId(null, true)
             : () => (payload?.streamId ? endedStreamVodId(payload.login, payload.streamId) : Promise.resolve(null))}
         momentOffsets={bookmarkMomentOffsets}
         gameAt={offset => keptGameAt(payload?.games, offset)}
@@ -2339,6 +2369,8 @@ function OverlayMain({
       >
       <div className="pulse-sky" data-sky={sky}>
       <StreamPulseHeader
+        tried={tried}
+        hubHref={pulseHubHref(backendUrl)}
         personalTitle={banner.value.title}
         // A member can keep a style for one channel; an unresolved VOD placeholder is not a channel.
         banner={channelBanner(banner.value, banner.channels, login.startsWith('__vod__:') ? undefined : login)}
@@ -2382,11 +2414,11 @@ function OverlayMain({
       {/* Once, in the sidebar where the Chat tab is: what Pulse is, and the way back to chat. */}
       {firstRunShown && (sidebarBodyOnly || showSidebarTabs) && !sidebarChatOnly && !nothingToChart ? (
         <p className={`pulse-state-text${firstRunLeaving ? ' pulse-exit' : ''}`} data-pulse-first-run="true" {...(firstRunLeaving ? EXITING : null)}>
-          Pulse charts this stream’s chat. Click Chat for Twitch chat.{' '}
+          {t('Pulse charts this stream’s chat. Click Chat for Twitch chat.')}{' '}
           <button type="button" className="pulse-link-btn" onClick={() => {
             setFirstRunLine(false)
             void setFirstRunLineDismissed().catch(() => undefined)
-          }}>Dismiss</button>
+          }}>{t('Dismiss')}</button>
         </p>
       ) : null}
 
@@ -2465,12 +2497,14 @@ function OverlayMain({
       {!isVodPage && canRenderPayload && pulseSupported && pulseLiveAccess.state === 'full_live' ? (
         <>
           {displayPayload && (panelSections?.showLiveStatsBand || panelSections?.showMostReacted || panelSections?.showWarming) ? (
+            <>
+            <LiveCardsSlot {...liveCards(displayPayload)} />
             <div className="pulse-live-islands">
-              {panelSections?.showLiveStatsBand ? (
+              {arrange.follows ? <PanelIslands shown={FOLLOWS_ISLAND} payload={displayPayload} backendUrl={backendUrl} onHide={arrange.hideFollows} /> : null}
+              {starting ? <StartingCard payload={displayPayload} liveMetadata={coverageTier?.liveMetadata ?? null} /> : panelSections?.showLiveStatsBand ? (
                 <LiveStatsBand
                   payload={displayPayload}
                   backendUrl={backendUrl}
-                  hubRow={hubInChart}
                   sidebarFill={sidebarSnapped}
                   compact={metricsCompact && !sidebarSnapped}
                   wideDock={resolvedPlacement === 'bottom'}
@@ -2520,7 +2554,7 @@ function OverlayMain({
                   onPinOffset={handleMostReactedPin}
                   hasVodContext={Boolean(payload?.vodId ?? context.vodId)}
                 />
-              ) : panelSections?.showWarming ? (
+              ) : panelSections?.showWarming && !starting ? (
                 // Warming waits in Top moments' own spot, at its size (board :16411, 2C).
                 <WarmingState
                   count={mostReactedHeat?.completedRollupCount ?? 0}
@@ -2533,12 +2567,14 @@ function OverlayMain({
 
               <PanelIslands
                 shown={arrange.extras}
+                tiles={arrange.tiles}
                 payload={displayPayload}
                 liveMetadata={coverageTier?.liveMetadata ?? null}
                 backendUrl={backendUrl}
                 onJump={!arrange.arranging && payload?.vodId && payload.streamId === displayPayload.streamId ? jumpToOffset : undefined}
               />
             </div>
+            </>
           ) : null}
 
           {payload && pulseLiveAccess.state === 'full_live' && !hostedBackend && shouldShowMissedMomentsBanner(payload) ? (
@@ -2600,7 +2636,7 @@ function OverlayMain({
 
           {notice ? <p className={`pulse-notice pulse-notice-${notice.kind}`}>{notice.text}</p> : null}
 
-          <StreamClipCarousel clips={streamClips} backendUrl={backendUrl} state={streamClipsState} onSelect={selectClip} onRetry={() => void loadTopClip(++topClipRequestRef.current)} />
+          {starting && !streamClips.length ? null : <StreamClipCarousel clips={streamClips} backendUrl={backendUrl} state={streamClipsState} onSelect={selectClip} onRetry={() => void loadTopClip(++topClipRequestRef.current)} />}
 
           {!isVodPage ? (
           <LazyPastVods
@@ -2649,7 +2685,7 @@ function OverlayMain({
       </div>
       {!sidebarChatOnly ? (
         <PulseActionBar backendUrl={backendUrl} onOpenSettings={toggleSettings} onSettingsIntent={preloadSettingsWindow} menuOpen={menuOpen && !!SettingsView} onArrange={arrange.open} arranging={arrange.arranging}
-          clip={clip} clipOff={clipOff} hubInChart={hubInChart}
+          hubInChart={hubInChart && !starting}
           // An unresolved VOD page has only the internal placeholder, which is not a channel: no bookmark.
           onMoments={momentsChannel ? toggleMoments : undefined} onMomentsIntent={preloadMyMoments} momentsOpen={momentsShown}>
           {MyMoments && momentsChannel ? (
@@ -2670,6 +2706,7 @@ function OverlayMain({
       ) : null}
     </section>
     </FrozenWhileHidden>
+    {!isVodPage && displayPayload && pulseSupported && pulseLiveAccess.state === 'full_live' ? <PlayerCatchUpSlot {...liveCards(displayPayload)} /> : null}
     {/* The Settings window: a modal dialog straight under Pulse's shadow root, outside the
         panel and its freeze, so the Chat tab, the panel's clip and its blur never touch it. */}
     {SettingsView ? createPortal(
@@ -2680,6 +2717,7 @@ function OverlayMain({
         allMoments={settingsAllMoments}
         supporter={settingsSupporter}
         member={member}
+        onTryLook={twitchLight ? undefined : setTried}
         // An unresolved VOD page has only the internal placeholder, which is not a channel name.
         channel={login.startsWith('__vod__:') ? undefined : {
           login,
@@ -2694,6 +2732,8 @@ function OverlayMain({
     </PanelLeavesContext.Provider>
   )
 }
+
+const NO_POINTS: readonly LiveHeatPoint[] = []
 
 /**
  * Renders its children, then skips its parent's updates while `hidden`: React
@@ -2723,6 +2763,7 @@ function StreamPulseHeader({
   replayLead,
   recapLead,
   channel,
+  hubHref,
   isLive,
   surfaceState,
   pulseLiveAccess,
@@ -2740,6 +2781,7 @@ function StreamPulseHeader({
   onMember,
   liveLead,
   top,
+  tried,
 }: {
   personalTitle: string
   /** The backdrop style for this channel. It draws behind the header only, and only with Supporter perks. */
@@ -2758,6 +2800,8 @@ function StreamPulseHeader({
   recapLead?: string
   /** The channel's name and its streampulse.stream page, first on the line under the title. */
   channel?: { name: string; href: string }
+  /** The logo and the panel's name open the Hub. */
+  hubHref: string
   isLive: boolean
   surfaceState: PulsePanelSurfaceState
   pulseLiveAccess: import('./resolvePulseLiveAccess.ts').PulseLiveAccessState
@@ -2771,6 +2815,8 @@ function StreamPulseHeader({
   onTrack?: () => void
   onMini: () => void
   onHide: () => void
+  /** The look being tried in Settings: the title wears its colour. */
+  tried?: PanelTryOn | null
   /** Supporter's chip (board supporter-door ★1A); a Supporter, whose crest is already on the title, has none. */
   onSupporter?: () => void
   /** Says whether perks are on, from the check the header already runs. */
@@ -2782,7 +2828,7 @@ function StreamPulseHeader({
 }) {
   const headerStyle = sidebarFill ? streamPulseHeaderChromeSidebar : streamPulseHeaderChrome
   const appearance = useSupporterAppearanceDetails()
-  const finish = appearance?.finish ?? null
+  const finish = (tried ?? appearance)?.finish ?? null
   const perks = appearance?.perks === true
   // Early access lends the perks, not the membership: Settings keeps calling it Supporter.
   const member = perks && appearance?.early !== true
@@ -2820,6 +2866,7 @@ function StreamPulseHeader({
           statusTone={hostedBackend ? (replayLead != null || surfaceState === 'offline_recap' ? 'replay' : isLive && surfaceState !== 'error' && surfaceState !== 'loading' ? 'live' : 'idle') : 'local'}
           lead={replayLead || recapLead || liveLead}
           channel={channel}
+          hubHref={hubHref}
         />
       </div>
       <div className={sidebarFill ? 'pulse-header-actions-sidebar' : 'pulse-header-actions'} style={hostedBackend && hideUtilityActions ? { display: 'none' } : undefined}>
@@ -2844,7 +2891,7 @@ function StreamPulseHeader({
             role="switch"
             aria-checked={autoUpdate}
             className="pulse-auto-update-switch"
-            style={{ background: autoUpdate ? theme.accentStrong : theme.border }}
+            style={{ background: autoUpdate ? '#30b855' : theme.border }}
             onClick={() => onAutoUpdateChange(!autoUpdate)}
           >
             <span className="pulse-auto-update-knob" style={{ left: autoUpdate ? 18 : 2 }} />
@@ -2881,7 +2928,7 @@ export function startedLead(startedAt: string, now = Date.now()): string | undef
   const seconds = Math.max(0, Math.floor((now - start) / 1000))
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
-  return `${hours ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`} · ${t('started')} ${clockTime(start)}`
+  return `${hours ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`} · ${t('started')} ${clockTime(start).replace(' ', '\u00a0')}`
 }
 
 /** Answers that retrying cannot change. */
@@ -2961,7 +3008,7 @@ function VodPulseStatusCard({
             : state.status === 'error'
               ? ['We couldn’t load this replay', state.message]
               : ['Part of this replay has data', 'Open it in the Hub for the whole stream.']
-  const text = [body && t(body), waiting && t('Try again in a minute.')].filter(Boolean).join(' ')
+  const text = [body && t(body).replace(/[^.!?…。！？]$/, '$&.'), waiting && t('Try again in a minute.')].filter(Boolean).join(' ')
   const support = [vodId && `vod ${vodId}`, vodPulse?.streamId && `stream ${vodPulse.streamId}`, vodPulse?.resolutionState].filter(Boolean).join(' · ')
   // null: not tried; false: the clipboard refused, so the details are shown to select instead.
   const [copied, setCopied] = useState<boolean | null>(null)
@@ -3053,7 +3100,7 @@ function StreamClipCarousel({ clips, backendUrl, state, onRetry, onSelect }: { c
     </div>
     {!validClips.length && <p role="status" className="pulse-state-text">{t(state === 'loading' ? 'Loading stream clips...' : state === 'error' ? 'Clips could not be loaded. Try refreshing.' : 'No clips available for this stream yet.')}</p>}
     {state === 'error' ? <FeedbackButton area="clips" /> : null}
-    <div ref={rail} className="pulse-clips-rail" tabIndex={validClips.length ? 0 : -1} aria-label="Stream clips carousel" onScroll={updatePosition}
+    <div ref={rail} className="pulse-clips-rail" role="group" tabIndex={validClips.length ? 0 : -1} aria-label="Stream clips carousel" onScroll={updatePosition}
       onKeyDown={event => { if (event.target === event.currentTarget && ['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); move(event.key === 'ArrowLeft' ? -1 : 1) } }}>
       {validClips.map(clip => <div key={clip.id}><ClipSpikeCard clip={clip} backendUrl={backendUrl} onSelect={onSelect} /></div>)}
     </div>
@@ -3062,6 +3109,7 @@ function StreamClipCarousel({ clips, backendUrl, state, onRetry, onSelect }: { c
 
 export function ClipSpikeCard({ clip, backendUrl, onSelect }: { clip: ExtensionClip; backendUrl: string; onSelect?: (clip: ExtensionClip) => void }) {
   const duration = formatClipDuration(clip.durationSeconds)
+  const views = `${formatNumber(clip.viewCount ?? 0)} view${clip.viewCount === 1 ? '' : 's'}`
   const clipUrl = safeTwitchNavigationUrl(clip.url)
   const thumbnailUrl = safeImageUrl(clip.thumbnailUrl, backendUrl)
   if (!clipUrl) return null
@@ -3074,7 +3122,7 @@ export function ClipSpikeCard({ clip, backendUrl, onSelect }: { clip: ExtensionC
         target="_blank"
         rel="noopener noreferrer"
         referrerPolicy="no-referrer"
-        aria-label={`${clip.title}, ${formatNumber(clip.viewCount ?? 0)} views, opens on Twitch`}
+        aria-label={`${clip.title}, ${views}, opens on Twitch`}
       >
         <div className="pulse-clip-thumb">
           {thumbnailUrl ? (
@@ -3092,7 +3140,7 @@ export function ClipSpikeCard({ clip, backendUrl, onSelect }: { clip: ExtensionC
         </div>
         <div className="pulse-clip-body">
           <strong className="pulse-clip-title">{clip.title}</strong>
-          <span className="pulse-clip-views">{formatNumber(clip.viewCount ?? 0)} views</span>
+          <span className="pulse-clip-views">{views}</span>
         </div>
       </a>
   )
@@ -3179,6 +3227,7 @@ function WarmingState({
   coverageTier?: string
 }) {
   const viewerOnly = coverageTierStatusLabel(coverageTier, tracking) === 'Viewer counts only'
+  const left = LIVE_HEAT_MIN_COMPLETED_ROLLUPS - count
   // The minute being counted fills with the stream's real minute, then holds
   // full until the minute lands; its start is fixed for that minute.
   const fillDelay = useMemo(() => `-${offset % 60}s`, [count])
@@ -3188,12 +3237,15 @@ function WarmingState({
       title={TOP_MOMENTS_TITLE}
       titleAction={(
         <span className="pulse-wm-n" role="status">
-          {viewerOnly ? t('Viewer counts only') : t('{minutes} min to go').replace('{minutes}', String(LIVE_HEAT_MIN_COMPLETED_ROLLUPS - count))}
+          {viewerOnly ? t('Viewer counts only') : left > 0 ? t('{minutes} min to go').replace('{minutes}', String(left)) : null}
         </span>
       )}
     >
       {viewerOnly ? (
         <p className="pulse-wm-tx">Viewer counts may still update, but Pulse isn’t reading this channel’s chat, so there are no moments.</p>
+      ) : left < 1 ? (
+        // Enough minutes and still nothing stood out: a quiet channel, not a countdown.
+        <p className="pulse-wm-tx">{t('No big moments yet.')}</p>
       ) : (
         <div className="pulse-wm">
           <div className="pulse-wm-ticks" style={{ '--d': fillDelay } as CSSProperties} aria-hidden="true">

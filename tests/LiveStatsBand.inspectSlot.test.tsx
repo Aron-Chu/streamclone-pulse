@@ -38,6 +38,9 @@ const refinedPeak: ExtensionPeak = {
   seekOffsetSeconds: 124,
 }
 
+/** The Viewers figure as read: its name, the count and, when there is one, the 5 minute change. */
+const viewersCell = (markup: string) => [...new JSDOM(markup).window.document.querySelectorAll('.pulse-metric')].find(cell => cell.textContent?.startsWith('Viewers'))?.textContent
+
 describe('LiveStatsBand chart layout', () => {
   it('adds no second Analytics link: the panel\'s Hub button is the one', () => {
     const markup = renderToStaticMarkup(
@@ -103,6 +106,14 @@ describe('LiveStatsBand chart layout', () => {
     expect(chartIdx).toBeLessThan(plotIdx)
     expect(markup.indexOf('data-chart-moment-toggle="true"')).toBeGreaterThan(toolbarIdx)
     expect(markup.indexOf('data-chart-moment-toggle="true"')).toBeLessThan(chartIdx)
+  })
+
+  it("looks the same whatever state the server's emote list is in, and never prints the server's own words", () => {
+    const band = (payload: PulsePayload) => renderToStaticMarkup(<LiveStatsBand payload={payload} backendUrl="http://localhost:8081" currentOffsetSeconds={600} />)
+    const plain = band(makePayload([]))
+    for (const state of ['ready', 'syncing', 'stale', 'unavailable', 'aggregate_only'] as const) {
+      expect(band({ ...makePayload([]), emoteSync: { state, message: 'Emotes stale — using cached set' } }), state).toBe(plain)
+    }
   })
 
   it('keeps accessible zoom buttons beside the rail in the compact sidebar', () => {
@@ -223,8 +234,7 @@ describe('LiveStatsBand chart layout', () => {
     // Shown text only: the status lane also repeats its line as a tooltip.
     expect(markup.match(/>[^<]*delayed[^<]*</g)).toEqual(['>Viewer timeline delayed<'])
     expect(markup).not.toContain('data-chart-confidence')
-    expect(markup).toContain('— · 5m')
-    expect(markup).not.toContain('>0 · 5m')
+    expect(viewersCell(markup)).toBe('Viewers1,000')
   })
 
   it('reads a minute that closes late as on time, not as a delay', () => {
@@ -236,7 +246,7 @@ describe('LiveStatsBand chart layout', () => {
       <LiveStatsBand payload={payload} backendUrl="https://api.streampulse.stream" currentOffsetSeconds={700} isLive />,
     )
     expect(markup).not.toContain('Viewer timeline delayed')
-    expect(markup).not.toContain('— · 5m')
+    expect(viewersCell(markup)).not.toContain('— · 5m')
   })
 
   it('says a viewer delay in amber, and paused updates in the muted grey', () => {
@@ -258,7 +268,7 @@ describe('LiveStatsBand chart layout', () => {
     expect(statusColor(off, 'Viewer updates paused')).toBe(theme.textMuted)
   })
 
-  it('names the missing 5m change, not the count, when the count has no known age', () => {
+  it('says nothing about a 5m change it does not have, under a count of unknown age', () => {
     const markup = renderToStaticMarkup(
       <LiveStatsBand
         payload={makePayload([])}
@@ -270,8 +280,7 @@ describe('LiveStatsBand chart layout', () => {
     )
     // Each digit of a number is its own element (it rolls when it changes).
     expect(new JSDOM(markup).window.document.body.textContent).toContain('1,200')
-    expect(markup).toContain('unknown · 5m')
-    expect(markup).not.toContain('5m · unavailable')
+    expect(viewersCell(markup)).toBe('Viewers1,200')
   })
 
   it('renders an idle readout band above the chart without a bottom inspector card', () => {

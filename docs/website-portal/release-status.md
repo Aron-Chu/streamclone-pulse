@@ -1,9 +1,9 @@
 # StreamPulse release status
 
-**0.3.3 is an unpublished extension candidate.** It adds the wallpaper refresh
-and update notice to 0.3.2. The packaging date must match the UTC
-tag date. Confirm each dashboard version and verify the live changelog before
-submission. Only use attested packages for distribution.
+**0.3.4 is dated January 1, 2027.** It adds the near-black panel, chat frames,
+one Chat settings page and the history privacy fixes to 0.3.3. The date must match the UTC day of its tag.
+A date in the notes is not proof of publication: confirm each store's dashboard version, and verify the live
+changelog before submission. Only use attested packages for distribution.
 
 November 16 source candidate: **0.2.8**, a Firefox desktop-only correction
 that retains Firefox 140 ESR support and includes the React build hardening.

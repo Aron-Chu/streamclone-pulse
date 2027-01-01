@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applySyncReply, historySyncView, nextBatch, parseSyncReply, syncKey, type AccountHistorySync } from '../src/background/historySync.ts'
+import { applySyncReply, historySyncView, nextBatch, parseSyncReply, syncHistoryNow, syncKey, type AccountHistorySync } from '../src/background/historySync.ts'
 import { handleMyMoments } from '../src/background/myMoments.ts'
 import { emptyPersonalData, type PersonalData } from '../src/background/myMomentsStore.ts'
 import type { LibraryMoment } from '../src/ui/library/model.ts'
@@ -7,6 +7,7 @@ import type { LibraryMoment } from '../src/ui/library/model.ts'
 const DAY = 86_400_000
 const NOW = Date.parse('2026-10-03T12:00:00Z')
 const f = vi.hoisted(() => ({ accountId: 'one' as string | null, data: new Map<string, PersonalData>(), history: vi.fn() }))
+vi.mock('../src/background/privateExtensionStorage.ts', () => import('./helpers/privateRecords.ts'))
 vi.mock('../src/background/supporterAccountRuntime.ts', () => ({ bindAccountDataForget: () => undefined, supporterAccount: { isInstallationIdentity: async () => false, run: async () => f.accountId ? { state: 'linked', accountId: f.accountId } : { state: 'signed_out' } } }))
 vi.mock('../src/background/api.ts', () => ({ fetchPulseBookmarks: async () => ({ items: [] }), createPulseBookmark: vi.fn(), deletePulseBookmark: vi.fn(), accountHistoryRequest: f.history }))
 vi.mock('../src/background/myMomentsStore.ts', async original => ({ ...await original<object>(), personalTransaction: async (scope: string, update?: (value: PersonalData) => PersonalData) => {
@@ -128,6 +129,117 @@ const capture = (offsetSeconds: number, epoch: number) => handleMyMoments({ type
 describe('My Moments with account history sync', () => {
   beforeEach(() => { f.accountId = 'one'; f.data.clear(); f.history.mockReset(); vi.stubGlobal('chrome', {}) })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+
+  function backlog(count = 1, age = DAY) {
+    const history = Array.from({ length: count }, (_, index) => moment(index, Date.now() - age))
+    const data = { ...emptyPersonalData(), epoch: 8, history, accountSync: on({ pending: history.map(syncKey), checkedAt: Date.now() }) }
+    f.data.set(SCOPE, data)
+    return data
+  }
+
+  it('checks again for every batch and sends no remaining watches after remote withdrawal', async () => {
+    const server = fakeServer()
+    server.settings.syncEnabled = true
+    const data = backlog(57)
+    const respond = f.history.getMockImplementation()!
+    f.history.mockImplementation(async (path, body) => {
+      const result = structuredClone(await respond(path, body))
+      if (path.endsWith('/sync')) server.settings.syncEnabled = false
+      return result
+    })
+    await syncHistoryNow(SCOPE, 'one')
+    expect(server.calls).toEqual(['settings', 'sync', 'settings'])
+    expect(f.history.mock.calls[0].slice(1)).toEqual([{}, 'one'])
+    expect(f.history.mock.calls[2].slice(1)).toEqual([{}, 'one'])
+    expect(server.rows.size).toBe(50)
+    expect(f.data.get(SCOPE)?.history).toHaveLength(data.history.length)
+    expect(f.data.get(SCOPE)?.accountSync).toMatchObject({ enabled: false, pending: [] })
+  })
+
+  it.each([401, 403, 404, 500, 200, 'timeout'])('does not upload on an unconfirmed settings response (%s)', async status => {
+    const server = fakeServer()
+    server.settings.syncEnabled = true
+    const data = backlog(3)
+    if (status === 'timeout') f.history.mockRejectedValueOnce(new Error('timeout'))
+    else f.history.mockResolvedValueOnce({ status, body: { syncEnabled: true, retentionDays: 'invalid' } })
+    await syncHistoryNow(SCOPE, 'one')
+    expect(f.history.mock.calls).toEqual([['/v1/account/history/settings', {}, 'one']])
+    expect(f.data.get(SCOPE)?.history).toEqual(data.history)
+    if (status === 404) expect(f.data.get(SCOPE)?.accountSync).toMatchObject({ available: false, enabled: false })
+    else {
+      expect(f.data.get(SCOPE)?.accountSync).toMatchObject({ failed: true, pending: data.history.map(syncKey) })
+      await syncHistoryNow(SCOPE, 'one')
+      expect(server.rows.size).toBe(3)
+      expect(f.data.get(SCOPE)?.accountSync).toMatchObject({ failed: false, pending: [] })
+    }
+  })
+
+  it.each(['cleared','disabled','re-enabled','signed out'])('discards work %s while waiting for consent', async change => {
+    const data = backlog()
+    f.history.mockImplementationOnce(async () => {
+      if (change === 'signed out') f.data.delete(SCOPE)
+      else if (change === 'cleared') f.data.set(SCOPE, { ...data, epoch: 9, history: [] })
+      else f.data.set(SCOPE, { ...data, accountSync: on({ enabled: change === 're-enabled', revision: 3 }) })
+      return { status: 200, body: { syncEnabled: true, retentionDays: 30 } }
+    })
+    await syncHistoryNow(SCOPE, 'one')
+    expect(f.history.mock.calls).toEqual([['/v1/account/history/settings', {}, 'one']])
+    if (change === 'signed out') expect(f.data.has(SCOPE)).toBe(false)
+  })
+
+  it('rejects a mismatched scope and a newly expired backlog without disclosing either', async () => {
+    const server = fakeServer()
+    server.settings = { syncEnabled: true, retentionDays: 7 }
+    backlog(2, 8 * DAY)
+    await syncHistoryNow(SCOPE, 'two')
+    expect(f.history).not.toHaveBeenCalled()
+    await syncHistoryNow(SCOPE, 'one')
+    expect(server.calls).toEqual(['settings', 'sync'])
+    expect(f.history.mock.calls[1][1].entries).toEqual([])
+    expect(f.data.get(SCOPE)?.history).toEqual([])
+  })
+
+  it('the final local guard runs after credential lookup and rejects a stale queue', async () => {
+    const data = backlog()
+    let allowed: boolean | undefined
+    f.history.mockResolvedValueOnce({ status: 200, body: { syncEnabled: true, retentionDays: 30 } })
+      .mockImplementationOnce(async (_path, _body, _id, guard) => {
+        f.data.set(SCOPE, { ...data, epoch: 9, history: [], accountSync: on() })
+        allowed = await guard()
+        throw new Error('cancelled')
+      })
+    await syncHistoryNow(SCOPE, 'one')
+    expect(allowed).toBe(false)
+    expect(f.data.get(SCOPE)?.accountSync).toEqual(on())
+  })
+
+  it.each(['expired', 'watched again', 'no longer queued'])('rejects a batch that is %s while credentials renew', async change => {
+    vi.useFakeTimers()
+    const data = backlog(1, 7 * DAY - 1)
+    const result: boolean[] = []
+    f.history.mockResolvedValueOnce({ status: 200, body: { syncEnabled: true, retentionDays: 7 } })
+      .mockImplementationOnce(async (_path, _body, _id, guard) => {
+        result.push(await guard())
+        if (change === 'expired') vi.setSystemTime(Date.now() + 2)
+        else if (change === 'watched again') f.data.set(SCOPE, { ...data, history: [moment(0, Date.now())] })
+        else f.data.set(SCOPE, { ...data, accountSync: on() })
+        result.push(await guard())
+        throw new Error('cancelled')
+      })
+    await syncHistoryNow(SCOPE, 'one')
+    expect(result).toEqual([true, false])
+  })
+
+  it('honours server refusal when the switch changes after the final check', async () => {
+    const server = fakeServer()
+    const data = backlog()
+    f.history.mockResolvedValueOnce({ status: 200, body: { syncEnabled: true, retentionDays: 30 } })
+    await syncHistoryNow(SCOPE, 'one')
+    expect(server.calls).toEqual(['sync'])
+    expect(server.rows.size).toBe(0)
+    expect(f.data.get(SCOPE)?.history).toEqual(data.history)
+    expect(f.data.get(SCOPE)?.accountSync).toMatchObject({ enabled: false, pending: [] })
+  })
 
   it('stays on the device while signed out and never calls the account', async () => {
     f.accountId = null

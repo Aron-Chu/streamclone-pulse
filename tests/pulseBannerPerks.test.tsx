@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PanelTitleRow, usePanelTitle } from '../src/ui/PulseBanner.tsx'
-import { SupporterCosmeticControls } from '../src/options/SupporterCosmeticControls.tsx'
+import { SupporterCosmeticControls, TRYING_HERE_ONLY } from '../src/options/SupporterCosmeticControls.tsx'
 import type { SupporterEntitlement } from '../src/shared/supporterAccount.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -26,6 +26,7 @@ function stubSavedBanner(saved: Record<string, unknown> = { mode: 'afterglow', i
     runtime: { id: 'test-extension', sendMessage },
     storage: {
       sync: { get, set },
+      local: { get: async () => ({}), set: async () => undefined },
       onChanged: { addListener: (listener: StorageListener) => listeners.add(listener), removeListener: (listener: StorageListener) => listeners.delete(listener) },
     },
   })
@@ -59,13 +60,15 @@ async function mount(node: React.ReactNode) {
   }
 }
 
-/** `onSale`: the card's rule (checkout open to a Twitch account), which Your look follows. */
+/** `onSale`: the card's rule (checkout open to a Twitch account), which the studio follows. */
 const studio = (entitlementValue: SupporterEntitlement | null, extra: { unavailable?: boolean; onSale?: boolean } = {}) =>
   <SupporterCosmeticControls entitlement={entitlementValue} tenure="new" {...extra} />
 const light = (host: HTMLElement) => host.querySelector<HTMLInputElement>('.pulse-supporter-backdrop input[type="checkbox"]')
-/** The old lock line, which the studio no longer draws: the card says once whether Supporter is on sale. */
+/** The old lock line, which the studio no longer draws: the offer says once whether Supporter is on sale. */
 const perkLine = (host: HTMLElement) => host.querySelector('[data-supporter-perk="backdrop"]')
 const looksRow = (host: HTMLElement) => host.querySelector('[data-supporter-perks]')!
+/** Fine-tune holds Motion, Cards, Title colour and a member's Header light; it is closed until asked for. */
+const openFineTune = (host: HTMLElement) => act(async () => host.querySelector<HTMLButtonElement>('.pulse-supporter-fine-toggle')!.click())
 const typeTitle = async (host: HTMLElement, value: string) => {
   const title = host.querySelector<HTMLInputElement>('input[maxlength="40"]')!
   await act(async () => {
@@ -90,17 +93,17 @@ describe('the backdrop is a Supporter perk in settings', () => {
     const { set, sendMessage } = stubSavedBanner()
     const view = await mount(studio(entitlement(false)))
     expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
+    await openFineTune(view.host)
     expect(view.host.querySelector('input[name="supporter-style"], .pulse-supporter-backdrop')).toBeNull()
     const sampleLight = () => view.host.querySelectorAll('.pulse-supporter-preview :is(.pulse-banner-art, [data-afterglow-replay])')
     expect(sampleLight()).toHaveLength(0)
-    expect(view.host.querySelectorAll('.pulse-supporter-mini-head img')).toHaveLength(0)
     const live = [...view.host.querySelectorAll<HTMLInputElement>('input[type="range"]')].filter(range => !range.disabled)
     expect(live).toHaveLength(1)
     expect(live[0]!.closest('.pulse-wallpaper-shade')).not.toBeNull()
-    // No perk line, and no sales line: the banner says once that Supporter isn't on sale (A, 1 Dec).
+    // No perk line, and no sales line: the offer says once that Supporter isn't on sale.
     expect(perkLine(view.host)).toBeNull()
     expect(view.host.textContent).not.toMatch(/Supporter perk|See Supporter/)
-    expect(view.host.textContent).not.toContain("isn't on sale")
+    expect(view.host.textContent).not.toMatch(/on sale/i)
     // No storage write, and no entitlement or finish message, while Supporter is closed.
     expect(set).not.toHaveBeenCalled()
     expect(sendMessage.mock.calls.filter(([message]) => message?.type !== 'SUPPORTER_FINISH_INTENT')).toHaveLength(0)
@@ -164,11 +167,14 @@ describe('the backdrop is a Supporter perk in settings', () => {
     const view = await mount(studio(null))
     expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('pending')
     expect(perkLine(view.host)).toBeNull()
-    expect(looksRow(view.host).closest('fieldset')?.disabled).toBe(true)
+    await openFineTune(view.host)
+    const sets = [...view.host.querySelectorAll<HTMLFieldSetElement>('.pulse-supporter-studio fieldset:not(.pulse-supporter-islands)')]
+    expect(sets.length).toBeGreaterThan(3)
+    expect(sets.every(set => set.disabled)).toBe(true)
+    expect(view.host.querySelector<HTMLButtonElement>('[data-supporter-use]')!.disabled).toBe(true)
     expect(light(view.host)).toBeNull()
     expect(view.host.querySelector('.pulse-supporter-save-status')?.textContent).toBe('')
     expect(view.host.textContent).toContain('Checking Supporter status…')
-    expect(view.host.querySelectorAll('.pulse-supporter-mini-head img')).toHaveLength(0)
     expect(sendMessage).not.toHaveBeenCalled()
     view.unmount()
 
@@ -182,33 +188,32 @@ describe('the backdrop is a Supporter perk in settings', () => {
     const { sendMessage } = stubSavedBanner()
     const view = await mount(studio(ACTIVE))
     expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('on')
-    expect(view.host.querySelector('input[name="supporter-style"]')).toBeNull()
+    await openFineTune(view.host)
     expect(perkLine(view.host)).toBeNull()
     // A Supporter's studio starts on what they saved.
     expect(light(view.host)?.checked).toBe(true)
-    const range = view.host.querySelector<HTMLInputElement>('input[type="range"]')!
+    const range = view.host.querySelector<HTMLInputElement>('.pulse-supporter-intensity input[type="range"]')!
     expect(range.disabled).toBe(false)
     expect(range.value).toBe('40')
-    // The sample panel draws no line of light (9 Dec).
+    // The preview draws no line of light (9 Dec).
     expect(view.host.querySelector('.pulse-supporter-preview .pulse-banner-art')).toBeNull()
-    expect(view.host.querySelectorAll('.pulse-supporter-mini-head img')).toHaveLength(0)
     expect(sendMessage).not.toHaveBeenCalled()
     view.unmount()
   })
 
-  // The banner is the one place that says Supporter isn't on sale (A, 1 Dec); Your look's library never repeats it.
+  // The offer is the one place that says Supporter isn't on sale; the studio never repeats it.
   it.each<[string, SupporterEntitlement, boolean]>([
     ['checkout open, on sale', entitlement(true), true],
     ['checkout open to another account, not on sale', entitlement(true), false],
     ['checkout closed', entitlement(false), false],
     ['no account', NOT_LINKED, false],
-  ])('leaves the sales line to the banner: %s', async (_name, value, onSale) => {
+  ])('leaves the sales line to the offer: %s', async (_name, value, onSale) => {
     stubSavedBanner()
     const view = await mount(studio(value, { onSale }))
     expect(perkLine(view.host)).toBeNull()
     expect(view.host.querySelector('a[href="#supporter"]')).toBeNull()
     expect(view.host.textContent).not.toMatch(/Supporter perk/)
-    expect(view.host.textContent).not.toContain("isn't on sale")
+    expect(view.host.textContent).not.toMatch(/on sale/i)
     expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
     view.unmount()
   })
@@ -248,13 +253,13 @@ describe('the backdrop is a Supporter perk in settings', () => {
   it('follows the entitlement it is given: an unknown gap pauses the studio and a newer answer replaces an older one', async () => {
     stubSavedBanner()
     const view = await mount(studio(entitlement(false)))
-    expect(view.host.textContent).toContain('Supporter looks. Click any to try it here.')
+    expect(view.host.textContent).toContain(TRYING_HERE_ONLY)
     await view.rerender(studio(null))
     expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('pending')
     await view.rerender(studio(entitlement(true), { onSale: true }))
     expect(looksRow(view.host).getAttribute('data-supporter-perks')).toBe('locked')
-    expect(view.host.textContent).toContain('Try any look. Choose one now and it applies when you support.')
-    expect(view.host.textContent).not.toContain('Click any to try it here.')
+    expect(view.host.textContent).toContain('Preview is free. Choose a look now and it applies when your Supporter membership starts.')
+    expect(view.host.textContent).not.toContain(TRYING_HERE_ONLY)
     expect(perkLine(view.host)).toBeNull()
     view.unmount()
   })
@@ -268,14 +273,15 @@ describe('the backdrop is a Supporter perk in settings', () => {
     const retry = findButton(view.host, 'Try again')
     expect(retry.closest('fieldset')).toBeNull()
     expect(retry.disabled).toBe(false)
-    // A change can be tried, but it cannot be equipped until the setting is read.
+    // A change can be tried, but it cannot go on Twitch until the setting is read.
+    await openFineTune(view.host)
     await act(async () => light(view.host)!.click())
-    expect(findButton(view.host, 'Equip look').getAttribute('aria-disabled')).toBe('true')
+    expect(findButton(view.host, 'Use on Twitch').getAttribute('aria-disabled')).toBe('true')
     expect(bannerReadCount()).toBe(1)
     await act(async () => retry.click())
     expect(bannerReadCount()).toBe(2)
     expect(view.host.querySelector('[data-emote-rain-load-error]')).toBeNull()
-    expect(findButton(view.host, 'Equip look').hasAttribute('aria-disabled')).toBe(false)
+    expect(findButton(view.host, 'Use on Twitch').hasAttribute('aria-disabled')).toBe(false)
     view.unmount()
   })
 
@@ -286,9 +292,10 @@ describe('the backdrop is a Supporter perk in settings', () => {
     const view = await mount(studio(ACTIVE))
     await act(async () => changed({ pulseBanner: { newValue: { mode: 'still', intensity: 45, title: 'Newer' } } }, 'sync'))
     expect(view.host.querySelector('[data-emote-rain-load-error]')).toBeNull()
+    await openFineTune(view.host)
     await act(async () => initial.resolve({ pulseBanner: { mode: 'off', intensity: 35, title: 'Older' } }))
     expect(light(view.host)?.checked).toBe(true)
-    expect(view.host.querySelector<HTMLInputElement>('input[type="range"]')!.value).toBe('45')
+    expect(view.host.querySelector<HTMLInputElement>('.pulse-supporter-intensity input[type="range"]')!.value).toBe('45')
     view.unmount()
 
     // The panel title follows the same rule.

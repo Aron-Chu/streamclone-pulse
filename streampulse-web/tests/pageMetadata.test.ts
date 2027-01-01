@@ -34,6 +34,10 @@ describe('public page metadata', () => {
     }
   })
 
+  it('names a channel in the tab as it is written', () => {
+    expect(resolvePageMetadata('/analytics/some_channel_').title).toBe('some_channel_ Analytics — StreamPulse')
+  })
+
   it('canonicalizes the legacy session route', () => {
     expect(resolvePageMetadata('/analytics/xqc/s/319455895646')).toMatchObject({
       title: 'xqc Analytics — StreamPulse',
@@ -62,6 +66,7 @@ describe('public page metadata', () => {
     })
   })
   it('reserves moment-update routes and does not index nonexistent docs', () => {
+    expect(resolvePageMetadata('/analytics/newsroom').robots).toBe('noindex,nofollow')
     expect(resolvePageMetadata('/analytics/newsroom').title).toBe('Moment updates — StreamPulse')
     expect(resolvePageMetadata('/analytics/newsroom/story-1').title).toBe('Moment update — StreamPulse')
     expect(resolvePageMetadata('/docs/nonexistent').robots).toBe('noindex,nofollow')

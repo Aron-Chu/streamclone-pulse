@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react'
 /** Windows' "Transparency effects" off (and macOS "Reduce transparency") reports this. */
 export const REDUCED_TRANSPARENCY_QUERY = '(prefers-reduced-transparency: reduce)'
 
-/** The one sentence for it, wherever it is said, while the computer keeps every island solid (TransparencyNote adds the Windows path after it). */
-export const SOLID_CARDS_NOTE = 'Your computer’s transparency effects are off, so islands stay solid.'
+/** The one sentence for it, while the computer keeps every card solid (SupporterIslandsField.tsx adds the Windows path after it). */
+export const SOLID_CARDS_NOTE = 'Your computer’s transparency effects are off, so cards stay solid.'
 
-/** This computer runs Windows, so the transparency note can name its switch (TransparencyNote). */
+/** This computer runs Windows, so the note can name its switch. */
 export function onWindows(): boolean {
   const nav = globalThis.navigator as (Navigator & { userAgentData?: { platform?: string } }) | undefined
   if (!nav) return false
@@ -16,7 +16,7 @@ export function onWindows(): boolean {
 /**
  * Whether the computer asks for no transparency, followed live. While it does,
  * the panel draws every card solid (theme.ts) and Card darkness changes
- * nothing, so it is greyed out with SOLID_CARDS_NOTE beside it.
+ * nothing, so SOLID_CARDS_NOTE stands in for it.
  * Unknown (no matchMedia) reads false: the controls stay usable.
  */
 export function useReducedTransparency(): boolean {

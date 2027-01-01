@@ -14,16 +14,35 @@ export function showUpdateStrip(version: string, words: string[]) {
   host.id = id
   const root = host.attachShadow({ mode: 'closed' })
   const style = document.createElement('style')
+  // A black glass pill at the top middle (Aron's pick A, 30 Dec). The summary is read out, not drawn.
   style.textContent = `
-    :host{all:initial;position:fixed;inset:12px 12px auto auto;z-index:2147483646;width:min(340px,100vw - 24px);color-scheme:dark}
-    section{display:flex;align-items:center;gap:8px;font:13px/1.4 Inter,system-ui,sans-serif;color:#f7f5ff;background:#19191f;border:1px solid #41414b;border-radius:12px;padding:9px 6px 9px 12px;box-shadow:0 6px 18px #0006}
-    section::before{content:"";flex:none;width:4px;height:10px;border-radius:1px;background:#52e8d2;box-shadow:6px -4px #a78bfa,12px -8px #52e8d2;transform:translateY(4px);margin-right:14px}
-    div{flex:1;overflow-wrap:anywhere}strong{font-weight:650}p{margin:1px 0 0;font-size:12px;color:#c7c5d2}
-    button{color:#ede7ff;background:#372762;border:1px solid #7759bd;border-radius:8px;padding:6px 10px;font:600 13px/18px system-ui;cursor:pointer}
-    button:last-child{flex:none;font-size:20px;width:32px;padding:6px 0;border-color:transparent;background:transparent}
-    button:hover{background:#503b80}button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-    @media(prefers-reduced-motion:no-preference){section{animation:drop .16s ease-out}@keyframes drop{from{transform:translateY(-8px);opacity:0}}}
+    :host{all:initial;position:fixed;inset:14px auto auto 50%;translate:-50% 0;z-index:2147483646;max-width:calc(100vw - 24px);color-scheme:dark}
+    section{display:flex;align-items:center;gap:10px;box-sizing:border-box;height:48px;overflow:hidden;padding:0 8px 0 15px;border-radius:24px;font:13px/1.4 Inter,system-ui,sans-serif;color:#fff;background:rgb(30 30 33/.72);-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7);box-shadow:0 14px 40px -10px rgb(0 0 0/.65)}
+    svg{flex:none;width:20px;height:20px}
+    strong{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    p{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    button{flex:none;height:32px;padding:0 14px;border:0;border-radius:16px;color:#0b0b0d;background:#fff;font:650 13px/32px Inter,system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+    button:hover{background:#e7e7ea}
+    button:last-child{width:32px;padding:0;font-size:18px;color:#fff;background:rgb(255 255 255/.1)}
+    button:last-child:hover{background:rgb(255 255 255/.2)}
+    button:active{scale:.95}button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+    @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){section{background:#1e1e21}}
     @media(display-mode:fullscreen){:host{display:none!important}}`
+  const svg = 'http://www.w3.org/2000/svg'
+  const logo = document.createElementNS(svg, 'svg')
+  logo.setAttribute('viewBox', '0 0 64 64')
+  logo.setAttribute('aria-hidden', 'true')
+  // The Chorus mark (src/shared/brandPeak.ts), written out because this function can't import.
+  for (const [fill, d] of [
+    ['#050608', 'M14 0h36a14 14 0 0 1 14 14v36a14 14 0 0 1-14 14H14A14 14 0 0 1 0 50V14A14 14 0 0 1 14 0z'],
+    ['#2dd4bf', 'M6 29l14-6v19h-7l-7 8zM44 22l14-6v23h-7l-7 8z'],
+    ['#d0ff54', 'M25 13l14-6v40h-7l-7 9z'],
+  ]) {
+    const part = document.createElementNS(svg, 'path')
+    part.setAttribute('fill', fill)
+    part.setAttribute('d', d)
+    logo.append(part)
+  }
   const note = document.createElement('section')
   note.setAttribute('role', 'status')
   note.setAttribute('aria-label', `StreamPulse ${version}`)
@@ -37,18 +56,19 @@ export function showUpdateStrip(version: string, words: string[]) {
   const close = document.createElement('button')
   close.textContent = '×'
   close.setAttribute('aria-label', words[3])
-  const text = document.createElement('div')
-  text.append(title, summary)
-  note.append(text, reload, close)
+  note.append(logo, title, summary, reload, close)
   root.append(style, note)
   const fullscreen = window.matchMedia('(display-mode: fullscreen)')
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let timer: number | undefined
   const dismiss = () => {
     window.clearTimeout(timer)
     document.removeEventListener('fullscreenchange', refresh)
     document.removeEventListener('visibilitychange', refresh)
     fullscreen.removeEventListener('change', refresh)
-    host.remove()
+    const leave = still || host.style.display === 'none' ? undefined : note.animate?.([{}, { opacity: 0, scale: .9 }], { duration: 180, easing: 'ease-in', fill: 'forwards' })
+    if (leave) leave.finished.then(() => host.remove(), () => host.remove())
+    else host.remove()
   }
   function refresh() {
     window.clearTimeout(timer)
@@ -67,6 +87,15 @@ export function showUpdateStrip(version: string, words: string[]) {
   fullscreen.addEventListener('change', refresh)
   document.documentElement.append(host)
   refresh()
+  if (still || host.style.display === 'none') return
+  // It drops in as a round badge, then opens to its words.
+  const wide = note.offsetWidth
+  note.animate?.([
+    { width: '48px', padding: '0 14px', translate: '0 -70px' },
+    { width: '48px', padding: '0 14px', translate: '0 0', offset: .42 },
+    { width: `${wide}px`, padding: '0 8px 0 15px', translate: '0 0' },
+  ], { duration: 1050, easing: 'cubic-bezier(.16,1,.3,1)' })
+  ;[title, reload, close].forEach((part, i) => part.animate?.([{ opacity: 0, translate: '14px 0' }, {}], { duration: 420, delay: 560 + i * 60, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' }))
 }
 
 const copy = {
@@ -88,7 +117,8 @@ export async function announceRelease(reason: string, previous?: string) {
   const pref = languagePreference((await chrome.storage.sync.get('uiLanguage')).uiLanguage)
   const lang = pref === 'auto' ? browserLanguage(chrome.i18n.getUILanguage()) : pref
   const words = [...copy[lang]]
-  if (version !== '0.3.3') words[1] = release.summary
+  // Release notes are English, so other languages keep the translated line.
+  if (lang === 'en' && version !== '0.3.3') words[1] = release.summary
   const tabs = await chrome.tabs.query({ url: 'https://*.twitch.tv/*' })
   await Promise.allSettled(tabs.map(async tab => {
     if (tab.id == null || tab.discarded || !tab.url || !/^https:\/\/(www\.)?twitch\.tv\//.test(tab.url)) return

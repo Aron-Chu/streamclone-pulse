@@ -19,13 +19,13 @@ describe('settings host navigation', () => {
     const hostStyles = readFileSync(new URL('../src/options/hostStyles.ts', import.meta.url), 'utf8')
     const shared = readFileSync(new URL('../src/ui/theme.ts', import.meta.url), 'utf8')
     expect(shared).toContain(':is(:host, .pulse-host, .pl-library)')
-    expect(shared).toContain('outline: 2px solid rgba(var(--pulse-accent-light-rgb, 196, 181, 253), 0.95);')
+    expect(shared).toContain('outline: 2px solid rgba(var(--pulse-accent-light-rgb, 255, 255, 255), 0.95);')
     expect(hostStyles).toContain('.pulse-settings-skip-link:focus, .pulse-settings-skip-link:focus-visible { top: 10px; }')
   })
 
-  it('gives Account & Supporter the 720 px text column, in one column with no sample beside it (A, 1 Dec)', () => {
+  it('gives Supporter the 720 px text column, in one column with no sample beside it (A, 1 Dec)', () => {
     const hostStyles = readFileSync(new URL('../src/options/hostStyles.ts', import.meta.url), 'utf8')
-    // Every section of the page's window reads at 720 px; Account & Supporter is wider, for its shelves.
+    // Every section of the page's window reads at 720 px; Supporter is wider, for its shelves.
     expect(hostStyles).toContain('.pulse-host .pulse-sw-page > * { max-width: 720px; }')
     expect(hostStyles).toContain('.pulse-host[data-host-active-section="supporter"] .pulse-sw-page > * { max-width: 880px; }')
     // A1's right-hand sample and its sheet are gone: the banner is the sample.

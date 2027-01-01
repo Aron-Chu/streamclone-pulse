@@ -12,19 +12,18 @@ function renderRoute(node: ReactNode) {
 }
 
 describe('public release routes', () => {
-  it('documents real portal routes, version meaning and the sections old links open', () => {
+  it('documents real portal routes and the sections old links open', () => {
     renderRoute(<Help />)
-    expect(screen.getByText('GET https://api.streampulse.stream/v1/portal/analytics/streams/:streamId')).toBeTruthy()
-    expect(screen.getByText(/version in a store listing is the extension/)).toBeTruthy()
-    // The sections /docs, /support, /feedback and their old anchors open (src/routes/index.tsx).
+    expect(document.querySelector('#api a[href="/docs/api"]')).toBeTruthy()
+    // The sections /support, /feedback and their old anchors open (src/routes/index.tsx).
     for (const id of ['install', 'hub', 'coverage', 'api', 'fix', 'billing-email', 'ask', 'contact', 'security', 'feedback']) expect(document.getElementById(id), id).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/public API.*coming soon/i)
   })
 
   it('lists the page sections in reading order, matching the rail', () => {
     renderRoute(<Help />)
-    const rail = Array.from(document.querySelectorAll('.doc__rail a')).map((link) => link.getAttribute('href')!)
-    expect(rail).toEqual(['#install', '#hub', '#guides', '#fix', '#switch', '#coverage', '#billing-email', '#ask'])
+    const rail = Array.from(document.querySelectorAll('.doc__rail > ol a')).map((link) => link.getAttribute('href')!)
+    expect(rail).toEqual(['#install', '#fix', '#switch', '#coverage', '#twitch-access', '#billing-email', '#hub', '#numbers', '#guides', '#ask', '#api'])
     const targets = rail.map((href) => document.getElementById(href.slice(1))!)
     targets.slice(1).forEach((target, index) => {
       expect(targets[index]!.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING, rail[index + 1]).toBeTruthy()
@@ -45,7 +44,7 @@ describe('public release routes', () => {
     const heading = screen.getByRole('heading', { level: 2, name: 'Install' })
     expect(heading.id).toBe('install-title')
     expect(heading.closest('section')?.id).toBe('install')
-    expect(screen.getByRole('link', { name: /service status/ }).getAttribute('href')).toBe('/status')
+    expect(screen.getByRole('link', { name: 'Service status' }).getAttribute('href')).toBe('/status')
   })
 
   it('publishes a dedicated privacy policy with a contact path', () => {
@@ -61,7 +60,11 @@ describe('public release routes', () => {
     expect(body).toContain('sends no product usage events or crash reports')
     expect(body).not.toMatch(/Share anonymous product usage|Share crash diagnostics/i)
     expect(body).toContain('limited to invited Chrome testers')
-    expect(body).toContain('14-day looks trial')
+    // Released versions still run the trial. Newer ones keep its stored time but give the looks no end.
+    expect(body).toMatch(/In version 0\.3\.3 and earlier, that time starts a 14-day looks trial/)
+    expect(body).toMatch(/Newer versions have no end date/)
+    expect(body).toMatch(/even if your 14 days had passed/)
+    expect(body).toMatch(/until you uninstall the extension, is not sent\s+to StreamPulse/)
     expect(body).toMatch(/Sentry \(error monitoring\)/i)
     expect(body).not.toMatch(/support@streampulse\.stream/i)
     expect(body).not.toMatch(/security@streampulse\.stream/i)
@@ -94,13 +97,12 @@ describe('public release routes', () => {
     renderRoute(<Help />)
     const page = screen.getByTestId('help-page')
     expect(screen.getByRole('heading', { level: 2, name: 'Fix problems' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /service status/ }).getAttribute('href')).toBe('/status')
+    expect(screen.getByRole('link', { name: 'Service status' }).getAttribute('href')).toBe('/status')
     expect(page.querySelector('a[href="mailto:privacy@streampulse.stream"]')).toBeTruthy()
     const body = page.textContent ?? ''
     expect(body).toMatch(/for privacy, legal, billing and refund questions/i)
-    // This build has no Turnstile key, so the private form is not open yet:
-    // Ask us points at the public places the form's card lists.
-    expect(screen.getByTestId('help-ask-intro').textContent).toBe('Ask in public on Discord or GitHub. The links are below.')
+    // This build has no Turnstile key and no Discord invite: Ask us names only the place the card links to.
+    expect(screen.getByTestId('help-ask-intro').textContent).toBe('Ask in public on GitHub. The link is below.')
     expect(screen.getByTestId('support-form-unavailable')).toBeTruthy()
     expect(screen.queryByTestId('support-form')).toBeNull()
     // The mailbox is not called "not support" any more.
@@ -113,7 +115,9 @@ describe('public release routes', () => {
   it('renders a useful 404 instead of silently redirecting', () => {
     renderRoute(<NotFound />)
     const page = screen.getByTestId('not-found')
-    expect(within(page).getByRole('heading', { name: /page not found/i })).toBeTruthy()
+    expect(within(page).getByRole('heading', { level: 1, name: 'There’s no page here' })).toBeTruthy()
+    expect(within(page).getByRole('combobox')).toBeTruthy()
     expect(within(page).getByRole('link', { name: /open the hub/i }).getAttribute('href')).toBe('/analytics')
+    expect(within(page).getByRole('link', { name: 'Help' }).getAttribute('href')).toBe('/help')
   })
 })

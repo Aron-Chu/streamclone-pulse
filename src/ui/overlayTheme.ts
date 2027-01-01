@@ -8,7 +8,7 @@
  * hosts at once, with no React re-render required.
  *
  * Every accent consumer references these vars via `var(--pulse-*, <fallback>)`,
- * where the fallback is the original "Aurora" purple — so an unthemed first paint
+ * where the fallback is the same neutral white — so an unthemed first paint
  * still looks correct.
  */
 import type { ThemePreference } from '../shared/storage.ts'
@@ -34,6 +34,19 @@ interface AccentPalette {
 
 /** Canonical accent palettes. Aurora mirrors the original purple values exactly. */
 export const ACCENT_PALETTES: Record<ThemePreference, AccentPalette> = {
+  /** The default: the picked tab is a lighter grey, like the rest of the panel. */
+  white: {
+    accent: '#f5f5f7',
+    accentStrong: '#48484a',
+    accentSoft: '#ffffff',
+    accentLight: '#ffffff',
+    accentRgb: '245, 245, 247',
+    accentLightRgb: '255, 255, 255',
+    accentStrongRgb: '72, 72, 74',
+    accentSoftRgb: '255, 255, 255',
+    accentInk: '#ffffff',
+    onAccent: '#ffffff',
+  },
   emerald: {
     accent: '#34d399',
     accentStrong: '#10b981',
@@ -84,6 +97,20 @@ export const ACCENT_PALETTES: Record<ThemePreference, AccentPalette> = {
   },
 }
 
+/** What every shared accent variable holds, whichever accent is picked. */
+export const NEUTRAL_PALETTE: AccentPalette = {
+  accent: '#ffffff',
+  accentStrong: '#ffffff',
+  accentSoft: '#ffffff',
+  accentLight: '#ffffff',
+  accentRgb: '255, 255, 255',
+  accentLightRgb: '255, 255, 255',
+  accentStrongRgb: '255, 255, 255',
+  accentSoftRgb: '255, 255, 255',
+  accentInk: '#ffffff',
+  onAccent: '#0b0b0c',
+}
+
 const VAR_NAMES: Record<keyof AccentPalette, string> = {
   accent: '--pulse-accent',
   accentStrong: '--pulse-accent-strong',
@@ -110,6 +137,7 @@ export interface AccentThemeOption {
  */
 export const ACCENT_THEME_OPTIONS: ReadonlyArray<AccentThemeOption> = (
   [
+    { value: 'white', label: 'White' },
     { value: 'aurora', label: 'Aurora' },
     { value: 'volt', label: 'Volt' },
     { value: 'emerald', label: 'Emerald' },
@@ -121,21 +149,22 @@ export const ACCENT_THEME_OPTIONS: ReadonlyArray<AccentThemeOption> = (
  * Write the accent variables on the document root so they cascade into the
  * overlay's shadow trees. Safe to call repeatedly.
  *
- * Violet is the only accent: every `--pulse-accent*` variable stays Aurora. The
- * reader's own accent goes in `--pulse-user-accent` / `--pulse-user-on-accent`,
- * which paint only the active Chat / Pulse tab and the Hub button.
+ * The panel itself is neutral (DESIGN.md): every `--pulse-accent*` variable is white.
+ * Violet is only the chart's chat colour, set where it is drawn. The reader's own accent goes in `--pulse-user-accent` / `--pulse-user-on-accent`,
+ * which paint the active Chat / Pulse tab, and in `--pulse-user-bar`, the chart's zoom bar:
+ * brighter than the tab, so it holds 3:1 on its track.
  */
 export function applyAccentTheme(pref: ThemePreference): void {
-  const palette = ACCENT_PALETTES[pref] ?? ACCENT_PALETTES.aurora
-  const violet = ACCENT_PALETTES.aurora
+  const palette = ACCENT_PALETTES[pref] ?? ACCENT_PALETTES.white
   const root = typeof document !== 'undefined' ? document.documentElement : null
   if (!root) return
   ;(Object.keys(VAR_NAMES) as Array<keyof AccentPalette>).forEach(key => {
-    root.style.setProperty(VAR_NAMES[key], violet[key])
+    root.style.setProperty(VAR_NAMES[key], NEUTRAL_PALETTE[key])
   })
   root.style.setProperty('--pulse-user-accent', palette.accentStrong)
   root.style.setProperty('--pulse-user-on-accent', palette.onAccent)
-  root.style.setProperty('--pulse-accent-border', `rgba(${violet.accentRgb}, 0.35)`)
-  root.style.setProperty('--pulse-chart-bg', '#0d0d12')
+  root.style.setProperty('--pulse-user-bar', pref === 'white' ? '#8e8e93' : palette.accent)
+  root.style.setProperty('--pulse-accent-border', 'transparent')
+  root.style.setProperty('--pulse-chart-bg', '#141415')
   root.setAttribute('data-pulse-accent', pref)
 }

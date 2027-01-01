@@ -10,7 +10,7 @@ import { MomentCardSlot } from '../src/ui/MomentCardSlot.tsx'
 import { MostReactedSection } from '../src/ui/MostReactedSection.tsx'
 import { RecapTimelineChart } from '../src/ui/RecapTimelineChart.tsx'
 import { StreamRecapSection } from '../src/ui/StreamRecapSection.tsx'
-import { bindKeepPressedInPlace } from '../src/ui/keepPressedInPlace.ts'
+import { BAR_ROOM, bindKeepPressedInPlace } from '../src/ui/keepPressedInPlace.ts'
 import { MOMENT_CARD_HEIGHT } from '../src/ui/momentCardLayout.ts'
 import { liveHeatPointKey, resolveMostReactedHeat } from '../src/ui/mostReacted.ts'
 import { SELECTED_MOMENT_CARD_EXIT_MS } from '../src/ui/pinnedCardExit.ts'
@@ -781,16 +781,18 @@ describe('Stream recap Top moments', () => {
     const host = mount(chart(listed, onSelectPoint))
     showSpikes(host)
 
-    clickMarker(host, 420)
+    // Three spikes two minutes apart share one spot: the strongest one's emote shows.
+    expect(marker(host, 420)).toBeNull()
+    clickMarker(host, 300)
     expect(listed).toHaveBeenCalledOnce()
-    expect(listed.mock.calls[0][0]).toMatchObject({ offsetSeconds: 420 })
+    expect(listed.mock.calls[0][0]).toMatchObject({ offsetSeconds: 300 })
     expect(onSelectPoint).not.toHaveBeenCalled()
 
     act(() => root!.render(chart(unlisted, onSelectPoint)))
-    clickMarker(host, 540)
+    clickMarker(host, 300)
     expect(unlisted).toHaveBeenCalledOnce()
     expect(onSelectPoint).toHaveBeenCalledOnce()
-    expect(onSelectPoint.mock.calls[0][0]).toMatchObject({ offsetSeconds: 540 })
+    expect(onSelectPoint.mock.calls[0][0]).toMatchObject({ offsetSeconds: 300 })
   })
 
   for (const variant of [
@@ -851,19 +853,21 @@ describe('Stream recap Top moments', () => {
       // A spike marker of a listed moment shows it in the card, as in the
       // live panel: its row is pressed and the chart's card closes.
       showSpikes(host)
-      clickMarker(host, 420)
-      expect(topCardLabel(host)).toMatch(/^Selected moment at about 0:07:00/)
-      expect(list[1].getAttribute('aria-pressed')).toBe('true')
+      clickMarker(host, 300)
+      expect(topCardLabel(host)).toMatch(/^Selected moment at about 0:05:00/)
+      expect(list[0].getAttribute('aria-pressed')).toBe('true')
       expect(slotCard(host)).toHaveLength(0)
       expect(selectionCards(host)).toHaveLength(1)
-      expect(markerState(host, 420)).toBe('active')
+      expect(markerState(host, 300)).toBe('active')
 
-      click(list[0])
-      expect(topCardLabel(host)).toMatch(/^Selected moment at about 0:05:00/)
+      // A list pick brings its own spike forward in the shared spot.
+      click(list[1])
+      expect(topCardLabel(host)).toMatch(/^Selected moment at about 0:07:00/)
+      expect(markerState(host, 420)).toBe('active')
       expect(slotCard(host)).toHaveLength(0)
-      act(() => list[0].focus())
-      key(list[0], 'Escape')
-      expect(document.activeElement).toBe(list[0])
+      act(() => list[1].focus())
+      key(list[1], 'Escape')
+      expect(document.activeElement).toBe(list[1])
       expect(openCard(host)).toBeNull()
       expect(selectionCards(host)).toHaveLength(0)
     })
@@ -938,7 +942,7 @@ describe('a card slot on its own', () => {
     expect(scrollBy).not.toHaveBeenCalled()
   })
 
-  it('after a press, scrolls just far enough to show the card, never past its top, as the card grows', () => {
+  it('after a press, places the card in view in one step before its actions are clickable', () => {
     vi.useFakeTimers()
     const host = mount(<div className="pulse-panel-body" data-keep-in-place="" />)
     const panel = host.querySelector<HTMLElement>('.pulse-panel-body')!
@@ -947,6 +951,8 @@ describe('a card slot on its own', () => {
     let scrolled = 0
     const steps: number[] = []
     Object.defineProperty(panel, 'scrollTop', { configurable: true, get: () => scrolled, set: (value: number) => { scrolled = value; steps.push(value) } })
+    // The floating bottom bar covers the panel's end.
+    panel.getBoundingClientRect = () => rect(0, 500 + BAR_ROOM)
     const slotTop = { value: 440 }
     const original = HTMLElement.prototype.getBoundingClientRect
     HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
@@ -954,13 +960,12 @@ describe('a card slot on its own', () => {
     }
     const inner = createRoot(panel)
     try {
-      // The card's bottom is 60px past the panel's: it scrolls 60 + 8, frame
-      // by frame on the curve the card grows on (280 ms), not in one jump.
+      // The card's bottom is 60px past the panel. Include the 8px inset.
       act(() => { inner.render(<MomentCardSlot exiting={false} momentKey="a"><p>card</p></MomentCardSlot>) })
+      expect(steps).toEqual([68])
       act(() => { vi.advanceTimersByTime(400) })
       expect(scrolled).toBeCloseTo(68, 5)
-      expect(steps.length).toBeGreaterThan(2)
-      expect(steps[0]).toBeLessThan(68)
+      expect(steps).toEqual([68])
     } finally {
       act(() => inner.unmount())
       HTMLElement.prototype.getBoundingClientRect = original

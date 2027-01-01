@@ -27,7 +27,8 @@
 /* Controls: games, search, order, Saved. Sticky under the site's bar on wide screens. */
 .mr-controls { position: sticky; top: var(--mr-top); z-index: 30; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 0; background: var(--fma-bg); border-bottom: 1px solid var(--fma-border); }
 .mr-controls-phone { position: static; display: grid; gap: 10px; border-bottom: 0; padding: 4px 0 6px; }
-.mr-chips { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* The padding is room for a chip's focus ring, which a scrolling row would cut; the margin gives it back. */
+.mr-chips { display: flex; gap: 6px; min-width: 0; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 4px; }
 .mr-chips::-webkit-scrollbar { display: none; }
 .mr-chip { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--fma-border); border-radius: 999px; background: none; color: var(--fma-text); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .mr-chip span { color: var(--fma-sub); font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -38,10 +39,12 @@
 .mr-search:has(input:focus-visible) { outline: 2px solid var(--fma-accent-text); outline-offset: 3px; }
 .mr .mr-search input { flex: 1; min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: var(--fma-text); font: inherit; font-size: 14px; box-shadow: none; }
 .mr .mr-search input:focus-visible { outline: none; }
+/* An iPhone zooms the page into a field whose words are smaller than 16px. */
+@media (pointer: coarse) { .mr .mr-search input { font-size: 16px; } }
 .mr-controls-phone .mr-search { max-width: none; flex: none; }
 .mr-creator { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; border: 1px solid var(--fma-accent); border-radius: 999px; background: var(--fma-accent-bg); color: var(--fma-text); font: inherit; font-size: 13px; cursor: pointer; justify-self: start; }
-.mr-saved { margin-left: auto; color: var(--fma-sub); font-size: 13px; text-decoration: none; white-space: nowrap; }
-.mr-saved:hover { color: var(--fma-text); }
+.mr-saved { margin-left: auto; color: var(--fma-text); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.mr-saved:hover { color: var(--fma-accent-text); }
 /* Phones: Order and Saved under the games (audit 13). */
 .mr-phone-row { display: flex; align-items: center; gap: 10px; }
 
@@ -50,6 +53,8 @@
 /* No rail while the archive is closed: the row takes the width (A5). */
 .mr-grid:not([data-rail]) { grid-template-columns: minmax(0, 1fr); }
 .mr-main { min-width: 0; padding-bottom: 32px; }
+/* audit PF-03: until the archive answers, keep the river a screen tall (CLS 0.47 phone, 0.18 desktop). */
+.mr-main:has(> [data-mr-waiting]) { min-height: calc(100svh - 120px); }
 .mr-day { padding: 18px 0 6px; }
 .mr-day-live { padding-top: 14px; }
 .mr-head { display: flex; align-items: baseline; gap: 14px; min-height: 30px; margin-bottom: 10px; }
@@ -59,8 +64,10 @@
 .mr-arrows { display: flex; gap: 6px; margin-left: auto; align-self: center; }
 .mr-arrows button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--fma-border); border-radius: 8px; background: none; color: var(--fma-text); cursor: pointer; }
 .mr-arrows button:hover { border-color: var(--fma-border-accent); }
-.mr-row { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 64px) / 5); gap: 16px; padding: 2px 0 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.mr-row { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 64px) / 5); gap: 16px; margin-top: -4px; padding: 6px 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .mr-row::-webkit-scrollbar { display: none; }
+/* placeholders hold nothing to reach, so a waiting row doesn't scroll */
+.mr-day[aria-busy] .mr-row { overflow: hidden; }
 .mr-row > * { scroll-snap-align: start; }
 .mr-row > .mr-none { grid-column: 1 / -1; scroll-snap-align: none; }
 .mr-none, .mr-note { padding: 12px 0; color: var(--fma-sub); font-size: 14px; line-height: 1.5; }
@@ -70,6 +77,9 @@
 .mr-month h2 { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
 .mr-month > span { color: var(--fma-sub); font-size: 14px; }
 .mr-month .mr-month-error { color: var(--fma-sub); }
+/* Live now's graphs in words, its line held while the first graph draws. */
+.mr .mr-key { margin-top: 8px; color: var(--fma-sub); font-size: 13px; line-height: 1.5; }
+.mr-zone { margin-top: 6px; color: var(--fma-sub); font-size: 13px; line-height: 1.5; }
 .mr-gap { display: flex; align-items: center; gap: 12px; padding: 14px 0 4px; color: var(--fma-sub); font-size: 14px; }
 .mr-hatch { flex: none; width: 64px; height: 14px; border: 1px solid var(--fma-border); border-radius: 4px; background: var(--mr-hatch); }
 /* How far the archive has settled, when it is behind or stale. */
@@ -96,7 +106,7 @@
 .mr-time, .mr-em { flex: 0 1 auto; min-width: 0; padding: 2px 6px; border-radius: 6px; background: var(--mr-chip-bg); font-size: 12px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
 .mr-time { flex: none; }
 .mr-time .mr-live { width: 6px; height: 6px; margin-right: 4px; vertical-align: 1px; }
-.mr-em { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.mr-em { display: inline-flex; align-items: center; gap: 4px; min-width: 28px; font-weight: 600; }
 .mr-em > span { overflow: hidden; text-overflow: ellipsis; }
 .mr-em img { flex: none; }
 .mr-line { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; }
@@ -104,6 +114,17 @@
 .mr-line-a { fill: color-mix(in srgb, var(--mr-g) 34%, transparent); }
 .mr-line-l { fill: none; stroke: color-mix(in srgb, var(--fma-text) 85%, transparent); stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .mr-dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--fma-text); box-shadow: 0 0 0 2px var(--fma-bg); translate: -50% -50%; }
+/* A month's best: the clip's frame over the wash, the chat line along its bottom, and the biggest marked. */
+.mr-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mr-frame[data-photo]::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, color-mix(in srgb, var(--fma-bg) 80%, transparent), transparent 55%); }
+.mr-frame[data-photo] > :is(.mr-line, .mr-first) { z-index: 1; }
+/* The picture covers the inside of the frame's focus ring, so the ring is drawn over it. */
+.mr-card:focus-visible .mr-frame[data-photo]::after { box-shadow: inset 0 0 0 2px var(--fma-accent-text); }
+.mr-frame[data-photo] > .mr-line { height: 38%; }
+/* The clip already shows the game, so its tile steps out of the picture. */
+.mr-frame[data-photo] > .mr-art { display: none; }
+.mr-frame[data-photo] > .mr-tags { left: 8px; }
+.mr-first { position: absolute; left: 8px; bottom: 8px; padding: 2px 6px; border-radius: 6px; background: var(--fma-accent); color: var(--fma-bg); font-size: 12px; font-weight: 600; line-height: 1.4; }
 .mr-n { margin-top: 6px; font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .mr-n small { color: var(--fma-sub); font-size: 12px; font-weight: 400; letter-spacing: 0; }
 .mr-sub { overflow: hidden; color: var(--fma-sub); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
@@ -117,10 +138,20 @@
 .mr .mr-live-card .msc-picture { display: block; }
 .mr-live-card .msc-chips { max-width: calc(100% - 16px); }
 .mr-live-card .msc-at .mr-live, .mr-live-photo-chips .mr-live { width: 6px; height: 6px; margin-right: 4px; vertical-align: 1px; }
-.mr .mr-live-card:focus-visible .msc-picture { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; }
+/* Drawn over the picture, which would cover a ring inside its frame. */
+.mr .mr-live-card:focus-visible .msc-picture::after { content: ''; position: absolute; z-index: 2; inset: 0; border: 2px solid var(--fma-accent-text); border-radius: inherit; pointer-events: none; }
 .mr-hl { margin-top: 8px; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 /* Search more of this day: a search reads on past the loaded pages, a page a press (audit 6). */
 .mr-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--fma-accent); border-radius: 8px; background: var(--fma-panel-alt); color: var(--fma-text); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+/* A search's one line under what it found: how far it has looked, and the way to look further. */
+.mr-search-top { margin-top: 14px; max-width: 72ch; color: var(--fma-sub); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.mr-search-foot { display: grid; gap: 6px; margin-top: 28px; color: var(--fma-sub); font-size: 14px; line-height: 1.5; }
+.mr-search-foot:focus { outline: none; }
+.mr-search-foot:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 4px; border-radius: 4px; }
+.mr-search-none { color: var(--fma-text); font-size: 19px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.mr-search-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.mr-search-acts .mr-more[aria-disabled] { cursor: progress; }
+.mr-search-clear { border-color: var(--fma-border); background: none; }
 .mr-none .mr-more { display: flex; width: fit-content; margin-top: 8px; }
 .mr .mr-more:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: 2px; }
 
@@ -136,7 +167,8 @@
 .mr-rm-l small { color: var(--fma-sub); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .mr-rm-l:hover, .mr-rm[data-open] .mr-rm-l { color: var(--fma-accent-text); }
 .mr-ticks { display: grid; }
-.mr-tk { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 6px; width: 100%; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.mr-tk { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 6px; width: 100%; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.mr-tk:focus-visible { outline: 2px solid var(--fma-accent-text); outline-offset: -2px; }
 .mr-tk-n { color: var(--fma-muted); font: 500 11px var(--fma-mono); text-align: right; }
 .mr-tk:hover .mr-tk-n:empty::after, .mr-tk[aria-current] .mr-tk-n:empty::after { content: attr(data-n); }
 .mr-tk-b { display: block; width: var(--mr-w); height: 6px; border-radius: 2px; background: color-mix(in srgb, var(--fma-text) 25%, transparent); }
@@ -197,6 +229,8 @@ button.mr-pc:hover { border-color: var(--fma-border-accent); background: var(--f
 .mr-layer[data-phone] .mr-dt { inset: auto 0 0; width: auto; max-height: 88dvh; padding: 14px 16px max(18px, env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
 /* A Live now moment in the archive's sheet (A7): its time, then back, next and close; the picture, else the chart, leads. */
 .mr-live-head { grid-template-columns: minmax(0, 1fr) auto; }
+/* The age, day and time wrap on a phone: cut short, the head would lose the time it is there to say. */
+.mr-live-head h2 { white-space: normal; text-wrap: balance; }
 .mr-live-head h2 .mr-live { width: 6px; height: 6px; }
 .mr-live-photo { position: relative; margin: 12px 0 0; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: var(--sp-surface-3); }
 .mr-live-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -228,6 +262,7 @@ button.mr-pc:hover { border-color: var(--fma-border-accent); background: var(--f
   .mr-head :is(h2, h3) { font-size: 17px; }
   .mr-meta { flex-basis: 100%; font-size: 13px; }
   .mr-row { grid-auto-columns: 74%; gap: 12px; }
+  @media (min-width: 600px) { .mr-row { grid-auto-columns: calc((100% - 24px) / 3); } }
   .mr-month h2 { font-size: 22px; }
   /* Phone targets are 44px at least (audit 13). */
   .mr-chip, .mr-creator, .mr-search { height: 44px; }
@@ -276,3 +311,14 @@ button.mr-pc:hover { border-color: var(--fma-border-accent); background: var(--f
 @keyframes mr-slide-out { to { opacity: 0; translate: 24px 0; } }
 @keyframes mr-slide-up { from { opacity: 0; translate: 0 24px; } }
 @keyframes mr-slide-down { to { opacity: 0; translate: 0 24px; } }
+
+/* Forced colours drop the fills that show what is picked: a ring says it there. */
+@media (forced-colors: active) {
+  .mr :is([aria-pressed='true'], [aria-current]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* The rail's bars and the not-recorded hatch are fills too: they take the reader's own text color. */
+  .mr { --mr-hatch: repeating-linear-gradient(135deg, CanvasText 0 1.5px, transparent 1.5px 5px); }
+  .mr-tk-b, .mr-hatch { forced-color-adjust: none; }
+  .mr-tk-b, .mr-tk:hover .mr-tk-b { background: ButtonText; }
+  .mr-tk[aria-current] .mr-tk-b { background: Highlight; }
+  .mr-tk[data-gap] .mr-tk-b { background: var(--mr-hatch); }
+}

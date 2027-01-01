@@ -8,6 +8,7 @@ import type { PanelIsland, PanelLayout } from '../shared/storage.ts'
 
 /** Each live island, by the class its element already carries, top first as the panel draws them by default. */
 export const ISLAND_CLASS: Record<PanelIsland, string> = {
+  follows: 'pulse-follows-island',
   now: 'pulse-now-island',
   chart: 'pulse-chart-island',
   moments: 'pulse-moments-island',
@@ -21,6 +22,7 @@ export const ISLAND_CLASS: Record<PanelIsland, string> = {
 }
 
 export const ISLAND_NAME: Record<PanelIsland, string> = {
+  follows: 'Following',
   now: 'Right now',
   chart: 'Stream activity',
   moments: 'Top moments',
@@ -35,6 +37,7 @@ export const ISLAND_NAME: Record<PanelIsland, string> = {
 
 /** What each island shows, for the Add sheet. */
 export const ISLAND_ABOUT: Record<PanelIsland, string> = {
+  follows: 'Who you follow on Twitch and who is live now. Your list stays in this browser. We look up chat for up to 5 live channels.',
   now: 'Viewers, chat and emotes this minute. Point at the chart and they follow.',
   chart: 'The chart, the games line and the minute card. Always on the panel, since moments open here.',
   moments: 'The biggest spikes so far. Click one to open it on the chart.',
@@ -45,6 +48,37 @@ export const ISLAND_ABOUT: Record<PanelIsland, string> = {
   last: 'Your battery against how long this channel usually streams. Offered on battery power; the reading stays on this computer.',
   rising: 'The emotes chat just started using, by change over 5 minutes.',
   calendar: 'When this channel streamed in the last 30 days, and when it is likely back.',
+}
+
+/** The line under each card in the Add sheet (Aron's pick A, 30 Dec); ISLAND_ABOUT says the rest on hover. */
+export const ISLAND_BRIEF: Record<PanelIsland, string> = {
+  follows: 'Who you follow, and who is live',
+  now: 'Viewers, chat and emotes this minute',
+  chart: '',
+  moments: 'The biggest spikes so far',
+  clips: 'Clips from this stream',
+  streams: 'Earlier streams on this channel',
+  usual: 'This stream against earlier ones',
+  range: 'How busy each minute has been',
+  last: 'Your battery against a usual stream',
+  rising: 'What chat is starting to use',
+  calendar: 'When they usually go live',
+}
+
+/** The Add sheet's filters, in the order it shows them. */
+export const ISLAND_KINDS = ['Numbers', 'Chat', 'Emotes', 'Streams'] as const
+export const ISLAND_KIND: Record<PanelIsland, typeof ISLAND_KINDS[number]> = {
+  follows: 'Streams',
+  now: 'Numbers',
+  chart: 'Numbers',
+  moments: 'Chat',
+  clips: 'Streams',
+  streams: 'Streams',
+  usual: 'Numbers',
+  range: 'Chat',
+  last: 'Numbers',
+  rising: 'Emotes',
+  calendar: 'Streams',
 }
 
 /** Stream activity holds the panel together, so it stays. */
@@ -86,11 +120,11 @@ export function restoreIsland(layout: PanelLayout, id: PanelIsland): PanelLayout
 
 /**
  * Add (★2B): back on the panel just below Stream activity, so the chart never moves down and
- * the islands already placed keep their places. Right now still goes back on top.
+ * the islands already placed keep their places. Following and Right now go back on top.
  */
 export function addIsland(layout: PanelLayout, id: PanelIsland): PanelLayout {
   const removed = layout.removed.filter(other => other !== id)
   const order = layout.order.filter(other => other !== id)
-  order.splice(id === 'now' ? 0 : order.indexOf('chart') + 1, 0, id)
+  order.splice(id === 'follows' || id === 'now' ? 0 : order.indexOf('chart') + 1, 0, id)
   return { order, removed }
 }

@@ -27,7 +27,7 @@
   <a href="CONTRIBUTING.md">Cómo contribuir</a>
 </p>
 
-La versión 0.3.2 reduce el trabajo al actualizar el gráfico y el chat. Consulta la tienda de tu navegador para ver la versión disponible.
+La versión 0.3.4 estrena un panel negro, resúmenes con los mejores minutos y **Ponte al día** para quien llega tarde al directo. Consulta la tienda de tu navegador para ver la versión disponible.
 
 ![El gráfico en directo y un momento de la repetición con seis emotes](docs/readme/live-and-replay.png)
 

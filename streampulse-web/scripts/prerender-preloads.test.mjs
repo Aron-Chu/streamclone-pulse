@@ -55,8 +55,38 @@ describe.skipIf(!fresh)('prerendered documents (dist/)', () => {
     expect(root(read('analytics-console-fallback/index.html'))).toBe(root(read('analytics-fallback/index.html')))
   })
 
+  it('only the Hub document asks for the live numbers before the page’s code', () => {
+    const tag = /<script async src="\/(assets\/hub-early-[0-9a-f]{8}\.js)" data-api="(https:[^"]+)"><\/script>/
+    const [, file, api] = read('analytics.html').match(tag) ?? []
+    expect(read(file)).toBe(readFileSync(join(webRoot, 'scripts', 'hub-early.js'), 'utf8').replace(/^\/\*[\s\S]*?\*\/\s*/, ''))
+    // the connection it uses is the one the page opens
+    expect(head(read('analytics.html'))).toContain(`<link rel="preconnect" href="${api}" crossorigin`)
+    expect(htmlFiles(dist).filter((path) => readFileSync(path, 'utf8').includes('hub-early-'))).toEqual([join(dist, 'analytics.html')])
+  })
+
+  it('the Moments document preloads its page and says it is opening', () => {
+    const doc = head(read('analytics-moments-fallback/index.html'))
+    const { file, css } = chunk('src/routes/analytics/AnalyticsMomentsPage.tsx')
+    expect(doc).toContain(modulepreload(file))
+    for (const sheet of css) expect(doc).toMatch(new RegExp(`<link rel="stylesheet"[^>]* href="/${sheet}">`))
+    expect(root(read('analytics-moments-fallback/index.html'))).toContain('Opening Moments')
+    expect(root(read('analytics-fallback/index.html'))).toContain('Opening the page')
+    expect(head(read('analytics-fallback/index.html'))).not.toContain(modulepreload(file))
+  })
+
+  it.skipIf(!fresh || !existsSync(join(dist, 'emotes.html')))('the month\'s emote page names every stylesheet before its first script, in the order it had', () => {
+    const doc = head(read('emotes.html'))
+    const order = [...doc.matchAll(/<(link rel="stylesheet"|script type="module")[^>]*?(?:href|src)="([^"]+)"/g)].map(([, kind, file]) => [kind.startsWith('script') ? 'script' : 'style', file])
+    const styles = order.filter(([kind]) => kind === 'style').map(([, file]) => file)
+    expect(order.findIndex(([kind]) => kind === 'script')).toBe(styles.length)
+    // The other pages keep the build's own order, so this one's shared sheets must still be theirs, first and in place.
+    const shared = [...head(read('help.html')).matchAll(/<link rel="stylesheet"[^>]*href="([^"]+)"/g)].map(([, file]) => file)
+    expect(styles.filter(file => shared.includes(file))).toEqual(shared.filter(file => styles.includes(file)))
+    expect(styles.some(file => file.includes('DataPageRoute'))).toBe(true)
+  })
+
   it('only the analytics documents open the picture hosts, without crossorigin', () => {
-    for (const path of ['analytics.html', 'analytics-fallback/index.html', 'analytics-console-fallback/index.html']) {
+    for (const path of ['analytics.html', 'analytics-fallback/index.html', 'analytics-console-fallback/index.html', 'analytics-moments-fallback/index.html']) {
       const doc = head(read(path))
       for (const host of imageHosts) expect(doc, `${path} opens ${host}`).toContain(`<link rel="preconnect" href="${host}" />`)
     }
@@ -91,13 +121,13 @@ describe.skipIf(!fresh)('prerendered documents (dist/)', () => {
     expect(root(html)).not.toContain('sl-fx')
   })
 
-  // 11-23: a band added after JavaScript started moved the front page. The Geist swap is held still by the size-matched
-  // stand-in instead of a preload: preloaded, Geist landed before the app mounted and the app's headline became a
+  // 11-23: a band added after JavaScript started moved the front page. The font's swap is held still by the size-matched
+  // stand-in instead of a preload: preloaded, the font landed before the app mounted and the app's headline became a
   // second, later largest paint.
   it('no page preloads the page font', () => {
     const font = /<link rel="preload"[^>]*as="font"/
     for (const path of ['index.html', 'help.html', 'status.html', 'analytics.html']) {
-      expect(head(read(path)), `${path} leaves Geist to its stylesheet`).not.toMatch(font)
+      expect(head(read(path)), `${path} leaves the font to its stylesheet`).not.toMatch(font)
     }
   })
 

@@ -28,7 +28,7 @@ const panel = (awaitingData: boolean) => render(<MemoryRouter>
 describe('HubActivityPanelV5 while the first hub reply is loading', () => {
   it('heads the chart with the range picked, not the empty payload\'s 30 min', () => {
     const { container } = panel(true)
-    expect(container.querySelector('h2')!.textContent).toBe('Activity · last 24 h')
+    expect(container.querySelector('h2')!.getAttribute('aria-label')).toBe('Activity · last 24 h')
     expect(container.querySelector('[data-hub-activity-state]')!.getAttribute('data-hub-activity-state')).toBe('loading')
   })
 
@@ -39,7 +39,7 @@ describe('HubActivityPanelV5 while the first hub reply is loading', () => {
 
   it('keeps the served window once data has landed (a range refresh)', () => {
     const { container } = panel(false)
-    expect(container.querySelector('h2')!.textContent).toBe('Activity · last 30 min')
+    expect(container.querySelector('h2')!.getAttribute('aria-label')).toBe('Activity · last 30 min')
   })
 })
 
@@ -56,27 +56,33 @@ describe('HubActivityPanelV5 data age', () => {
 
   it('shows trusted data age rather than the more recent load time', () => {
     const { getByTestId } = renderAge({ updatedAgo: '15m ago', lastAppliedAgo: '5s ago' })
-    expect(getByTestId('hub-data-age').textContent).toBe('Data from about 15m ago')
+    expect(getByTestId('hub-data-age').textContent).toBe('Updated 15m ago')
   })
 
-  it('labels load time separately when the underlying data age is unknown', () => {
-    const { getByTestId } = renderAge({ lastAppliedAgo: '5s ago' })
-    expect(getByTestId('hub-data-age').textContent).toBe('Data age unavailable · Loaded 5s ago')
+  it('says nothing, never the load time as if it were the data’s, when the data age is unknown', () => {
+    const { container, queryByTestId } = renderAge({ lastAppliedAgo: '5s ago' })
+    expect(queryByTestId('hub-data-age')).toBeNull()
+    expect(container.textContent).not.toMatch(/Updated|5s ago/)
+  })
+
+  it('says just now for data a few seconds old', () => {
+    const { getByTestId } = renderAge({ updatedAgo: 'just now' })
+    expect(getByTestId('hub-data-age').textContent).toBe('Updated just now')
   })
 
   it('labels the save time when an age-unknown snapshot was hydrated from cache', () => {
     const { getByTestId } = renderAge({ lastAppliedAgo: '2h ago', lastAppliedFromCache: true })
-    expect(getByTestId('hub-data-age').textContent).toBe('Data age unavailable · Saved 2h ago')
+    expect(getByTestId('hub-data-age').textContent).toBe('Saved 2h ago')
   })
 
   it('does not invent a load or save time when none is available', () => {
-    const { getByTestId } = renderAge({})
-    expect(getByTestId('hub-data-age').textContent).toBe('Data age unavailable')
+    const { queryByTestId } = renderAge({})
+    expect(queryByTestId('hub-data-age')).toBeNull()
   })
 
   it('does not attribute an earlier load time to a replacement shell while activity is repairing', () => {
-    const { getByTestId } = renderAge({ lastAppliedAgo: '2h ago', activityRefreshing: true })
-    expect(getByTestId('hub-data-age').textContent).toBe('Data age unavailable')
+    const { queryByTestId } = renderAge({ lastAppliedAgo: '2h ago', activityRefreshing: true })
+    expect(queryByTestId('hub-data-age')).toBeNull()
   })
 
   it('does not show an age label before data arrives or when unavailable', () => {
@@ -154,7 +160,7 @@ describe('HubActivityPanelV5 wheel zone', () => {
     // Ctrl+wheel stays the browser's page zoom, as on the session chart.
     expect(wheel(surface, { ctrlKey: true }).defaultPrevented).toBe(false)
     expect(navigatorWindow()).toBe('0:239')
-    for (const selector of ['[data-hub-activity-header] h2', '[data-hub-window-seg] button', '[data-hub-series-chip]', '[data-hub-readout]', '[data-hub-provider-lanes]', '.hub-act']) {
+    for (const selector of ['[data-hub-activity-header] h2', '[data-hub-window-seg] button', '[data-hub-readout] button', '[data-hub-readout]', '.hub-act']) {
       expect(wheel(selector).defaultPrevented, selector).toBe(false)
       expect(navigatorWindow(), selector).toBe('0:239')
     }

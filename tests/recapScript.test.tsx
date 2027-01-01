@@ -55,7 +55,7 @@ describe('Stream recap script', () => {
   it('injects the fixed script into the sender’s tab and frame, in the isolated world', async () => {
     const executeScript = vi.fn().mockResolvedValue([])
     expect(await injectRecap({ executeScript }, { id: 'ext', frameId: 3, tab })).toBe(true)
-    expect(executeScript).toHaveBeenCalledWith({ target: { tabId: 42, frameIds: [3] }, world: 'ISOLATED', files: ['content/recap.js'] })
+    expect(executeScript).toHaveBeenCalledWith({ target: { tabId: 42, frameIds: [3] }, world: 'ISOLATED', files: ['content/recap-best.js', 'content/recap.js'] })
     expect(RECAP_SCRIPT_FILE).toBe('content/recap.js')
   })
 
@@ -290,7 +290,9 @@ describe('content/recap.js keeps one copy of everything with state', () => {
     for (const copy of ['react.transitional.element', '__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE', 'Receiving end does not exist']) {
       expect(recap.includes(copy), `recap.js must not bundle ${copy}`).toBe(false)
     }
-    const reads = [...new Set([...recap.matchAll(/__pulseRecapHost\.(\w+)/g)].map(match => match[1]))].sort()
+    // recap-best.js, fetched beside it, reads the same host.
+    const both = recap + readFileSync(resolve(root, 'dist/content/recap-best.js'), 'utf8')
+    const reads = [...new Set([...both.matchAll(/__pulseRecapHost\.(\w+)/g)].map(match => match[1]))].sort()
     expect(reads).toEqual(contractKeys)
     expect(recap).not.toMatch(/\bimport\s*\(|\bfrom\s*['"]|chunks\//)
   })

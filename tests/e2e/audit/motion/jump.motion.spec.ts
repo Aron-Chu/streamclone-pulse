@@ -18,12 +18,12 @@ test('top moment card open: height per frame', async ({ extension, prepare }) =>
   const out: Record<string, unknown> = {}
   const sel = ['.pulse-moment-slot', '.pulse-moment-slot-inner > *', '.pulse-sel', '.pmf-pic', '.pmf-stage']
   const p = sampleLayout(page, sel, 1200)
-  await strip(page, extension.context, 'top-moment-open', { x: 1100, y: 0, width: 340, height: 900 }, async () => { await root.locator('.pulse-moment-row-button').first().click() }, 7)
+  await strip(page, extension.context, 'top-moment-open', { x: 1100, y: 0, width: 340, height: 900 }, async () => { await root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)').first().click() }, 7)
   out.openSamples = await p
   // zoom: does the body's scroll height change when the zoom controls arrive?
   const chart = root.locator('svg[data-testid="pulse-overview-chart"]')
   const box = (await chart.boundingBox())!
-  await root.locator('.pulse-moment-row-button').first().click()
+  await root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)').first().click()
   await page.waitForTimeout(500)
   const h = () => root.locator('.pulse-panel-body').evaluate(el => el.scrollHeight)
   const before = await h()

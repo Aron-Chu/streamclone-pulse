@@ -1,5 +1,5 @@
-/** The original Peak path is used only for the optional Neon trail. */
-export const BRAND_PEAK = 'M6 49 L14 49 L18.5 33 L23 46 L28.5 20 L32 5 L35.5 20 L41 46 L45.5 33 L50 49 L58 49'
+/** Chorus as one line over its three bars, a little wider so the bars stay apart when it is 7 px tall (Neon trail). */
+export const CHORUS_LINE = 'M0 49 L0 29 L17 22 L17 49 L23.5 49 L23.5 12 L40.5 5 L40.5 49 L47 49 L47 24 L64 17 L64 49'
 
 /** The logo's dark tile, shared by the logo and the crest. */
 export const BRAND_TILE = `<rect width='64' height='64' rx='14' fill='#050608'/>`

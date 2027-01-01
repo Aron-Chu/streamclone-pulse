@@ -2,6 +2,7 @@
   width: 100%;
   max-width: 1440px;
   min-width: 0;
+  min-height: 100vh; /* the footer starts below the screen, so the list arriving doesn't push it down */
   margin: 0 auto;
   padding: 28px 0;
   background: var(--fma-bg, hsl(var(--sc-background)));
@@ -176,7 +177,7 @@
 /* Log scale from the 1× origin, so a 14× and a 229× spike are both readable. */
 .moment-ratio__track { position: relative; height: 14px; margin-top: 6px; border-radius: 3px; background: var(--sp-surface-3, var(--fma-dim)); overflow: hidden; }
 .moment-ratio__track > i { display: block; height: 100%; background: var(--fma-accent-text); border-radius: inherit; transform-origin: left; }
-.moment-ratio__tick { position: absolute; z-index: 2; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 3px; border-left: 1px solid color-mix(in srgb, var(--fma-text) 22%, transparent); color: var(--fma-muted); font: 9px var(--fma-mono, monospace); }
+.moment-ratio__tick { position: absolute; z-index: 2; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 3px; border-left: 1px solid color-mix(in srgb, var(--fma-text) 22%, transparent); color: var(--fma-muted); font-size: 9px; line-height: normal; font-variant-numeric: tabular-nums; }
 .moment-ratio__tick[data-origin] { border-left-color: color-mix(in srgb, var(--fma-text) 45%, transparent); color: var(--fma-sub); }
 .moment-ratio__zero { margin-top: 6px; color: var(--fma-muted); font-size: 11px; }
 .moment-emote-label { flex: 1; min-width: 0; }
@@ -358,11 +359,18 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
 .moment-minutes__bar { fill: hsl(258 42% 58%); fill-opacity: .55; transform-box: fill-box; transform-origin: 50% 100%; }
 .moment-minutes__bar[data-moment] { fill: var(--fma-accent-text); fill-opacity: 1; }
 .moment-minutes__bar[data-hovered]:not([data-moment]) { fill-opacity: .85; }
+/* Counting emotes: the green emotes have on every chart (--sp-emotes, sp-session-chart.css). */
+.moment-minutes[data-unit='emotes'] { --mm-emotes: var(--sp-emotes, #34d399); }
+.moment-minutes[data-unit='emotes'] .moment-minutes__bar { fill: var(--mm-emotes); fill-opacity: .4; }
+.moment-minutes[data-unit='emotes'] .moment-minutes__bar[data-hovered] { fill-opacity: .7; }
+.moment-minutes[data-unit='emotes'] .moment-minutes__bar[data-moment] { fill-opacity: 1; }
+.moment-minutes[data-unit='emotes'] .moment-minutes__axis em { color: var(--mm-emotes); }
+.moment-minutes[data-unit='emotes'] .moment-minutes__swatch:not(.moment-minutes__swatch--baseline, .moment-minutes__swatch--unrecorded) { background: var(--mm-emotes); }
 /* A rollup with no chat count is "no chat recorded": a neutral floor mark, not a bar. */
 .moment-minutes__unrecorded { fill: color-mix(in srgb, var(--fma-text) 30%, transparent); }
 .moment-minutes__unrecorded[data-hovered] { fill: color-mix(in srgb, var(--fma-text) 55%, transparent); }
 .moment-minutes__baseline { stroke: color-mix(in srgb, var(--fma-text) 35%, transparent); stroke-width: 1; stroke-dasharray: 5 5; }
-.moment-minutes__axis { position: relative; display: flex; justify-content: space-between; margin-top: 6px; color: var(--fma-muted); font: 600 11px/1 var(--fma-mono, ui-monospace), monospace; font-variant-numeric: tabular-nums; }
+.moment-minutes__axis { position: relative; display: flex; justify-content: space-between; margin-top: 6px; color: var(--fma-muted); font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .moment-minutes__axis em { position: absolute; top: 0; transform: translateX(-50%); color: var(--fma-accent-text); font-style: normal; white-space: nowrap; }
 .moment-minutes__legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; color: var(--fma-muted); font-size: 12px; }
 .moment-minutes__swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--fma-accent-text); vertical-align: -1px; }
@@ -695,11 +703,10 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
 .moments-detail-watch { margin-bottom: 18px; }
 .moments-detail-watch > .moments-primary-actions:last-child { margin-bottom: 0; }
 /* A Live now moment in the river's sheet (A7–A9, 5 Dec): no frame of its own (the sheet is the
-   frame); the picture or the chart, the × line at the headline's size, who and the game, one line
-   of rates, what to do, then the rest folded under "More about this moment". */
+   frame); the picture, the card's headline, who and the game, one line of rates, the chart,
+   what to do, then the rest folded under "More about this moment". */
 .moments-detail[data-variant='sheet'] { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
-.moments-detail[data-variant='sheet'] > .moment-minutes { margin: 12px 0 0; }
-.moments-detail[data-variant='sheet'] > .mr-live-photo + .moment-minutes { margin-top: 16px; }
+.moments-detail[data-variant='sheet'] > .moment-minutes { margin: 16px 0 0; }
 .moments-detail[data-variant='sheet'] .moments-detail-lede { margin: 16px 0 2px; color: var(--fma-text); font-size: 18px; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
 .moments-detail[data-variant='sheet'] .moments-detail-lede b { font-weight: 700; }
 .moments-detail[data-variant='sheet'] .moments-detail-lede--early { color: var(--fma-sub); }
@@ -733,9 +740,6 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
 .moments-empty-live { padding-block: 4px 8px; }
 .moments-empty-live > p { margin: 0 0 12px; }
 
-/* Latest's explainer reads as before on wider screens; the toggle is for phones (F1, 11-13). */
-.moments-workspace .moments-explainer-toggle { display: none; }
-
 @media (max-width: 850px) {
   /* The site's 44 px touch goal (MOMENTS-PAGE-11): the row title, the creator, and the
      detail's game, whose target grows past its line rather than taller than it. */
@@ -747,12 +751,6 @@ a.moments-creator-link:hover strong { text-decoration: underline; text-underline
 }
 
 @media (max-width: 600px) {
-  /* One line, then 'How it works' for the rest (F1, 11-13). */
-  .moments-explainer[data-open="false"] { display: flex; align-items: center; gap: 8px; }
-  .moments-explainer[data-open="false"] .moments-explainer-lead { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .moments-explainer[data-open="false"] .moments-explainer-rest { display: none; }
-  .moments-workspace .moments-explainer-toggle { display: inline-flex; flex: none; min-height: 44px; margin-block: -13px; padding: 0 2px; border: 0; background: transparent; color: var(--fma-accent-text); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
-  .moments-workspace .moments-explainer-toggle:hover:not(:disabled) { background: transparent; color: var(--fma-text); }
   /* Game tiles keep the cover's own 3:4 (Aron, 11-22: squares looked short); a tile's count stays in its name for screen readers. */
   .moments-cover-count, .moments-loading__count { display: none; }
   .moments-loading__filters { width: 92px; height: 44px; margin: 10px 0 6px; }

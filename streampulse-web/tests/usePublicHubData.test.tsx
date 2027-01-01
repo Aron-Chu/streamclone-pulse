@@ -36,7 +36,8 @@ vi.mock('../src/lib/publicHub', async () => {
   }
 })
 
-import { HUB_DATA_MARK, HUB_TIMEOUT_MESSAGE, resetHubDataMarkForTests, usePublicHubData } from '../src/hooks/usePublicHubData'
+import { HUB_DATA_MARK, resetHubDataMarkForTests, usePublicHubData } from '../src/hooks/usePublicHubData'
+import { HUB_TIMEOUT_MESSAGE } from '../src/lib/hubReadWords'
 import { PortalErrorBoundary } from '../src/ui/PortalErrorBoundary'
 
 function sampleHub(poolSize: number): PublicHub {

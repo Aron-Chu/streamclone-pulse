@@ -75,7 +75,7 @@ test.describe('hub mobile annotations', () => {
       })
       expect(overflow).toEqual([])
       // Header controls never overlap each other.
-      const controls = await header.locator('h2, [data-hub-window-seg], [data-hub-series-chip], [data-hub-bars-note], .hub-act-info').evaluateAll((nodes) =>
+      const controls = await header.locator('h2, [data-hub-window-seg], .hub-act-info').evaluateAll((nodes) =>
         nodes.filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 1).map((node) => {
           const rect = node.getBoundingClientRect()
           return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }

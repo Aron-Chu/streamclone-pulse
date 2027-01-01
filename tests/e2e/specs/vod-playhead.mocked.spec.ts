@@ -80,6 +80,8 @@ test('a replay chart follows the VOD player and its emote line is readable', asy
 
   // Hover wins while it lasts; leaving the plot hands the band back to the video.
   const plot = root.getByRole('application', { name: /^Chart plot/ })
+  // The recap's cover sits above the chart, so bring the chart under the pointer first.
+  await plot.scrollIntoViewIfNeeded()
   const box = (await plot.boundingBox())!
   await vod.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5)
   await expect(readout).toHaveAttribute('data-chart-readout-state', 'preview')

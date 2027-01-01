@@ -107,6 +107,8 @@ export interface PortalHarness {
   emotes30d: SequentialJsonHandler
   recap: SequentialJsonHandler
   streams: SequentialJsonHandler
+  /** What the channel's chat usually does; 404 until a spec sets a reply. */
+  usual: SequentialJsonHandler
   setMinutesPayload(body: JsonBody): void
   setGamesPayload(body: JsonBody): void
   setSummaryPayload(body: JsonBody): void
@@ -582,6 +584,7 @@ export async function installPortalAcceptanceHarness(
   const emotes30d = new SequentialJsonHandler()
   const recap = new SequentialJsonHandler()
   const streams = new SequentialJsonHandler()
+  const usual = new SequentialJsonHandler()
 
   minutesFull.setFallback({ kind: 'json', body: minutesPayload })
   minutesTail.setFallback({ kind: 'json', body: { ...(minutesPayload as object), minutes: [] } })
@@ -728,6 +731,11 @@ export async function installPortalAcceptanceHarness(
       return
     }
 
+    if (path.endsWith(`/channels/${PORTAL_LOGIN}/usual`)) {
+      await fulfill(route, usual.next())
+      return
+    }
+
     if (path.includes(`/channels/${PORTAL_LOGIN}/streams`)) {
       streams.setFallback({ kind: 'json', body: streamsPayload })
       await fulfill(route, streams.next())
@@ -792,6 +800,7 @@ export async function installPortalAcceptanceHarness(
     emotes30d,
     recap,
     streams,
+    usual,
     setMinutesPayload(body) {
       minutesPayload = body
       minutesFull.setFallback({ kind: 'json', body })
@@ -904,7 +913,7 @@ export async function getMountId(page: Page): Promise<string> {
 export async function openEmotesRail(page: Page): Promise<void> {
   // Session details tabs (Moments / Emotes / Status) — not the streams sidebar.
   const tab = page
-    .getByRole('tablist', { name: 'Session details' })
+    .getByRole('tablist', { name: 'Stream details' })
     .getByRole('tab', { name: /^Emotes$/i })
   await tab.scrollIntoViewIfNeeded()
   await tab.click()

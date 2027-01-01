@@ -25,7 +25,7 @@ import { momentPictures } from '../shared/momentPictureStore.ts'
 import { ANALYTICS_CONSENT_STORAGE, parseAnalyticsConsent, prepareAnalyticsConsentGrant, readAnalyticsConsentState, requestAnalyticsConsentChange } from '../shared/analyticsConsent.ts'
 import { EXTENSION_ANALYTICS_INGEST_ENABLED } from '../shared/extensionAnalytics.ts'
 import { CURRENT_RELEASE } from '../shared/releaseManifest.ts'
-import { ChangelogCard } from './ChangelogCard.tsx'
+import { ChatPage } from './ChatPage.tsx'
 import { SAVE_FAILED, SaveStatus, useSaveStatus, type SaveState } from './SaveStatus.tsx'
 import { SwitchRow, type PageParts } from './settingsWindow/sections.tsx'
 import { CHAT_CRESTS_KEY, CHAT_NAME_EFFECTS_KEY, CHAT_PAINT_MOTION_KEY, DEFAULT_CHAT_CRESTS, DEFAULT_CHAT_PAINT_MOTION, chatNameEffectsMode, type ChatNameEffectsMode } from '../shared/chatBadges.ts'
@@ -36,10 +36,10 @@ import { useChatBadgeListReceived } from '../options/useChatBadges.ts'
  * The StreamPulse page's own rows (board settings-window, Phase 2). The page
  * shows the Settings window (SettingsPage), and these run there in place of
  * its ↗ rows: they read what a Twitch tab can't (kept pictures, the session
- * cache, sharing choices, every release note). They are written as the
+ * cache, sharing choices). They are written as the
  * window's rows, so the page and the window look and read alike.
  */
-export function usePageParts(extra?: Partial<PageParts>): PageParts {
+export function usePageParts(): PageParts {
   const settings = useAdministrativeSettings()
   return {
     legacyWatchlist: <LegacyWatchlistReviewCard />,
@@ -48,9 +48,8 @@ export function usePageParts(extra?: Partial<PageParts>): PageParts {
     sharing: EXTENSION_ANALYTICS_INGEST_ENABLED || diagnosticsOffered() ? <SharingCard settings={settings} /> : null,
     inTheWorks: <InTheWorksCard />,
     releasePreview: <ReleasePreview />,
-    releaseNotes: <ReleaseNotes />,
+    ChatPage,
     chat: <ChatCrestToggles />,
-    ...extra,
   }
 }
 
@@ -359,21 +358,10 @@ function ReleasePreview() {
   return <div ref={preview} />
 }
 
-/** Every published release, folded, under the window's What's new. */
-function ReleaseNotes() {
-  return (
-    <div className="pulse-sw-notes">
-      <p className="pulse-sw-ct">{t('All release notes')}</p>
-      <ChangelogCard variant="history" startCollapsed />
-    </div>
-  )
-}
-
 /** B1 (30 Nov): each hint on Pulse on Twitch is one line, word for word from the board. */
 const HINTS = {
   dock: 'Floats on the right until chat is back.',
-  accent: 'The active tab and the Hub button.',
-  chatEffects: 'Messages that start with gold: or wave: show in colour or move once.',
+  accent: 'The active tab and the zoom bar.',
   // Shown in Privacy & data, and word for word in Quick settings.
   momentPictures: 'Frames for Top moments, saves and History. Kept on this device.',
   crests: 'Crests and name paints for Supporters who chose to be seen.',
@@ -516,7 +504,7 @@ export function ChatCrestToggles() {
     }
   }
   return (
-    <div data-settings-chat-crests="true">
+    <div className="pulse-sw-card" data-settings-chat-crests="true">
       <ToggleRow id="settings-chat-crests" label="Show Supporter crests in chat"
         hint={HINTS.crests}
         checked={crests} disabled={saving} status={<SaveStatus state={crestsSave} />}

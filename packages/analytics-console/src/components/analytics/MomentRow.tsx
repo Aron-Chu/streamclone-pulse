@@ -85,14 +85,12 @@ export function MomentRow({
   model,
   selected,
   previewed = false,
-  expanded = false,
   onSelect,
   onPreview,
 }: {
   model: MomentRowModel
   selected: boolean
   previewed?: boolean
-  expanded?: boolean
   onSelect: () => void
   onPreview?: (hovering: boolean) => void
 }) {
@@ -108,7 +106,6 @@ export function MomentRow({
       type="button"
       data-moment-row
       data-moment-rank={model.rank}
-      aria-expanded={expanded}
       aria-current={selected ? 'true' : undefined}
       onClick={onSelect}
       onMouseEnter={() => onPreview?.(true)}
@@ -511,6 +508,7 @@ export function SessionMomentPlayer({
   onArtError?: (url: string) => void
 }) {
   const start = momentRowVodStart({ offsetSeconds: model.offsetSeconds, vodId, vodAlignSeconds, vodDurationSeconds })
+  const missLine = previewMissLine({ recording: vodRecording, hasArt: Boolean(artUrl) })
   const [playing, setPlaying] = useState(false)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const host = typeof window !== 'undefined' ? window.location.hostname : ''
@@ -553,27 +551,27 @@ export function SessionMomentPlayer({
         ) : (
           <>
             {start == null ? (
-              <p className="ssr-pl-msg">{!vodId ? NO_VOD_LINKED_COPY : vodAlignSeconds == null ? 'Timestamp alignment is not verified.' : "This minute isn't in the VOD yet."}</p>
+              <p className="ssr-pl-msg">{!vodId ? NO_VOD_LINKED_COPY : vodAlignSeconds == null ? "We can't open Twitch at this exact minute yet." : "This minute isn't in the VOD yet."}</p>
             ) : (
               <button type="button" className="ssr-pl-go" data-moment-play onClick={play}>
                 <MomentPlayIcon />
                 <span>Play VOD from {momentRowHms(start)}</span>
               </button>
             )}
-            <p className="ssr-pl-note">
-              {/* the reel's and the bar's line (fix, 10-30, PIC-3) */}
-              <span>{previewMissLine({ recording: vodRecording, hasArt: Boolean(artUrl) })}</span>
-              {start == null ? null : <span className="t3">{PREVIEW_PLAYER_LOADS_COPY}</span>}
-            </p>
+            {missLine || start != null ? (
+              <p className="ssr-pl-note">
+                {/* the reel's and the bar's line (fix, 10-30, PIC-3) */}
+                {missLine ? <span>{missLine}</span> : null}
+                {start == null ? null : <span className="t3">{PREVIEW_PLAYER_LOADS_COPY}</span>}
+              </p>
+            ) : null}
           </>
         )}
       </div>
       <p className="ssr-pl-cap">
         {start == null ? null : (
           <span title={vodClockNote(typeof vodAlignSeconds === 'number' ? vodAlignSeconds : 0)}>
-            On the VOD&rsquo;s clock<span aria-hidden="true"> · </span>
-            <span className="ssr-vh">, </span>
-            {MOMENT_ROW_VOD_LEAD_SECONDS} s before the moment
+            Starts {MOMENT_ROW_VOD_LEAD_SECONDS} seconds before the moment
           </span>
         )}
         {start != null && vodId ? (

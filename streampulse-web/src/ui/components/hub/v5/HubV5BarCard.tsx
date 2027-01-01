@@ -1,20 +1,19 @@
 /**
- * The d3-v5 hub's bar lock (L1, bar-lock board 2026-11-01; was R5-8 option A's
- * card): a click on an activity bar locks it, and the lock reads like the emote
- * lock, under the chart at every width. One header row (the time, its day and
- * bar size, ‹ ›, Zoom to bar and Clear), then the bar's busiest chats in two
- * columns of three and its top emotes on the right. No boxes, no capitals. The
- * bar's numbers sit in the readout above the chart (R1).
+ * The panel under a picked bar (L1, picked 30 Dec): a click on an activity bar
+ * opens it right under the graph, with a notch at the bar. Its header names the
+ * time and holds copy link, ‹ ›, Zoom in and close. Below: the bar's busiest
+ * chat with its game's art, the next five with a share bar each, everyone else,
+ * and the bar's top emotes.
  *
- * One store holds the selection (hubBucketSelection): the chart draws the
- * sliding band and this lock reads the same snapshot. ‹ › step bars at the
- * chart's level, Zoom to bar zooms the chart, Esc or Clear unlocks, and focus
- * goes back to the plot when it was in the lock. The busiest chats are one
- * hub/moments read per server bucket (≤5, 2 at a time, cached for the tab); a
- * bar stepped past drops its queued reads and any late answer. Each row opens
- * its minute in Moments.
+ * One store holds the selection (hubBucketSelection): the graph lights the bar
+ * and this panel reads the same snapshot. ‹ › step bars at the graph's level,
+ * Esc, close or a click off it closes, and focus goes back to the plot when it
+ * was in the panel. The busiest chats are one hub/moments read per server bucket
+ * (≤5, 2 at a time, cached for the tab); a bar stepped past drops its queued
+ * reads and any late answer. Each row opens its minute in Moments.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { BUCKET_MOMENTS_CACHE_EMPTY_MS } from '../../../../lib/bucketMomentsCache'
 import { emoteDisplaySrc } from '../../../../lib/emoteAssetUrl'
@@ -23,11 +22,18 @@ import type { HubApiWindow } from '../../../../lib/hubWindows'
 import type { HubActivityPoint, HubLivePulseMoment } from '../../../../lib/publicHub'
 import { clearHubBucketSelection, getHubChartBridge, hubBucketSelectionStore, selectHubBucket } from '../../../../lib/hubBucketSelection'
 import { listenClickOff } from '../../../../lib/clickOff'
+import { momentComparisonBadge } from '../../../../lib/momentComparison'
 import { HubV5Avatar } from './HubV5Avatar'
 import { HubV5Icon } from './HubV5Icon'
-import { buildHubV5BarCard, hubV5BarChats, hubV5BarClock, HUB_V5_BAR_CHATS, type HubV5BarCardModel, type HubV5BarEmote } from './hubV5BarCardModel'
+import { GameArt } from './HubV5Rack'
+import { hubBarLink } from './hubBarLink'
+import { buildHubV5BarCard, hubV5BarChats, hubV5BarClock, hubV5BarRest, HUB_V5_BAR_CHATS, type HubV5BarCardModel, type HubV5BarEmote } from './hubV5BarCardModel'
 import { formatHubInt, momentHref, momentRowKey } from './hubV5Model'
 import './hub-v5-bar-card.css'
+
+const SHORT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+/** "3.5K": the panel's figures are for comparing; the row's own words give the full number. */
+const shortCount = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? '—' : SHORT.format(n))
 
 /** The mockup's leave transition (bucket-card.js close). */
 const LEAVE_MS = 140
@@ -35,12 +41,12 @@ const LEAVE_MS = 140
 const reducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** A fresh lock that lands wholly below the window scrolls up just enough to show it, never past the top of the plot. */
+/** A fresh lock that runs past the bottom of the window scrolls up just enough to show it, never past the readout above the plot. */
 function reveal(card: HTMLElement) {
   const r = card.getBoundingClientRect()
-  if (r.top < window.innerHeight - 48) return
-  const plot = getHubChartBridge()?.plotElement()?.getBoundingClientRect()
-  const dy = Math.min(r.bottom - window.innerHeight + 16, plot ? plot.top - 64 : Number.POSITIVE_INFINITY)
+  if (r.bottom <= window.innerHeight) return
+  const stop = (document.querySelector('[data-hub-readout]') ?? getHubChartBridge()?.plotElement())?.getBoundingClientRect()
+  const dy = Math.min(r.bottom - window.innerHeight + 16, stop ? stop.top - 64 : Number.POSITIVE_INFINITY)
   if (dy > 0) window.scrollBy({ top: dy, behavior: reducedMotion() ? 'auto' : 'smooth' })
 }
 
@@ -65,6 +71,15 @@ function canStep(t: number, dir: -1 | 1): boolean {
 
 function zoom(model: HubV5BarCardModel) {
   getHubChartBridge()?.zoomToMs?.(model.t, model.end)
+}
+
+const onChartFrame = (listener: () => void) => getHubChartBridge()?.subscribeFrame(listener) ?? (() => {})
+
+/** Zoom in, off once the graph shows the bar as close as it goes. */
+function ZoomButton({ model }: { model: HubV5BarCardModel }) {
+  const can = () => getHubChartBridge()?.canZoomToMs?.(model.t, model.end) ?? true
+  const on = useSyncExternalStore(onChartFrame, can, () => true)
+  return <button type="button" className="hbk-btn hbk-zoom" data-act="zoom" aria-disabled={!on} onClick={() => { if (on) zoom(model) }}>Zoom in</button>
 }
 
 /* ---------- the busiest chats read ---------- */
@@ -114,8 +129,11 @@ function useBarRead(request: HubIntervalRequest | null, slot: string, pending: b
   const current = got?.req === request ? got : null
   const fresh = current ? current.s : cached
   const kept = useRef<{ slot: string; s: HubIntervalMomentsState } | null>(null)
-  if (fresh && fresh.status !== 'loading') kept.current = fresh.status === 'ready' && !listsNone(fresh) ? { slot, s: fresh } : null
-  const state = (!fresh || fresh.status === 'loading') && kept.current?.slot === slot ? kept.current.s : fresh
+  const waiting = !fresh || fresh.status === 'loading' || (fresh.status === 'ready' && fresh.missing === 'reading')
+  if (!waiting) kept.current = fresh.status === 'ready' && !listsNone(fresh) ? { slot, s: fresh } : null
+  const held = waiting && kept.current?.slot === slot ? kept.current.s : null
+  // rows kept through a Retry say the missing minutes are being read
+  const state: HubIntervalMomentsState | null = held?.status === 'ready' && held.missing ? { ...held, missing: 'reading' } : held ?? fresh
 
   const early = useRef<{ req: HubIntervalRequest | null; on: boolean; at: number }>({ req: null, on: false, at: 0 })
   if (early.current.req !== request) early.current = { req: request, on: pending, at: Date.now() }
@@ -134,7 +152,7 @@ function useBarRead(request: HubIntervalRequest | null, slot: string, pending: b
 
   const retry = () => {
     if (!request) return
-    const wait = current?.s.status === 'error' && current.s.retryAfterMs != null ? current.at + current.s.retryAfterMs : 0
+    const wait = (current?.s.status === 'error' || current?.s.status === 'ready') && current.s.retryAfterMs != null ? current.at + current.s.retryAfterMs : 0
     setGot({ req: request, s: LOADING, at: Date.now() })
     setAgain({ req: request, n: n + 1, notBefore: wait })
   }
@@ -144,7 +162,7 @@ function useBarRead(request: HubIntervalRequest | null, slot: string, pending: b
 type ChatsView =
   | { kind: 'none' }
   | { kind: 'loading' }
-  | { kind: 'rows'; rows: HubLivePulseMoment[] }
+  | { kind: 'rows'; rows: HubLivePulseMoment[]; missing?: 'reading' | 'failed' }
   | { kind: 'note'; note: string; retry?: boolean; zoom?: boolean }
 
 function chatsView(model: HubV5BarCardModel, request: HubIntervalRequest | null, state: HubIntervalMomentsState | null, early: boolean): ChatsView {
@@ -159,15 +177,18 @@ function chatsView(model: HubV5BarCardModel, request: HubIntervalRequest | null,
   if (state.status === 'error') return { kind: 'note', note: 'Couldn’t load the streams for this bar.', retry: true }
   if (state.status === 'unavailable') return { kind: 'note', note: 'Couldn’t load the streams for this bar.' }
   const rows = state.status === 'ready' ? hubV5BarChats(state.rows) : []
-  if (rows.length) return { kind: 'rows', rows }
+  const missing = state.status === 'ready' ? state.missing : undefined
+  if (rows.length) return { kind: 'rows', rows, missing }
+  if (missing === 'reading') return { kind: 'loading' }
   return { kind: 'note', note: early ? 'The streams for this bar aren’t in yet.' : 'No streams were listed for this bar.' }
 }
 
 /** What the status line adds after "… locked." */
 function chatsSay(view: ChatsView): string {
-  if (view.kind === 'loading') return 'Loading the streams for this bar.'
+  // rows still arriving are announced once, when the last ones are in
+  if (view.kind === 'loading' || (view.kind === 'rows' && view.missing === 'reading')) return 'Loading the streams for this bar.'
   if (view.kind === 'note') return view.note
-  if (view.kind === 'rows') return `${view.rows.length} busiest ${view.rows.length === 1 ? 'chat' : 'chats'} listed.`
+  if (view.kind === 'rows') return `${view.rows.length} busiest ${view.rows.length === 1 ? 'chat' : 'chats'} listed.${view.missing === 'failed' ? ' Some minutes are missing.' : ''}`
   return ''
 }
 
@@ -177,32 +198,60 @@ function chatAria(m: HubLivePulseMoment, top: boolean): string {
   return `${name}, ${m.category || 'No category'}, ${formatHubInt(m.chatPerMin)} chat a minute${when}${top ? ', one of the hub’s top moments' : ''}. Opens that minute in Moments.`
 }
 
-function ChatRow({ m, i, top, avatars }: { m: HubLivePulseMoment; i: number; top: boolean; avatars?: ReadonlyMap<string, string> }) {
+const chatSrc = (m: HubLivePulseMoment, avatars?: ReadonlyMap<string, string>) => {
+  const login = m.login as string
+  return m.profileImageUrl || avatars?.get(login) || avatars?.get(login.toLowerCase())
+}
+
+function TopEmote({ m, size, count = true }: { m: HubLivePulseMoment; size: number; count?: boolean }) {
+  const te = m.topEmotes?.[0]
+  const [failed, setFailed] = useState<string | null>(null)
+  if (!te || typeof te.name !== 'string') return null
+  const src = emoteDisplaySrc(te.imageUrl ?? undefined, size)
+  return (
+    <span className="hbk-te" title={te.name}>
+      {src && src !== failed
+        ? <img src={src} alt="" width={size} height={size} decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(src)} />
+        : <span className="hbk-tn">{te.name}</span>}
+      {count ? <span>{`×${formatHubInt(te.count)}`}</span> : null}
+    </span>
+  )
+}
+
+/** The bar's busiest chat: its game's art, who it is, how far over usual, and the way into that minute. */
+function Hero({ m, model, art, avatars }: { m: HubLivePulseMoment; model: HubV5BarCardModel; art?: ReadonlyMap<string, string>; avatars?: ReadonlyMap<string, string> }) {
   const login = m.login as string
   const name = m.displayName || login
-  const te = m.topEmotes?.[0]
-  const teSrc = te ? emoteDisplaySrc(te.imageUrl ?? undefined, 20) : null
+  const own = m.categoryMetadataRejected ? undefined : m.boxArtUrl
+  const badge = momentComparisonBadge(m.comparison ?? model.hubMoments.get(login.toLowerCase())?.comparison, 'chat')
+  const usual = badge?.series === 'chat' && badge.lift != null ? `${badge.short} its usual` : null
   return (
-    <li style={{ animationDelay: `${i * 18}ms` }}>
+    <div className="hbk-hero">
+      {m.category ? <GameArt url={own || art?.get(m.category)} name={m.category} w={84} h={112} /> : null}
+      <div className="hbk-who">
+        <p className="hbk-name"><HubV5Avatar login={login} name={name} src={chatSrc(m, avatars)} size={28} /><b>{name}</b></p>
+        <p className="hbk-game">{m.category || 'No category'}</p>
+        <p className="hbk-lead"><span>{shortCount(m.chatPerMin)} a minute{usual ? <>, <b>{usual}</b></> : null}</span><TopEmote m={m} size={20} count={false} /></p>
+        <Link to={momentHref(m)} state={{ from: 'hub' }} className="hbk-open" aria-label={`Open ${name}${m.at != null ? ` at ${hubV5BarClock(m.at)}` : ''} in Moments`}>
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2v9.6L10.5 6z" /></svg>Open {m.at != null ? hubV5BarClock(m.at) : 'the moment'}
+        </Link>
+      </div>
+    </div>
+  )
+}
+
+function ChatRow({ m, i, top, most, avatars }: { m: HubLivePulseMoment; i: number; top: boolean; most: number; avatars?: ReadonlyMap<string, string> }) {
+  const login = m.login as string
+  const name = m.displayName || login
+  return (
+    <li style={{ '--i': i } as CSSProperties}>
       <Link to={momentHref(m)} state={{ from: 'hub' }} className="hbk-r">
-        <span className="hbk-i" aria-hidden="true">{i + 1}</span>
-        <HubV5Avatar login={login} name={name} src={m.profileImageUrl || avatars?.get(login) || avatars?.get(login.toLowerCase())} size={24} />
-        <span className="hbk-n" aria-hidden="true">
-          <span>{name}</span>
-          <small>{m.category || 'No category'}{top ? <> · <span className="hbk-mo">Top moment</span></> : null}</small>
+        <HubV5Avatar login={login} name={name} src={chatSrc(m, avatars)} size={34} />
+        <span className="hbk-rb" aria-hidden="true">
+          <span className="hbk-l1"><b className="hbk-n">{name}</b><b className="hbk-v">{shortCount(m.chatPerMin)}</b></span>
+          <span className="hbk-share"><i style={{ width: `${Math.max(1, Math.min(100, ((m.chatPerMin ?? 0) / most) * 100))}%` }} /></span>
+          <span className="hbk-l2"><span className="hbk-n">{m.category || 'No category'}</span><TopEmote m={m} size={16} /></span>
         </span>
-        <span className="hbk-te" aria-hidden="true">
-          {te && typeof te.name === 'string' ? (
-            <>
-              {teSrc
-                ? <img src={teSrc} alt="" title={te.name} width={20} height={20} decoding="async" referrerPolicy="no-referrer" />
-                : <span className="hbk-tn" title={te.name}>{te.name}</span>}
-              <span className="hbk-tc">{` ×${formatHubInt(te.count)}`}</span>
-            </>
-          ) : null}
-        </span>
-        <span className="hbk-v" aria-hidden="true">{formatHubInt(m.chatPerMin)}/min</span>
-        <span className="hbk-at" aria-hidden="true">{m.at != null ? `▶ ${hubV5BarClock(m.at)}` : ''}</span>
         {/* What screen readers hear: the visible parts are hidden from them, so the name never disagrees with them (WCAG 2.5.3). */}
         <span className="hv5-vh">{chatAria(m, top)}</span>
       </Link>
@@ -210,84 +259,128 @@ function ChatRow({ m, i, top, avatars }: { m: HubLivePulseMoment; i: number; top
   )
 }
 
-function Chats({ model, view, onRetry, avatars }: { model: HubV5BarCardModel; view: ChatsView; onRetry: () => void; avatars?: ReadonlyMap<string, string> }) {
-  const subRef = useRef<HTMLParagraphElement>(null)
+/** Places held for chats still being read, after the `from` that are in, so nothing under the list moves when they land. */
+const heldPlaces = (from: number) => Array.from({ length: Math.max(0, HUB_V5_BAR_CHATS - 1 - from) }, (_, i) => <li key={`wait-${i}`} className="hbk-ph" aria-hidden="true" />)
+
+function Chats({ model, view, onRetry, art, avatars }: { model: HubV5BarCardModel; view: ChatsView; onRetry: () => void; art?: ReadonlyMap<string, string>; avatars?: ReadonlyMap<string, string> }) {
+  const subRef = useRef<HTMLHeadingElement>(null)
   if (view.kind === 'none') return null
-  // Retry and the note's Zoom to bar leave with the note: focus stays on the list's heading.
+  // Retry and the note's Zoom in leave with the note: focus stays on the list's heading.
   const keepFocus = (act: () => void) => () => {
     subRef.current?.focus({ preventScroll: true })
     act()
   }
+  const [first, ...others] = view.kind === 'rows' ? view.rows : []
+  const rest = view.kind === 'rows' ? hubV5BarRest(model.chatPerMin, view.rows) : null
   return (
-    <div className="hbk-chats" aria-busy={view.kind === 'loading' || undefined}>
-      <p className="hbk-sub" ref={subRef} tabIndex={-1}><b>Busiest chats</b> · in this bar, by chat a minute</p>
+    <div className="hbk-chats" aria-busy={view.kind === 'loading' || (view.kind === 'rows' && view.missing === 'reading') || undefined}>
+      <h3 className="hv5-vh" ref={subRef} tabIndex={-1}>Busiest chats in this bar</h3>
       {view.kind === 'loading' ? (
-        <ol className="hbk-rows" aria-hidden="true">
-          {Array.from({ length: HUB_V5_BAR_CHATS }, (_, i) => <li key={i} className="hbk-ph" />)}
-        </ol>
-      ) : view.kind === 'rows' ? (
-        <ol className="hbk-rows" key={model.key}>
-          {view.rows.map((m, i) => (
-            <ChatRow key={momentRowKey(m)} m={m} i={i} top={model.hubMoments.has((m.login as string).toLowerCase())} avatars={avatars} />
-          ))}
-        </ol>
-      ) : (
+        <div className="hbk-g" aria-hidden="true">
+          <div className="hbk-hero hbk-hero--wait"><i /></div>
+          <ol className="hbk-rows">
+            {heldPlaces(0)}
+            <li />
+          </ol>
+        </div>
+      ) : first ? (
+        <div className="hbk-g" key={model.key}>
+          <Hero m={first} model={model} art={art} avatars={avatars} />
+          <ol className="hbk-rows">
+            {others.map((m, i) => <ChatRow key={momentRowKey(m)} m={m} i={i} top={model.hubMoments.has((m.login as string).toLowerCase())} most={Math.max(1, first.chatPerMin ?? 0)} avatars={avatars} />)}
+            {view.kind === 'rows' && view.missing ? (
+              <>
+                {view.missing === 'reading' ? heldPlaces(others.length) : null}
+                <li className="hbk-rest hbk-miss">
+                  <span>{view.missing === 'reading' ? 'Loading the missing minutes…' : 'Some minutes are missing.'}</span>
+                  {view.missing === 'failed' ? <button type="button" className="hbk-lk" onClick={keepFocus(onRetry)}>Retry</button> : null}
+                </li>
+              </>
+            ) : rest != null ? (
+              <li className="hbk-rest" style={{ '--i': others.length } as CSSProperties}>
+                <span>All other Twitch chats</span><b className="hbk-v" title="At least this much chat a minute">{model.minutes > 1 ? '≥' : ''}{shortCount(rest)}</b>
+              </li>
+            ) : null}
+          </ol>
+        </div>
+      ) : view.kind === 'note' ? (
         <p className="hbk-none">
           {view.note}
           {view.retry ? <button type="button" className="hbk-lk" onClick={keepFocus(onRetry)}>Retry</button> : null}
-          {view.zoom ? <button type="button" className="hbk-lk" onClick={keepFocus(() => zoom(model))}><HubV5Icon name="zoom" />Zoom to bar</button> : null}
+          {view.zoom ? <button type="button" className="hbk-lk" onClick={keepFocus(() => zoom(model))}><HubV5Icon name="zoom" />Zoom in</button> : null}
         </p>
-      )}
+      ) : null}
     </div>
   )
 }
 
 function Emotes({ model }: { model: HubV5BarCardModel }) {
   const p = model.providers
-  const soFar = model.soFar ? ' so far' : ''
   return (
     <div className="hbk-emo">
-      <p className="hbk-sub"><b>Top emotes</b> · {model.topEmotes.length ? `a minute${soFar}` : model.topEmotesNote}</p>
+      <h3 className="hbk-sub">Top emotes{model.topEmotes.length ? null : <span>: {model.topEmotesNote}</span>}</h3>
       {model.topEmotes.length ? (
         <ol className="hbk-erows">
-          {model.topEmotes.map((emote) => (
-            <li key={emote.key} className="hbk-e" title={emote.title}>
+          {model.topEmotes.map((emote, i) => (
+            <li key={emote.key} className="hbk-e" title={emote.title} style={{ '--i': i } as CSSProperties}>
               <EmoteImage emote={emote} />
               <span className="hbk-en">{emote.name}</span>
-              <span className="hbk-v">{emote.rateText}</span>
+              <span className="hbk-ev"><b>{emote.rateText}</b> a minute</span>
             </li>
           ))}
         </ol>
       ) : null}
       {p ? (
         <p className="hbk-prov" title="The minutes data splits out 7TV only. Twitch, BTTV and FFZ are in other.">
-          7TV <b>{formatHubInt(p.sevenTv)}</b> · other <b>{formatHubInt(p.other)}</b> a minute{soFar}
+          7TV <b>{shortCount(p.sevenTv)}</b>, other <b>{shortCount(p.other)}</b>
         </p>
       ) : null}
     </div>
   )
 }
 
-function Lock({ model, view, onRetry, titleId, avatars }: { model: HubV5BarCardModel; view: ChatsView; onRetry: () => void; titleId: string; avatars?: ReadonlyMap<string, string> }) {
+/** Copies a link to this bar. Where the browser refuses the clipboard, the link itself is shown to copy by hand. */
+function CopyLink({ model }: { model: HubV5BarCardModel }) {
+  const [state, setState] = useState<{ key: string; url: string | null } | null>(null)
+  const shown = state?.key === model.key ? state : null
+  useEffect(() => {
+    if (!state || state.url) return undefined
+    const id = window.setTimeout(() => setState(null), 2000)
+    return () => window.clearTimeout(id)
+  }, [state])
+  const copy = async () => {
+    const url = hubBarLink(window.location.href, model.t)
+    try {
+      await navigator.clipboard.writeText(url)
+      setState({ key: model.key, url: null })
+    } catch {
+      setState({ key: model.key, url })
+    }
+  }
+  const done = shown != null && !shown.url
+  return (
+    <>
+      <button type="button" className="hbk-btn hbk-ib" data-act="link" data-done={done ? '' : undefined} aria-label="Copy a link to this bar" title="Copy a link to this bar" onClick={() => void copy()}>
+        <HubV5Icon name={done ? 'check' : 'link'} />
+      </button>
+      <span className={done ? 'hbk-said' : 'hv5-vh'} role="status">{done ? 'Link copied' : ''}</span>
+      {shown?.url ? <input className="hbk-url" readOnly aria-label="Link to this bar" value={shown.url} autoFocus onFocus={(event) => event.currentTarget.select()} /> : null}
+    </>
+  )
+}
+
+function Lock({ model, view, onRetry, titleId, art, avatars }: { model: HubV5BarCardModel; view: ChatsView; onRetry: () => void; titleId: string; art?: ReadonlyMap<string, string>; avatars?: ReadonlyMap<string, string> }) {
   return (
     <>
       <div className="hbk-h">
-        <span className="hbk-ti">
-          <i className="hbk-mk" aria-hidden="true" />
-          <h2 className="hbk-t" id={titleId}><span className="hv5-vh">Locked bar,</span> {model.title}</h2>
-          <span className="hbk-day">
-            {model.day} · {model.minutes}-min bar{model.soFar ? ' · so far' : ''}{model.gap ? ' · Not measured' : ''}
-          </span>
-          <span className="hbk-step">
-            <button type="button" className="hv5-ib" data-act="prev" aria-label="Previous bar" title="Previous bar" aria-disabled={!canStep(model.t, -1)} onClick={() => step(-1)}><HubV5Icon name="left" /></button>
-            <button type="button" className="hv5-ib" data-act="next" aria-label="Next bar" title="Next bar" aria-disabled={!canStep(model.t, 1)} onClick={() => step(1)}><HubV5Icon name="right" /></button>
-          </span>
-        </span>
+        <h2 className="hbk-t" id={titleId}><span className="hv5-vh">Picked bar,</span> {model.title}</h2>
+        <span className="hbk-day">{model.day}, {model.minutes < 60 ? `${model.minutes}-min` : `${Math.round(model.minutes / 6) / 10}-hour`} bar{model.soFar ? ' so far' : ''}</span>
         <span className="hbk-act">
-          <button type="button" className="hbk-btn hbk-zoom" data-act="zoom" onClick={() => zoom(model)}><HubV5Icon name="zoom" />Zoom to bar</button>
-          <button type="button" className="hbk-btn hbk-clear" data-act="close" title="Clear (Esc)" onClick={clearHubBucketSelection}>
-            Clear<span aria-hidden="true"> ✕</span>
-          </button>
+          <CopyLink model={model} />
+          <button type="button" className="hbk-btn hbk-ib" data-act="prev" aria-label="Previous bar" title="Previous bar" aria-disabled={!canStep(model.t, -1)} onClick={() => step(-1)}><HubV5Icon name="left" /></button>
+          <button type="button" className="hbk-btn hbk-ib" data-act="next" aria-label="Next bar" title="Next bar" aria-disabled={!canStep(model.t, 1)} onClick={() => step(1)}><HubV5Icon name="right" /></button>
+          <ZoomButton model={model} />
+          <button type="button" className="hbk-btn hbk-ib" data-act="close" aria-label="Close" title="Close (Esc)" onClick={clearHubBucketSelection}><HubV5Icon name="x" /></button>
         </span>
       </div>
       {model.gap ? (
@@ -297,10 +390,8 @@ function Lock({ model, view, onRetry, titleId, avatars }: { model: HubV5BarCardM
         </div>
       ) : (
         <>
-          <div className={view.kind === 'none' ? 'hbk-g hbk-g--emotes' : 'hbk-g'}>
-            <Chats model={model} view={view} onRetry={onRetry} avatars={avatars} />
-            <Emotes model={model} />
-          </div>
+          <Chats model={model} view={view} onRetry={onRetry} art={art} avatars={avatars} />
+          <Emotes model={model} />
           {model.notes.length ? <ul className="hbk-notes">{model.notes.map((note) => <li key={note}>{note}</li>)}</ul> : null}
         </>
       )}
@@ -320,9 +411,13 @@ export interface HubV5BarCardProps {
   intervalBucketMinutes?: number
   /** "24-hour history is behind right now": an empty read means the bar isn't in yet. */
   historyBehind?: string | null
+  /** Box art by game, for a listed moment that carries none. */
+  art?: ReadonlyMap<string, string>
+  /** The place under the graph's times; until the graph is drawn the panel stays where it is mounted. */
+  slot?: HTMLElement | null
 }
 
-export function HubV5BarCard({ points, bucketMinutes, moments, avatars, intervalWindow, intervalBucketMinutes, historyBehind }: HubV5BarCardProps) {
+export function HubV5BarCard({ points, bucketMinutes, moments, avatars, intervalWindow, intervalBucketMinutes, historyBehind, art, slot }: HubV5BarCardProps) {
   const selection = useSyncExternalStore(
     hubBucketSelectionStore.subscribe,
     hubBucketSelectionStore.getSnapshot,
@@ -347,16 +442,20 @@ export function HubV5BarCard({ points, bucketMinutes, moments, avatars, interval
       intervalWindow={intervalWindow}
       intervalBucketMinutes={intervalBucketMinutes ?? bucketMinutes}
       behind={Boolean(historyBehind)}
+      art={art}
+      slot={slot ?? null}
     />
   )
 }
 
-function BarCardView({ model, avatars, intervalWindow, intervalBucketMinutes, behind }: {
+function BarCardView({ model, avatars, intervalWindow, intervalBucketMinutes, behind, art, slot }: {
   model: HubV5BarCardModel | null
   avatars?: ReadonlyMap<string, string>
   intervalWindow?: HubApiWindow
   intervalBucketMinutes: number
   behind: boolean
+  art?: ReadonlyMap<string, string>
+  slot: HTMLElement | null
 }) {
   // The unlocked lock stays for its 140 ms fade (0 under reduced motion), so focus can go back to the plot.
   const [prevModel, setPrevModel] = useState(model)
@@ -399,6 +498,21 @@ function BarCardView({ model, avatars, intervalWindow, intervalBucketMinutes, be
     if (model && !wasOpen && card) reveal(card)
     if (!model && wasOpen && card?.contains(document.activeElement)) getHubChartBridge()?.focusPlot?.()
   }, [model])
+
+  // The notch stands under its bar: it slides to a new bar, and keeps to it while the graph moves.
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    const bridge = getHubChartBridge()
+    if (!card || !bridge || t == null || end == null) return undefined
+    const place = (slide: boolean) => {
+      const x = bridge.xOfMs((t + end) / 2)
+      card.toggleAttribute('data-notch', x != null)
+      card.toggleAttribute('data-slide', slide)
+      if (x != null) card.style.setProperty('--hbk-x', `${x}px`)
+    }
+    place(true)
+    return bridge.subscribeFrame(() => place(false))
+  }, [t, end, slot])
 
   useEffect(() => {
     if (!entering) return undefined
@@ -459,7 +573,7 @@ function BarCardView({ model, avatars, intervalWindow, intervalBucketMinutes, be
 
   const state = model ? (entering ? 'enter' : 'open') : 'leave'
   const titleId = 'hv5-hbk-t'
-  return (
+  const panel = (
     <div id="bk" className="hv5-bk" data-hub-bar-card-host="">
       <div className="hv5-vh" aria-live="polite" aria-atomic="true" data-hub-bar-card-live="">{said}</div>
       {shown ? (
@@ -473,9 +587,10 @@ function BarCardView({ model, avatars, intervalWindow, intervalBucketMinutes, be
           data-hub-bar-chats={shown.gap ? 'gap' : view.kind === 'note' ? 'note' : view.kind}
           data-gap={shown.gap ? '' : undefined}
         >
-          <Lock model={shown} view={view} onRetry={read.retry} titleId={titleId} avatars={avatars} />
+          <Lock model={shown} view={view} onRetry={read.retry} titleId={titleId} art={art} avatars={avatars} />
         </section>
       ) : null}
     </div>
   )
+  return slot ? createPortal(panel, slot) : panel
 }

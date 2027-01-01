@@ -1,8 +1,8 @@
 /**
- * The hub activity card (plan §2.3 U6, d3-v2 hub.html #activity) on the
- * shared SpChart core: header row (heading, window seg, series chips,
- * "bars N-min avg", the (i)), the Now/hover readout, the chart with faces at
- * peaks and moment markers as layers, the d3 navigator, and the provider lanes.
+ * The hub activity card (L1, picked 30 Dec) on the shared SpChart core: the
+ * heading and range, three numbers that choose the bars, the site and line key,
+ * then the graph: Twitch stacked on Kick, one line over them, and the streamers
+ * behind the busiest bars standing on them. The navigator sits under it.
  *
  * - Bars sit on the served bucket grid (`activity.bucketMinutes`, clock
  *   aligned); wider bars average whole buckets. No peak caps (F3).
@@ -20,6 +20,8 @@ import {
   buildSpLevels,
   createSpHoverStore,
   createSpViewportStore,
+  navOverview,
+  spanBar,
   type SpChartHandle,
   type SpHit,
   type SpHoverStore,
@@ -29,7 +31,7 @@ import {
   type SpViewportStore,
 } from '@streampulse/pulse-charts/spchart'
 import { spMark } from '@streampulse/pulse-charts/perfMarks'
-import type { HubKickActivity, HubActivityPoint, HubProviderCoverageMap } from '../../../lib/publicHub'
+import type { HubActivityPoint, HubKickActivity, HubProviderCoverageMap, HubUsualPoint } from '../../../lib/publicHub'
 import {
   activityBucketMs,
   assessViewerCoverage,
@@ -37,6 +39,7 @@ import {
   formatActivityWindowLabel,
   hasViewerSample,
   isViewerCoverageQualified,
+  isMeasuredActivityPoint,
   maxConnectedGapMs,
   resolveHubActivityChartState,
 } from '../../../lib/hubActivitySummary'
@@ -56,9 +59,12 @@ import { EmptyState, Skeleton } from './primitives'
 import { HubRangeMenu, type HubActivityRangeControl } from './HubRangeMenuV5'
 import { HubChartNavigator, type HubChartNavigatorPreset } from './HubChartNavigator'
 import { HubToggletip } from './d3/HubToggletip'
-import { HubActivityReadout, type HubReadoutLock, type HubReadoutSeries } from './HubActivityReadout'
-import { HubProviderLanes } from './HubProviderLanes'
-import { hubFacesLayer, hubMarkersLayer } from './HubActivityLayers'
+import { HubActivityKey } from './HubActivityKey'
+import { HubActivityReadout, type HubReadoutLock } from './HubActivityReadout'
+import { hubKickOnGrid } from './hubKickSeries'
+import { hubMarkersLayer } from './HubActivityLayers'
+import { hubBothSites, hubKickGap, hubLineChoices, hubLineFor, hubStack, type HubBarKey, type HubGap, type HubLineKey, type HubSites } from './hubStack'
+import { hubBarsLayer, hubKickHatchLayer, hubLineLayer, hubPeopleLayer, type HubFacePerson } from './HubStackLayers'
 import { buildHubActivitySpModel, type HubActivitySpModel } from './hubActivitySpModel'
 import '../../charts/sp-chart.css'
 import '../../charts/sp-navigator.css'
@@ -75,7 +81,6 @@ export interface HubActivityMomentMarker {
 }
 
 export interface HubActivityChartProps {
-  kick?: HubKickActivity
   points: HubActivityPoint[]
   windowMinutes: number
   channelCount: number
@@ -113,8 +118,6 @@ export interface HubActivityChartProps {
   showProviderOverlay?: boolean
   /** Aggregate provider-completeness assertion from the activity payload. */
   providerTotalsComplete?: boolean
-  /** Lowercase emote name → image URL, for the readout and the peak faces. */
-  emoteImages?: Map<string, string>
   /** `activity.bucketMinutes` from the API: the finest bar. */
   bucketMinutes?: number | null
   /** `activity.providerCoverage` from the API: lower-bound flags for the lanes. */
@@ -125,18 +128,32 @@ export interface HubActivityChartProps {
   onBarsChange?: (bars: HubActivityBars) => void
   /** A saved copy is on screen: the readout's rest time reads "Saved" (S1, 10-28). */
   saved?: boolean
+  /** More plot layers, drawn after the faces and markers (the live wire's bar ring and arrival, VITE_PUBLIC_HUB_WIRE). Keep the array stable. */
+  extraLayers?: readonly SpLayer[]
+  /** Kick's counts for the same range, while the server sends them; without them the graph is Twitch only. */
+  kickActivity?: HubKickActivity | null
+  /** The streamers whose moments stand on the bars. Keep the array stable. */
+  people?: readonly HubFacePerson[]
+  /** Told of the place under the graph's times, where a picked bar's panel opens. */
+  onBarSlot?: (slot: HTMLElement | null) => void
+  /** The usual counts for the same hours, when the server sends them. */
+  usualPoints?: readonly HubUsualPoint[] | null
 }
+
+/** The last bar's delay, its growth, and the figure at the line's end. */
+const ENTRY_MS = 1300
+const NOBODY: readonly HubFacePerson[] = []
 
 export interface HubActivityBars {
   bucketMinutes: number
   levelMinutes: number
 }
 
-export type CoreSeriesKey = 'viewers' | 'chat' | 'emotes'
-
 /** Phone layout (d3-v2 hub.html @media (max-width:719px)). */
 const HUB_CHART_COMPACT_MQ = '(max-width: 719px)'
-const PLOT_HEIGHT = { wide: 420, compact: 300 } as const
+const PLOT_HEIGHT = { wide: 320, compact: 270 } as const
+/** Room over the tallest bar for a face with its name. */
+const FACE_ROOM = { wide: 88, compact: 78 } as const
 const TICK_COLUMN = { wide: 68, compact: 44 } as const
 /**
  * Narrowest view: two served buckets, prod's hub floor (ChartNavigator's
@@ -147,16 +164,10 @@ const TICK_COLUMN = { wide: 68, compact: 44 } as const
 const MIN_VISIBLE_BUCKETS = 2
 /** Marks the plot rows (SpChart's `.spc-plot`, the ancestor of every plot hit target) for specs and audits. */
 const WHEEL_SURFACE_ATTR = 'data-hub-chart-wheel-surface'
-/** pickBarLevel options as the mockup's pickStep: 5 px slots, 0.85 tolerance. */
-const BAR_OPTIONS = { tolerance: 0.85 } as const
+/** About 50 bars across the graph (L1's 30-minute bars on a day), so a bar is wide enough to stand a face on. */
+const barSlotPx = (plotWidth: number) => Math.max(5, Math.min(22, plotWidth / 60))
 /** R5-8 (Aron 2026-10-15): the session page's sliding band marks the selected bar (190 ms; reduced motion jumps). */
 const SEL_SLIDE: SpSelSlide = {}
-const SERIES_KEYS: readonly CoreSeriesKey[] = ['chat', 'emotes', 'viewers']
-const SERIES_CHIP_LABELS: Record<CoreSeriesKey, string> = {
-  chat: 'Chat/min',
-  emotes: 'Emotes/min',
-  viewers: 'Viewers (sample)',
-}
 
 function presetsForBucket(windowMinutes: number, pointCount: number, bucketMinutes: number): HubChartNavigatorPreset[] {
   const durations = windowMinutes <= 30
@@ -263,7 +274,7 @@ export function hubActivityAriaLabel(minutes: number): string {
 
 /** The (i) under "About this chart" (d3-v2 hub.js barText). */
 export function hubActivityTip(bucketMinutes: number, step: number): string {
-  return `Tracked channels only. Each interval is ${bucketMinutes} minutes; ${step <= 1 ? 'one bar each.' : `bars average ${step}.`}`
+  return `Counts only the channels we track. Each bar covers ${bucketMinutes * Math.max(1, step)} minutes.`
 }
 
 /** The navigator's zoomed heading (d3-v2 shared.js spanLabel). */
@@ -312,49 +323,21 @@ function levelAt(levels: readonly SpBarLevel[], minutes: number): SpBarLevel | n
 /* ---------- header ---------- */
 
 interface HeaderProps {
-  kickToggle?: { visible: boolean; toggle: () => void; complete: boolean }
   windowMinutes: number
   rangeControl?: HubActivityRangeControl
-  series?: HubReadoutSeries
-  onToggleSeries?: (key: CoreSeriesKey) => void
   bucketMinutes?: number
   levelMinutes?: number
   onOpenMeasured?: () => void
 }
 
-function HubActivityHeader({ kickToggle, windowMinutes, rangeControl, series, onToggleSeries, bucketMinutes, levelMinutes, onOpenMeasured }: HeaderProps) {
+function HubActivityHeader({ windowMinutes, rangeControl, bucketMinutes, levelMinutes, onOpenMeasured }: HeaderProps) {
   const step = bucketMinutes && levelMinutes ? Math.max(1, Math.round(levelMinutes / bucketMinutes)) : 1
   return (
     <div className="rh hx-chart-summary" data-hub-activity-header="">
-      <h2>{hubActivityHeading(windowMinutes)}</h2>
+      <h2 aria-label={hubActivityHeading(windowMinutes)}>Activity</h2>
       {rangeControl ? <HubRangeMenu control={rangeControl} /> : null}
-      {series && onToggleSeries ? (
-        <div className="toggles hx-chart-series-labels" role="group" aria-label="Series">
-          {SERIES_KEYS.map((key) => (
-            <button
-              key={key}
-              type="button"
-              className="tg"
-              data-hub-series-chip=""
-              data-s={key}
-              aria-pressed={series[key]}
-              onClick={() => onToggleSeries(key)}
-            >
-              <i className={`sw ${key}`} aria-hidden="true" />
-              {kickToggle && key === 'chat' ? 'Twitch chat/min' : SERIES_CHIP_LABELS[key]}
-            </button>
-          ))}
-          {kickToggle && (
-            <button type="button" className="tg" aria-pressed={kickToggle.visible} onClick={kickToggle.toggle}
-              title={kickToggle.complete ? 'Kick messages per minute' : 'Kick counts may be incomplete'}>
-              <i className="sw kick" aria-hidden="true" />Kick chat/min
-            </button>
-          )}
-        </div>
-      ) : null}
       {bucketMinutes && levelMinutes ? (
         <>
-          <span className="meta" data-hub-bars-note="">bars {levelMinutes}-min avg</span>
           <span className="hub-act-info">
             <HubToggletip label="About this chart" tip={hubActivityTip(bucketMinutes, step)} onOpenMeasured={onOpenMeasured} />
           </span>
@@ -370,13 +353,12 @@ interface NavigatorHostProps {
   model: HubActivitySpModel
   store: SpViewportStore
   windowMinutes: number
-  levelMinutes: number
   minVisibleCount: number
   wheelSurfaceRef: RefObject<HTMLElement | null>
   wheelAnchor: () => Element | null
 }
 
-function HubActivityNavigator({ model, store, windowMinutes, levelMinutes, minVisibleCount, wheelSurfaceRef, wheelAnchor }: NavigatorHostProps) {
+function HubActivityNavigator({ model, store, windowMinutes, minVisibleCount, wheelSurfaceRef, wheelAnchor }: NavigatorHostProps) {
   const target = useSyncExternalStore(store.subscribeTarget, store.getTarget, store.getTarget)
   const { startMs } = model.data
   const startLabel = navigatorTimeLabel(startMs + target.startIndex * model.bucketMs, windowMinutes)
@@ -384,9 +366,12 @@ function HubActivityNavigator({ model, store, windowMinutes, levelMinutes, minVi
   const visibleMinutes = (target.endIndex - target.startIndex + 1) * model.bucketMinutes
   const presets = useMemo(() => presetsForBucket(windowMinutes, model.count, model.bucketMinutes), [windowMinutes, model.count, model.bucketMinutes])
   const onReset = useCallback(() => store.setTarget({ startIndex: 0, endIndex: store.getCount() - 1 }, { animate: true }), [store])
+  const phone = useHubChartCompact()
+  const overview = useMemo(() => navOverview(model.data, phone ? 90 : 240), [model.data, phone])
   return (
     <HubChartNavigator
       variant="d3"
+      overview={overview}
       viewportSource={store}
       pointCount={model.count}
       startIndex={target.startIndex}
@@ -401,10 +386,11 @@ function HubActivityNavigator({ model, store, windowMinutes, levelMinutes, minVi
       minVisibleCount={minVisibleCount}
       onChange={noop}
       onReset={onReset}
-      fullRangeLabel={`Full ${hubActivityWindowShort(windowMinutes)}`}
+      fullRangeLabel={`Last ${hubActivityWindowLong(windowMinutes)}`}
       zoomedRangeLabel={hubSpanLabel(visibleMinutes)}
-      unitLabel={`${model.bucketMinutes}-min buckets`}
-      readoutNote={`bars ${levelMinutes}-min`}
+      // The header already says how many minutes a bar covers, so the counts are for a screen reader only.
+      unitLabel={`${model.bucketMinutes}-minute intervals in view`}
+      readoutCount="screen-reader"
     />
   )
 }
@@ -414,25 +400,58 @@ function noop() {}
 /* ---------- the ready card ---------- */
 
 interface ReadyProps {
-  kick?: HubKickActivity
+  /** The shown sites added up: what the bars, the line and the numbers read. */
   model: HubActivitySpModel
+  /** Each site on its own, on the same bars. */
+  twitch: HubActivitySpModel
+  kick: HubActivitySpModel | null
+  sites: HubSites
+  onSites: (next: HubSites) => void
+  people: readonly HubFacePerson[]
+  onBarSlot?: (slot: HTMLElement | null) => void
+  usualFor: (bars: HubBarKey) => ArrayLike<number> | null
   windowMinutes: number
   rangeControl?: HubActivityRangeControl
   annotationLane?: ReactNode
   externalBucketT: number | null
   onBucketHover?: (bucketT: number | null) => void
   momentMarkers?: HubActivityMomentMarker[]
-  emoteImages?: Map<string, string>
   onOpenMeasured?: () => void
   onBarsChange?: (bars: HubActivityBars) => void
   saved?: boolean
+  extraLayers?: readonly SpLayer[]
 }
 
-function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotationLane, externalBucketT, onBucketHover, momentMarkers, emoteImages, onOpenMeasured, onBarsChange, saved = false }: ReadyProps) {
+/** Where a picked bar's panel opens. The wheel scrolls the page over it, as over any other text. */
+function BarSlot({ onSlot }: { onSlot: (slot: HTMLElement | null) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const slot = ref.current!
+    const stop = (event: Event) => event.stopPropagation()
+    slot.addEventListener('wheel', stop, { passive: true })
+    onSlot(slot)
+    return () => {
+      slot.removeEventListener('wheel', stop)
+      onSlot(null)
+    }
+  }, [onSlot])
+  return <div ref={ref} className="hub-bar-slot" />
+}
+
+function HubActivityReady({ model, twitch, kick, sites, onSites, people, usualFor, windowMinutes, rangeControl, annotationLane, externalBucketT, onBucketHover, momentMarkers, onOpenMeasured, onBarsChange, saved = false, extraLayers, onBarSlot }: ReadyProps) {
+  // Kick alone: the server keeps no viewers or streams for its bars, so the graph shows chat and emotes only and no bar opens.
+  const kickOnly = !sites.twitch
   const compact = useHubChartCompact()
   const plotHeight = compact ? PLOT_HEIGHT.compact : PLOT_HEIGHT.wide
   const tickColumn = compact ? TICK_COLUMN.compact : TICK_COLUMN.wide
-  const [series, setSeries] = useState<HubReadoutSeries>({ chat: true, emotes: true, viewers: true })
+  const [pickedBars, setPickedBars] = useState<HubBarKey>('chat')
+  const [pickedLine, setPickedLine] = useState<HubLineKey>('viewers')
+  const hasViewers = model.peakViewers != null
+  const bars: HubBarKey = pickedBars === 'viewers' && !hasViewers ? 'chat' : pickedBars
+  const usual = useMemo(() => usualFor(bars), [usualFor, bars])
+  const lines = useMemo(() => hubLineChoices(bars, { viewers: hasViewers, usual: usual != null }), [bars, hasViewers, usual])
+  const line = hubLineFor(pickedLine, lines)
+  const stack = useMemo(() => hubStack(model, bars, line, usual), [model, bars, line, usual])
   // Buckets per bar at the settled level (onLevel fires when it changes); a new bucket length keeps it.
   const [levelStep, setLevelStep] = useState(1)
   const levelMinutes = levelStep * model.bucketMinutes
@@ -529,6 +548,11 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
 
   // The chart bridge for the card (U7) and Latest moments (U4).
   useEffect(() => {
+    /** First and last sample of [startMs, endMs): the view's end is a sample it shows, not the one after it. */
+    const samplesIn = (startMs: number, endMs: number) => {
+      const { startMs: first, stepMs } = modelRef.current.data
+      return [Math.round((startMs - first) / stepMs), Math.round((endMs - first) / stepMs) - 1] as const
+    }
     const dispose = setHubChartBridge({
       subscribeFrame(listener) {
         const chart = chartRef.current
@@ -545,11 +569,13 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
       plotElement: () => plotBoxRef.current,
       stepBar: stepFrom,
       zoomToMs(startMs, endMs) {
-        const data = modelRef.current.data
-        const a = Math.round((startMs - data.startMs) / data.stepMs)
-        const b = Math.round((endMs - data.startMs) / data.stepMs)
-        if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return
-        store.setTarget({ startIndex: Math.max(0, a), endIndex: Math.min(store.getCount() - 1, b) }, { animate: true })
+        const [from, to] = samplesIn(startMs, endMs)
+        if (to >= from) store.setTarget({ startIndex: Math.max(0, from), endIndex: Math.min(store.getCount() - 1, to) }, { animate: true })
+      },
+      canZoomToMs(startMs, endMs) {
+        const [from, to] = samplesIn(startMs, endMs)
+        const target = store.getTarget()
+        return target.endIndex - target.startIndex > Math.max(MIN_VISIBLE_BUCKETS - 1, to - from)
       },
       focusPlot() {
         chartRef.current?.plotElement()?.focus({ preventScroll: true })
@@ -578,13 +604,16 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
   // chart has no bar for (a gap picked by Show on chart) still holds the row, with its numbers not measured. A poll
   // that grows or trims the locked bar re-selects it below, and a lock that moves takes a keyboard or touch cursor
   // off its old bar, so the row and the lock always name the same bar.
+  // Trimmer: a dragged range holds the row with its own averages
+  const [range, setRange] = useState<{ startMs: number; endMs: number } | null>(null)
   const locked: HubReadoutLock | null = useMemo(() => {
+    if (range) return { ...range, bar: spanBar(model.data, range.startMs, range.endMs), range: true }
     if (!selection) return null
     const level = levelAt(levels, selection.barMinutes)
     const slot = level?.buckets.find((b) => b.startMs <= selection.t && selection.t < b.startMs + level.slotMs)
     const bar = level && slot ? barAt(model.data, level, slot.from) : null
     return { startMs: selection.t, endMs: selection.endT, bar: bar && bar.startMs === selection.t ? bar : null }
-  }, [selection, levels, model.data])
+  }, [range, selection, levels, model.data])
 
   // Show on chart (a page-picked bucket): select it as 'latest'; the pan follows below.
   useEffect(() => {
@@ -629,6 +658,7 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
 
   // A bar the pointer or keyboard cursor rests on for 250 ms: the page reads its busiest chats before the click (L1, 11-02).
   useEffect(() => {
+    if (kickOnly) return
     let timer: ReturnType<typeof setTimeout> | undefined
     let last: string | null = null
     const off = hover.subscribe(() => {
@@ -643,12 +673,16 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
       clearTimeout(timer)
       off()
     }
-  }, [hover])
+  }, [hover, kickOnly])
 
   const onBarClick = useCallback((hit: SpHit) => {
     const bar = hit.bar
     if (!bar) return
     toggleHubBucket({ t: bar.startMs, endT: bar.endMs, barMinutes: hit.levelMinutes, source: hit.source === 'keyboard' ? 'keyboard' : 'bar' })
+  }, [])
+  const onClearRange = useCallback(() => {
+    chartRef.current?.clearRange()
+    chartRef.current?.plotElement()?.focus({ preventScroll: true })
   }, [])
   const onEscape = useCallback(() => {
     escapeHubBucketSelection()
@@ -672,12 +706,13 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
   }, [levels, levelMinutes])
 
   // A lock that moves (‹ ›, ←/→ while locked, Clear, Esc) takes a keyboard or touch cursor off the bar it was left on,
-  // so the readout shows the lock at rest, or Now. A pointer keeps its hover: it is still over the plot.
+  // so the readout shows the lock at rest, or Now. Zoom in counts: the lock keeps its start and gets shorter, and a tap's
+  // line and time would stay in the middle of the old bar. A pointer keeps its hover: it is still over the plot.
   useEffect(() => hubBucketSelectionStore.subscribe(() => {
     const hit = hover.get()
     if (!hit || hit.source === 'pointer') return
     const selection = hubBucketSelectionStore.getSnapshot().selection
-    if (!selection || hit.bar?.startMs !== selection.t) hover.set(null)
+    if (!selection || hit.bar?.startMs !== selection.t || hit.bar.endMs !== selection.endT) hover.set(null)
   }), [hover])
 
   // With a card open, left and right on the plot step to the next bar (the mockup's card keys); otherwise they move the cursor.
@@ -691,63 +726,70 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
     if (next) selectHubBucket({ ...next, source: 'keyboard' })
   }, [stepFrom])
 
-  const toggleSeries = useCallback((key: CoreSeriesKey) => {
-    setSeries((current) => {
-      const next = { ...current, [key]: !current[key] }
-      // At least one series stays on.
-      return next.chat || next.emotes || next.viewers ? next : current
-    })
+  const heldRange = locked?.bar ? { from: locked.bar.fromIndex, to: locked.bar.toIndex } : null
+  const kickGap = useMemo(() => (kick && sites.kick ? hubKickGap(twitch, kick) : { gap: null, since: null }), [kick, sites.kick, twitch])
+  // To the missing hours: the view moves there and the first bar that missed the most of it is picked, so the hatch and "not counted" are on screen.
+  const onGap = useCallback((gap: HubGap) => {
+    const level = levelAt(levelsRef.current, levelMinutesRef.current)
+    const missed = (b: { startMs: number }) => Math.min(b.startMs + level!.slotMs, gap.endMs) - Math.max(b.startMs, gap.startMs)
+    const bucket = level?.buckets.reduce<(typeof level.buckets)[number] | null>((best, b) => (missed(b) > (best ? missed(best) : 0) ? b : best), null)
+    const bar = level && bucket ? barAt(modelRef.current.data, level, bucket.from) : null
+    if (level && bar) selectHubBucket({ t: bar.startMs, endT: bar.endMs, barMinutes: level.slotMs / 60_000, source: 'latest' })
   }, [])
 
   const markerInputs = useMemo(
     () => (momentMarkers ?? []).map((marker) => ({ key: marker.key, ms: marker.at ?? marker.bucketT })).filter((marker) => Number.isFinite(marker.ms)),
     [momentMarkers],
   )
-  const [showKick, setShowKick] = useState(true)
-  const kickLine = useMemo<SpLayer | null>(() => {
-    if (!kick || kick.bucketMinutes !== model.bucketMinutes) return null
-    const rates = new Map(kick.points.map(p => [p.t, p.chat / kick.bucketMinutes]))
-    const samples = Array.from(model.data.chat, (_, i) => rates.get(model.data.startMs + i * model.data.stepMs))
-    if (!samples.some(v => v != null)) return null
-    return {
-      id: 'kick-chat', panel: 'rates', mode: 'scaled',
-      ratesMax: samples.reduce<number>((max, value) => Math.max(max, value ?? 0), 0),
-      render(ctx) {
-        const level = levels.find(l => l.step === ctx.level.step)
-        if (!level) return null
-        let path = ''
-        let last = -1
-        for (const { from, to } of level.buckets) {
-          let sum = 0
-          for (let i = from; i < to; i++) sum += samples[i] ?? NaN
-          if (!Number.isFinite(sum) || to <= from) continue
-          path += (from === last ? 'L' : 'M') + (from + to) / 2 + ' ' + ctx.yRates(sum / (to - from))
-          last = to
-        }
-        return path ? <path data-hub-kick-line="chat" d={path} fill="none" vectorEffect="non-scaling-stroke" aria-hidden="true" /> : null
-      },
-    }
-  }, [kick, model, levels])
-  const layers = useMemo(
-    () => [showKick && series.chat ? kickLine : null, series.emotes ? hubFacesLayer(model, levels, emoteImages) : null, hubMarkersLayer(markerInputs)].filter((layer): layer is SpLayer => layer != null),
-    [model, levels, emoteImages, markerInputs, series.emotes, showKick, series.chat, kickLine],
+  // The chart's own levels for what the bars show (chat, emotes or viewers, the shown sites added up).
+  const barLevels = useMemo(
+    () => buildSpLevels(stack.data, 0, Math.max(1, Math.round((model.bucketMinutes * 60_000) / model.data.stepMs))),
+    [stack.data, model.bucketMinutes, model.data.stepMs],
   )
-  const chartSeries = useMemo(() => ({ chat: series.chat, emotes: series.emotes, viewers: series.viewers }), [series])
-  const frame = useCallback(() => chartRef.current?.frame() ?? null, [])
+  const pickedSpan = useMemo(() => (locked ? { startMs: locked.startMs, endMs: locked.endMs } : null), [locked?.startMs, locked?.endMs]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Faces are for chat and emotes bars: a moment is a chat peak, not a viewer peak.
+  const shownPeople = kickOnly || bars === 'viewers' ? NOBODY : people
+  const layers = useMemo(
+    () => [
+      hubBarsLayer({ levels: barLevels, kick: sites.kick ? kick : null, sites, bars, picked: pickedSpan, people: shownPeople }),
+      sites.twitch && sites.kick && kick && bars !== 'viewers' ? hubKickHatchLayer(levels, kick) : null,
+      line !== 'off' && stack.line ? hubLineLayer({ levels: barLevels, real: stack.line, latest: model.latest?.index ?? null, line, coverage: model.data.coverage, hover, picked: pickedSpan }) : null,
+      hubPeopleLayer(barLevels, shownPeople, pickedSpan),
+      hubMarkersLayer(markerInputs),
+      ...(extraLayers ?? []),
+    ].filter((layer): layer is SpLayer => layer != null),
+    [barLevels, levels, kick, sites, bars, line, stack.line, model.data.coverage, model.latest?.index, hover, pickedSpan, shownPeople, markerInputs, extraLayers],
+  )
+  const chartSeries = useMemo(() => ({ chat: true, emotes: false, viewers: false, overlay: line !== 'off' }), [line])
   const wheelAnchor = useCallback(() => plotBoxRef.current, [])
+  const barOptions = useMemo(() => ({ tolerance: 0.85, minSlotPx: barSlotPx(plotWidth) }), [plotWidth])
 
-  // The wheel zooms over the graph only (plot, time axis, navigator): over the header,
-  // readout and provider lanes it scrolls the page (Aron 2026-10-15).
+  // The entry plays when the graph is first drawn and when its bars or line change, never on a poll, a zoom or a pick.
+  const entry = useRef<{ bars: HubBarKey; line: HubLineKey; n: number } | null>(null)
+  useLayoutEffect(() => {
+    const stackEl = stackRef.current
+    const last = entry.current
+    if (!stackEl || (last && last.bars === bars && last.line === line)) return
+    const n = (last?.n ?? 1) + 1
+    stackEl.dataset.enter = `${last && last.bars === bars ? 'line' : 'bars'}${n % 2}`
+    entry.current = { bars, line, n }
+    setTimeout(() => { if (entry.current?.n === n) delete stackEl.dataset.enter }, ENTRY_MS)
+  }, [bars, line])
+
+  // The wheel zooms over the graph only (plot, time axis, navigator): over the header
+  // and readout it scrolls the page (Aron 2026-10-15).
   const navigator = (
-    <HubActivityNavigator
-      model={model}
-      store={store}
-      windowMinutes={windowMinutes}
-      levelMinutes={levelMinutes}
-      minVisibleCount={minVisibleCount}
-      wheelSurfaceRef={stackRef}
-      wheelAnchor={wheelAnchor}
-    />
+    <>
+      {onBarSlot ? <BarSlot onSlot={onBarSlot} /> : null}
+      <HubActivityNavigator
+        model={model}
+        store={store}
+        windowMinutes={windowMinutes}
+        minVisibleCount={minVisibleCount}
+        wheelSurfaceRef={stackRef}
+        wheelAnchor={wheelAnchor}
+      />
+    </>
   )
 
   return (
@@ -755,36 +797,39 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
       <HubActivityHeader
         windowMinutes={windowMinutes}
         rangeControl={rangeControl}
-        series={series}
-        kickToggle={kickLine && kick && series.chat ? { visible: showKick, toggle: () => setShowKick(v => !v), complete: kick.complete } : undefined}
-        onToggleSeries={toggleSeries}
         bucketMinutes={model.bucketMinutes}
         levelMinutes={levelMinutes}
         onOpenMeasured={onOpenMeasured}
       />
-      <HubActivityReadout model={model} hover={hover} series={series} emoteImages={emoteImages} saved={saved} locked={locked} />
+      <HubActivityReadout model={model} kick={sites.twitch && sites.kick ? kick : null} hover={hover} bars={bars} onBars={setPickedBars} noViewers={kickOnly} usual={line === 'usual' ? usual : null} saved={saved} locked={locked} onClearRange={onClearRange} />
+      <HubActivityKey twitch={twitch} kick={kick} sites={sites} onSites={onSites} bars={bars} line={line} lines={lines} onLine={setPickedLine} hover={hover} held={heldRange} gap={kickGap.gap} since={kickGap.since} onGap={onGap} />
       {annotationLane}
-      <div ref={stackRef} className="hx-plot-stack hub-act-stack" data-hub-chart-state="ready" data-hub-chart-wheel-zone="" onKeyDownCapture={onPlotKeyCapture}>
+      <div ref={stackRef} className="hx-plot-stack hub-act-stack" data-hub-chart-state="ready" data-hub-bars={bars} data-hub-line={line} data-hub-chart-wheel-zone="" onKeyDownCapture={onPlotKeyCapture}>
         <SpChart
           ref={chartRef}
-          data={model.data}
+          data={stack.data}
           viewport={store}
           hover={hover}
           series={chartSeries}
-          barOptions={BAR_OPTIONS}
+          barOptions={barOptions}
           fixedLevelMinutes={model.bucketMinutes}
           plotHeight={plotHeight}
+          ratesHead={FACE_ROOM[compact ? 'compact' : 'wide']}
+          dimOutside={false}
           density="hub"
           tickColumnPx={tickColumn}
           alignMs={0}
-          ariaLabel={hubActivityAriaLabel(windowMinutes)}
+          ariaLabel={`${kickOnly ? 'Kick. ' : ''}${hubActivityAriaLabel(windowMinutes)}${sites.kick && kick && bars !== 'viewers' ? ` Green line shows Kick ${bars === 'chat' ? 'messages' : 'emotes'} per minute.` : ''}`}
           selected={selected}
           selSlide={SEL_SLIDE}
           layers={layers}
           navigator={navigator}
-          onBarClick={onBarClick}
+          onBarClick={kickOnly ? undefined : onBarClick}
           onLevel={onLevel}
           onEscape={onEscape}
+          dragPick="always"
+          onRangeStart={clearHubBucketSelection}
+          onRange={setRange}
         />
         {/* Box-only hooks: the exact plot box (bridge bounds, wheel anchor) and the time-axis row. */}
         <div
@@ -796,7 +841,6 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
         />
         <div className="hub-act-hook hx-axis" aria-hidden="true" style={{ top: plotHeight, width: plotWidth, height: 22 }} />
       </div>
-      <HubProviderLanes model={model} plotWidth={plotWidth} frame={frame} />
     </>
   )
 }
@@ -813,7 +857,6 @@ function StateBox({ state, className, children }: { state: string; className?: s
 
 export function HubActivityChart({
   points,
-  kick,
   windowMinutes,
   livePoolViewerSum,
   emptyTitle,
@@ -826,12 +869,16 @@ export function HubActivityChart({
   accentBucketT,
   onBucketHover,
   momentMarkers,
-  emoteImages,
   bucketMinutes,
   providerCoverage,
   onOpenMeasured,
   onBarsChange,
   saved,
+  extraLayers,
+  kickActivity,
+  people = NOBODY,
+  onBarSlot,
+  usualPoints,
 }: HubActivityChartProps) {
   // A new window drops the selection (it belongs to the old grid); so does leaving the page.
   const windowRef = useRef(windowMinutes)
@@ -850,6 +897,40 @@ export function HubActivityChart({
     () => (chartState === 'ready' ? buildHubActivitySpModel(points, windowMinutes, { bucketMinutes, providerCoverage }) : null),
     [chartState, points, windowMinutes, bucketMinutes, providerCoverage],
   )
+  // Kick on the same bars as the graph; none when the server sends none, or counts it on other bars.
+  const kickPoints = useMemo(() => (model && kickActivity ? hubKickOnGrid(points, kickActivity, model.bucketMinutes) : null), [model, kickActivity, points])
+  const kick = useMemo(
+    () => (kickPoints && model ? buildHubActivitySpModel(kickPoints, windowMinutes, { bucketMinutes: model.bucketMinutes }) : null),
+    [kickPoints, model, windowMinutes],
+  )
+  const [picked, setPicked] = useState<HubSites>({ twitch: true, kick: true })
+  const sites = useMemo<HubSites>(() => (kick ? picked : { twitch: true, kick: false }), [kick, picked])
+  const kickOnly = !sites.twitch
+  const shown = useMemo(() => {
+    if (!model || !kick || !kickPoints || !sites.kick) return model
+    if (!sites.twitch) return kick
+    return buildHubActivitySpModel(hubBothSites(points, kickPoints), windowMinutes, { bucketMinutes: model.bucketMinutes, providerCoverage })
+  }, [model, kick, kickPoints, sites, points, windowMinutes, providerCoverage])
+  const onSites = useCallback((next: HubSites) => {
+    // a locked bar's card lists Twitch streams
+    if (!next.twitch) clearHubBucketSelection()
+    setPicked(next)
+  }, [])
+  // Usual is on offer only when every site in the bars has it: a part of the bar must not be compared with the whole.
+  const kickUsual = kickActivity?.usual
+  const usualFor = useCallback((bars: HubBarKey): ArrayLike<number> | null => {
+    if (!model) return null
+    const from = [sites.twitch ? usualPoints ?? null : undefined, sites.kick && bars !== 'viewers' ? kickUsual ?? null : undefined].filter((list) => list !== undefined)
+    if (!from.length || from.some((list) => !list?.length)) return null
+    const maps = from.map((list) => ({ kick: list === kickUsual, at: new Map(list!.map((point) => [point.t, point])) }))
+    const values = Float64Array.from({ length: model.count }, (_, i) => {
+      let sum = 0
+      // a bar Kick was not counted on is Twitch's alone, and so is its usual
+      for (const map of maps) if (!map.kick || !sites.twitch || kick?.data.coverage[i] !== 2) sum += map.at.get(model.data.startMs + i * model.bucketMs)?.[bars] ?? Number.NaN
+      return bars === 'viewers' ? sum : sum / model.bucketMinutes
+    })
+    return values.some((value) => value > 0) ? values : null
+  }, [usualPoints, kickUsual, model, kick, sites])
   const header = <HubActivityHeader windowMinutes={windowMinutes} rangeControl={rangeControl} />
 
   if (loading) {
@@ -897,19 +978,19 @@ export function HubActivityChart({
         {annotationLane}
         <StateBox state="unavailable">
           <EmptyState icon={<Activity aria-hidden="true" />}>
-            <strong>Activity payload unavailable</strong> — {dataIssue} The chart is withheld until the served window and timestamps agree.
+            <strong>This chart can’t be shown right now</strong> — its times don’t match the range you picked. It comes back when they do.
           </EmptyState>
         </StateBox>
       </>
     )
   }
 
-  if (chartState !== 'ready' || !model) {
+  if (chartState !== 'ready' || !model || !shown) {
     const state = chartState === 'ready' ? 'unmeasured' : chartState
     const title = state === 'unmeasured' ? emptyTitle ?? 'No measured activity in this window' : 'Measured activity is quiet'
     const description = state === 'unmeasured'
-      ? emptyDescription ?? 'The backend has not supplied usable viewer, chat, or emote buckets for the served window.'
-      : 'The served buckets are measured, but viewer, chat, and emote counts are all zero.'
+      ? emptyDescription ?? 'No viewers, chat or emotes were recorded in this window.'
+      : 'We counted this window, and viewers, chat and emotes were all zero.'
     return (
       <>
         {header}
@@ -925,18 +1006,24 @@ export function HubActivityChart({
 
   return (
     <HubActivityReady
+      model={shown}
+      twitch={model}
       kick={kick}
-      model={model}
+      sites={sites}
+      onSites={onSites}
+      people={people}
+      onBarSlot={onBarSlot}
+      usualFor={usualFor}
       windowMinutes={windowMinutes}
       rangeControl={rangeControl}
       annotationLane={annotationLane}
-      externalBucketT={selectedBucketT ?? accentBucketT ?? null}
+      externalBucketT={kickOnly ? null : selectedBucketT ?? accentBucketT ?? null}
       onBucketHover={onBucketHover}
-      momentMarkers={momentMarkers}
-      emoteImages={emoteImages}
+      momentMarkers={kickOnly ? undefined : momentMarkers}
       onOpenMeasured={onOpenMeasured}
       onBarsChange={onBarsChange}
       saved={saved}
+      extraLayers={kickOnly ? undefined : extraLayers}
     />
   )
 }

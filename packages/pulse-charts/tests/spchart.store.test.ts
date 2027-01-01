@@ -96,6 +96,23 @@ describe('createSpViewportStore', () => {
     expect(store.getVisual()).toBe(visual)
   })
 
+  it("a jump's own tweenMs sets that tween only (★5A, the range presets: 240 ms)", () => {
+    const { store, frame, run } = harness({ count: 1000 })
+    store.setTarget({ startIndex: 400, endIndex: 599 }, { animate: true, tweenMs: 240 })
+    frame(120)
+    expect(store.getVisual().startIndex).toBeCloseTo(400 * SP_EASE(0.5), 6)
+    frame(80)
+    // 200 ms in: still on its way
+    expect(store.getVisual().startIndex).toBeLessThan(400)
+    frame(40)
+    expect(store.getVisual()).toEqual({ startIndex: 400, endIndex: 599 })
+    run()
+    // the next jump without one is the store's 200 ms again
+    store.setTarget({ startIndex: 0, endIndex: 999 }, { animate: true })
+    frame(100)
+    expect(store.getVisual().startIndex).toBeCloseTo(400 - 400 * SP_EASE(0.5), 6)
+  })
+
   it('continuous input follows (tau 36 ms) and settles once per gesture', () => {
     const { store, log, frame, run, pending } = harness({ count: 5000 })
     let s = 1000

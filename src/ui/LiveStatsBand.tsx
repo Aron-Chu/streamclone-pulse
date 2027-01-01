@@ -1,7 +1,6 @@
 import { t, uiLanguage } from './uiText.ts'
 import { ChartLineSwitches, formatNumber } from './StreamActivityChartHeader.tsx'
 import { useContext, useEffect, useId, useMemo, useRef, useState, useCallback } from 'react'
-import { pulseHubHref } from './PulseActionBar.tsx'
 import type { CSSProperties, ReactNode } from 'react'
 import { PanelLeavesContext } from './panelLeaves.ts'
 import {
@@ -69,7 +68,6 @@ import {
 } from './extensionChartAdapter.ts'
 import { firstViewerOffsetSeconds, firstActiveRollupOffset, isUnrecordedMinute, minuteEmoteTotal } from './chartRollupUtils.ts'
 import { LiveMetricIcon } from './liveMetricIcons.tsx'
-import { emoteSyncStatusLabel, emoteSyncStatusTone } from './emoteSync.ts'
 import { overlayTextLinkButton } from './momentReasonStyles.ts'
 import { PulseSectionCard } from './PulseSectionCard.tsx'
 import { resolveMostReactedHeat, sortLiveHeatPoints } from './mostReacted.ts'
@@ -146,40 +144,33 @@ export interface LiveStatsBandProps {
   usualViewers?: number | null
   /** Marketing landing — read-only panel with no navigation or chart pinning. */
   demoMode?: boolean
-  /** 1c-E (Clip button board, 10 Dec): the Hub link sits at the chart's foot, since the bar gave its place to Clip. */
-  hubRow?: boolean
   /** Over the minute card: where the viewer came from, on a replay of a stream still live. */
   arrivalNote?: ReactNode
 }
 
 const CONFIDENCE_STYLES: Record<
   LiveConfidenceState,
-  { background: string; border: string; color: string }
+  { background: string; color: string }
 > = {
   Synced: {
     background: 'rgba(16, 185, 129, 0.15)',
-    border: 'rgba(52, 211, 153, 0.3)',
     color: ink('#6ee7b7'),
   },
   Collecting: {
-    background: 'rgba(139, 92, 246, 0.15)',
-    border: 'rgba(167, 139, 250, 0.3)',
+    background: 'rgba(255, 255, 255, 0.12)',
     color: ink('#c4b5fd'),
   },
   'Waiting for first minute': {
     background: 'rgba(245, 158, 11, 0.15)',
-    border: 'rgba(251, 191, 36, 0.3)',
     color: ink('#fcd34d'),
   },
   'Stats only': {
     background: tone('rgba(113, 113, 122, 0.15)'),
-    border: tone('rgba(161, 161, 170, 0.3)'),
-    color: ink('#a78bfa'),
+    color: '#d2d2d4',
   },
 }
 
-function formatSignedDelta(delta: number | null): string {
-  if (delta === null) return '—'
+function formatSignedDelta(delta: number): string {
   if (delta === 0) return '0'
   return delta > 0 ? `+${delta.toLocaleString()}` : `-${Math.abs(delta).toLocaleString()}`
 }
@@ -449,7 +440,6 @@ export function LiveStatsBand({
   liveMetadata = null,
   usualViewers = null,
   demoMode = false,
-  hubRow = false,
   arrivalNote,
 }: LiveStatsBandProps) {
   const statsInput = useMemo(
@@ -799,10 +789,8 @@ export function LiveStatsBand({
     setFocusedSeriesKey(current => (current === seriesKey ? null : seriesKey))
   }, [])
 
-  const emoteSyncTone = emoteSyncStatusTone(payload.emoteSync)
   // The raw minutes chat's avg · 5m reads, not the chart's merged buckets.
   const emoteAvg5m = useMemo(() => emoteAveragesFromRollups(extensionRollupsForDerivation(payload), 5), [payload])
-  const emoteSyncLabel = emoteSyncStatusLabel(payload.emoteSync)
   const selectedOffsetSeconds = selectedRollup?.offsetSeconds ?? null
 
   const chartGames = useMemo(
@@ -1192,7 +1180,8 @@ export function LiveStatsBand({
   const emoteMetaLine = (() => {
     if (stats.hasProviderSplit) {
       return stats.emoteProviderRates
-        .map(rate => `${rate.provider === 'Other' ? t('Other') : rate.provider} ${formatNumber(rate.perMinute)}`)
+        // A no-break space, so a second line starts at a name and never at its number.
+        .map(rate => `${rate.provider === 'Other' ? t('Other') : rate.provider}\u00a0${formatNumber(rate.perMinute)}`)
         .join(' · ')
     }
     // The same metric as the headline (all emotes), so no "7TV" next to a number ("17TV").
@@ -1289,10 +1278,10 @@ export function LiveStatsBand({
           : viewerAvailability === 'absent' && viewerLaneExpected
         ? 'Viewer data unavailable'
         : null
-  // The lane is never green (emote sync speaks only when not ready): amber when
-  // viewer samples are behind or missing, or emotes are syncing; muted otherwise.
+  // Amber when viewer samples are behind or missing, muted otherwise. The state of
+  // the server's emote list (payload.emoteSync) is not shown: nobody watching can act on it.
   const chartStatusStyle = {
-    color: (emoteSyncLabel && emoteSyncTone === 'warn') || (viewerStatusText && autoUpdate && !viewerWarming && (viewerPaused || viewerAvailability === 'absent'))
+    color: viewerStatusText && autoUpdate && !viewerWarming && (viewerPaused || viewerAvailability === 'absent')
       ? ink('#fcd34d')
       : theme.textMuted,
   }
@@ -1360,10 +1349,7 @@ export function LiveStatsBand({
         ? `Available coverage · ${formatMomentOffset(chartCoverageStartSeconds)}–${formatMomentOffset(chartRailDurationSeconds)}`
         : `Viewing ${formatMomentOffset(view.startSeconds)} – ${formatMomentOffset(view.endSeconds)}`
   }
-  const chartStatusText = [
-    emoteSyncLabel,
-    viewerStatusText,
-  ].filter(Boolean).join(' · ')
+  const chartStatusText = viewerStatusText
   // O1 coverage: one line under the chart, a dot and words. The dot is the
   // state: green while this live stream is recorded now, amber when minutes
   // or viewer samples are missing, muted once the stream has ended.
@@ -1409,15 +1395,14 @@ export function LiveStatsBand({
     ? viewerMetricValue / usualViewers
     : null
   const viewerMetricMeta = usualRatio != null
-    ? <span className="pulse-usual" data-tone={usualTone(usualRatio)} title={`Usual: ${formatNumber(Math.round(usualViewers!))} viewers, from past streams`}>{usualRatio.toFixed(1)}× usual</span>
+    ? <span className="pulse-usual" data-tone={usualTone(usualRatio)} title={`Usual: ${formatNumber(Math.round(usualViewers!))} viewers, from past streams`}>{t('{n}× usual').replace('{n}', usualRatio.toFixed(1))}</span>
     : viewerHeadline.lastKnown != null
     ? `Last known ${formatNumber(viewerHeadline.lastKnown)} · ${formatFreshnessAge(liveMetadata?.freshnessSeconds)}`
-    // A count of unknown age has no 5m change; saying only "unavailable" under
-    // the count read as if the count itself were missing.
-    : stats.viewerState === 'unknown' && stats.currentViewers != null
-      ? t('unknown') + ' · 5m'
-      // While viewer data is delayed a 5m change of 0 means no data, not no change.
-      : `${formatSignedDelta(viewerHeadline.delta5m)} · 5m${stats.viewerState === 'unknown' ? ' · unavailable' : ''}`
+    // No line until there is a 5m change to show: "unknown" under a count read as if the count were missing.
+    // While viewer data is delayed a 5m change of 0 means no data, not no change.
+    : stats.viewerState === 'unknown' || viewerHeadline.delta5m == null
+      ? null
+      : `${formatSignedDelta(viewerHeadline.delta5m)} · 5m`
 
   const toggleLine = (key: string) => setHiddenLines(current => {
     const next = new Set(current)
@@ -1448,6 +1433,32 @@ export function LiveStatsBand({
     },
   ]
 
+  const badge = showConfidenceBadge ? (
+    <span
+      className="pulse-now-badge"
+      style={{
+        background: confidenceStyle.background,
+        border: '1px solid transparent',
+        color: confidenceStyle.color,
+      }}
+      data-chart-confidence={stats.confidence}
+    >
+      {t(stats.confidence)}
+    </span>
+  ) : null
+  const statusLane = (
+    <div
+      className="pulse-now-status"
+      data-chart-status-lane="true"
+      aria-live="polite"
+      title={chartStatusText || undefined}
+    >
+      {chartStatusText ? (
+        <span style={chartStatusStyle}>{chartStatusText}</span>
+      ) : null}
+    </div>
+  )
+
   // O1: Live now and the readout band are one Now island; the legend, games,
   // tools and coverage hints fold into the chart island under it.
   return (
@@ -1469,32 +1480,10 @@ export function LiveStatsBand({
         isLive={isLive}
         metrics={nowMetrics}
         metricsClass={metricsClass}
-        badge={showConfidenceBadge ? (
-          <span
-            className="pulse-now-badge"
-            style={{
-              background: confidenceStyle.background,
-              border: `1px solid ${confidenceStyle.border}`,
-              color: confidenceStyle.color,
-            }}
-            data-chart-confidence={stats.confidence}
-          >
-            {t(stats.confidence)}
-          </span>
-        ) : null}
+        badge={badge}
         onClearSelection={demoMode ? undefined : handleClearChartSelection}
       />
-      <div
-        className="pulse-now-status"
-        style={styles.chartStatusLane}
-        data-chart-status-lane="true"
-        aria-live="polite"
-        title={chartStatusText || undefined}
-      >
-        {chartStatusText ? (
-          <span style={{ ...styles.chartStatusText, ...chartStatusStyle }}>{chartStatusText}</span>
-        ) : null}
-      </div>
+      {statusLane}
     </PulseSectionCard>
     <PulseSectionCard className="pulse-chart-island" style={{ width: '100%' }}>
       <div
@@ -1668,7 +1657,6 @@ export function LiveStatsBand({
               emptyMessage={chartEmpty}
               loading={chartLoading}
               isLive={isLive}
-              emoteSyncTone={emoteSyncTone}
               onChatScaleChange={setChatScaleTop}
             />
           </div>
@@ -1796,10 +1784,7 @@ export function LiveStatsBand({
             ) : null}
           </div>
         ) : null}
-        {hubRow ? (
-          <a className="pulse-chart-hub" target="_blank" rel="noopener noreferrer" href={pulseHubHref(backendUrl)} aria-label={t('Open the Hub')}>Hub</a>
-        ) : null}
-        {rollupGapNotice ? <p style={styles.gapNotice}>{rollupGapNotice}</p> : null}
+        {rollupGapNotice ? <p className="pulse-gap-note">{rollupGapNotice}</p> : null}
         {topEmotesForChips.length > 0 ? (
           <div data-chart-action="true">
             <SevenTvEmotePanel
@@ -1845,26 +1830,6 @@ const WIDE_DOCK_CHART_HEIGHT = 160
 const styles: Record<string, CSSProperties> = {
   nowEmoteImg: { display: 'block', height: 16, objectFit: 'contain', width: 16 },
   trendArrow: { fontSize: 11, fontWeight: 900 },
-  chartStatusLane: {
-    alignItems: 'center',
-    color: theme.textMuted,
-    display: 'flex',
-    fontSize: 11,
-    fontWeight: 700,
-    lineHeight: '14px',
-    minHeight: 14,
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  chartStatusText: {
-    display: 'block',
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
   streamStartLink: {
     ...overlayTextLinkButton,
     fontSize: 11,
@@ -1884,13 +1849,6 @@ const styles: Record<string, CSSProperties> = {
     minWidth: 0,
     overflow: 'visible',
     width: '100%',
-  },
-  gapNotice: {
-    color: theme.textSecondary,
-    fontSize: 11,
-    fontWeight: 600,
-    lineHeight: 1.35,
-    margin: 0,
   },
   overlayLegendEmoteImg: { display: 'block', objectFit: 'contain' },
   chartStack: {

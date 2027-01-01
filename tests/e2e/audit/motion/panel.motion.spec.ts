@@ -118,10 +118,10 @@ test('live panel motion inventory', async ({ extension, prepare, api }) => {
   await act(page, 'Range dropdown: open again then Escape', async () => { await range.click(); await page.keyboard.press('Escape') }, { settleMs: 500 })
   const sort = root.locator('.pulse-themed-select-trigger', { hasText: 'Strongest' })
   await act(page, 'Sort dropdown: open', async () => { await sort.click() }, { settleMs: 500 })
-  await act(page, 'Sort dropdown: pick (Top Moments re-order)', async () => { await root.locator('.pulse-themed-select-option').nth(1).click() }, { layout: ['.pulse-moment-row-button'], settleMs: 700 })
+  await act(page, 'Sort dropdown: pick (Top Moments re-order)', async () => { await root.locator('.pulse-themed-select-option').nth(1).click() }, { layout: [':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)'], settleMs: 700 })
 
   // 9. Top moment row: open card, swap, close
-  const rows = root.locator('.pulse-moment-row-button')
+  const rows = root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)')
   await act(page, 'Top Moments row click: card opens', async () => { await rows.first().click() }, { layout: ['.pulse-moment-slot', '.pulse-panel-body'], settleMs: 800 })
   await strip(page, extension.context, 'moment-card-close', panelClip, async () => { await rows.first().click() }, 6)
 
@@ -166,7 +166,7 @@ test('live panel motion inventory', async ({ extension, prepare, api }) => {
   for (let i = 0; i < 3; i += 1) {
     await act(page, `live poll ${i + 1}: numbers tick, new minute, maybe new moment`, async () => {
       await page.waitForTimeout(16_000)
-    }, { layout: ['.pulse-panel-body', '.pulse-oc', '.pulse-moment-row-button'], settleMs: 300, layoutMs: 16_500 })
+    }, { layout: ['.pulse-panel-body', '.pulse-oc', ':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)'], settleMs: 300, layoutMs: 16_500 })
     seen.push(await metrics.allTextContents())
   }
   RESULTS.push({ label: 'live metric text across polls', animations: [], added: [], removed: [], note: JSON.stringify(seen) })

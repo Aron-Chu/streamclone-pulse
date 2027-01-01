@@ -35,11 +35,12 @@ test('a Supporter banner: preferences persist, the backdrop pauses, and narrow l
   // The title saves on Enter (or when the field loses focus); there is no Save button.
   await settings.getByLabel('Panel title').press('Enter')
   await expect(settings.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
-  // The backdrop is turned on in Your look and saved with Equip look.
+  // The backdrop is turned on in Fine-tune and saved with Use on Twitch.
   await settings.goto(`chrome-extension://${extension.extensionId}/options/index.html#supporter`)
+  await settings.getByRole('button', { name: /^Fine-tune/ }).click()
   await settings.getByRole('checkbox', { name: 'Header light', exact: true }).check()
-  await settings.getByRole('button', { name: 'Equip look', exact: true }).click()
-  await expect(settings.locator('.pulse-supporter-save-status')).toContainText('Equipped:')
+  await settings.getByRole('button', { name: 'Use on Twitch', exact: true }).click()
+  await expect(settings.locator('.pulse-supporter-save-status')).toHaveText('Your look is on your Twitch panel.')
   expect((await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).pulseBanner).toMatchObject({ mode: 'afterglow', title: 'Aron\'s Pulse' })
   await settings.close()
   // The window closes from its own Close button.
@@ -67,9 +68,9 @@ test('a Supporter banner: preferences persist, the backdrop pauses, and narrow l
   expect(art.height).toBeGreaterThan(0)
   expect(art.y).toBeGreaterThanOrEqual(header.y - 1)
   expect(art.y + art.height).toBeLessThanOrEqual(header.y + header.height + 1)
-  // The glass islands pick made the title card an island with its own hairline border (theme.ts), not a borderless band.
-  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-style', 'solid')
-  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-left-radius', '16px')
+  // The title card is an island like the others: a soft fill and no outline (29 Dec).
+  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-width', '0px')
+  await expect(root.locator('header.pulse-personal-banner')).toHaveCSS('border-top-left-radius', '24px')
   // With reduced motion the line holds still; it does not disappear.
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(backdrop.locator('canvas.pulse-afterglow')).toHaveCount(1)
@@ -125,8 +126,10 @@ test('the backdrop is a Supporter perk: a saved backdrop draws nothing without o
   expect(await settings.locator('.pulse-supporter-settings').innerText()).not.toContain('on sale')
   await expect(studio).not.toContainText(/Supporter perk|moved from free/)
   // A non-member's studio is open on the page: the looks are tried, never saved.
+  await studio.getByRole('button', { name: /^Fine-tune/ }).click()
   await expect(studio.getByRole('checkbox', { name: 'Header light', exact: true })).toHaveCount(0)
-  await studio.locator('label:has(input[value="look-Bloom"])').click()
+  await studio.locator('label:has(input[name="supporter-title-colour"][value="halo"])').click()
+  await expect(studio).toHaveAttribute('data-preview-finish', 'halo')
   // Trying it saves nothing: the stored choice is exactly as it was.
   expect(await extension.serviceWorker.evaluate(() => chrome.storage.sync.get('pulseBanner'))).toEqual({ pulseBanner: saved })
   // The title stays free under Pulse, and saving it leaves the Supporter choice as it was.
@@ -186,14 +189,17 @@ for (const state of ['checking', 'failed'] as const) {
         const studio = settings.locator('.pulse-supporter-studio')
         await expect(settings.locator('.pulse-supporter-stage-status').first()).toHaveText(EARLY_ACCESS_LINE)
         await expect(studio.locator('input[name="supporter-wallpaper"]').first()).toBeEnabled()
-        await expect(studio.locator(':is(.pulse-supporter-look-set, .pulse-supporter-look-row, .pulse-wallpaper-set):disabled')).toHaveCount(0)
+        await expect(studio.locator('fieldset:disabled')).toHaveCount(0)
         await expect(studio.getByRole('group', { name: 'Header style', exact: true })).toHaveCount(0)
-        await expect(settings.getByText("Supporter isn't on sale yet", { exact: false })).toHaveCount(0)
+        await expect(settings.getByText(/not on sale/i)).toHaveCount(0)
         return
       }
-      const pending = settings.locator('fieldset[data-supporter-perks="pending"]')
-      await expect(pending).toHaveJSProperty('disabled', true)
-      await expect(pending.locator('input[value="look-Bloom"]')).toBeDisabled()
+      const pending = settings.locator('[data-supporter-perks="pending"]')
+      await expect(pending).toBeVisible()
+      await pending.getByRole('button', { name: /^Fine-tune/ }).click()
+      await expect(pending.locator('input[name="supporter-wallpaper"]').first()).toBeDisabled()
+      for (const part of ['Motion', 'Title colour']) await expect(pending.locator('fieldset', { has: settings.locator('legend', { hasText: part }) })).toHaveJSProperty('disabled', true)
+      await expect(pending.locator('[data-supporter-use]')).toBeDisabled()
       await expect(settings.getByRole('checkbox', { name: 'Header light', exact: true })).toHaveCount(0)
       if (state === 'failed') {
         const response = await settings.evaluate(() => chrome.runtime.sendMessage({ type: 'SUPPORTER_ENTITLEMENT' }))
@@ -202,7 +208,7 @@ for (const state of ['checking', 'failed'] as const) {
       }
       const studio = settings.locator('.pulse-supporter-studio')
       await expect(studio.locator('[data-supporter-perk="backdrop"]')).toHaveCount(0)
-      await expect(studio.getByText("Supporter isn't on sale yet", { exact: false })).toHaveCount(0)
+      await expect(studio.getByText(/on sale/i)).toHaveCount(0)
       await expect(studio.getByRole('link', { name: 'See Supporter →', exact: true })).toHaveCount(0)
     } finally { release() }
   })

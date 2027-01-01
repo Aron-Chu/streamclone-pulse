@@ -16,6 +16,8 @@ export interface PulseSelectOption<T extends string = string> {
   label: string
   /** The closed trigger's words, where the full label would crowd its row. */
   short?: string
+  /** The language the label is written in, when it isn't the page's. */
+  lang?: string
   disabled?: boolean
 }
 
@@ -111,6 +113,8 @@ export function PulseThemedSelect<T extends string>({
         right: position.right,
         minWidth: position.minWidth,
         zIndex: 2_147_483_640,
+        // The list reads at its button's size: small in the panel, larger in Settings.
+        fontSize: getComputedStyle(trigger).fontSize,
         transformOrigin: position.placement === 'above' ? 'bottom right' : 'top right',
         maxHeight: Math.max(64, Math.min(220, viewport.height - 16)),
       })
@@ -242,8 +246,17 @@ export function PulseThemedSelect<T extends string>({
         // trigger (options cancel pointerdown), so blur itself does not close the menu.
         if (open) closeMenu(false)
         break
-      default:
-        break
+      default: {
+        // A letter goes to the next choice that starts with it, as in the browser's own menus.
+        if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return
+        const from = open ? activeIndex + 1 : 0
+        const next = [...options.keys()].map(i => (i + from) % options.length)
+          .find(i => !options[i]!.disabled && optionText(options[i]!.label).toLowerCase().startsWith(event.key.toLowerCase()))
+        if (next == null) return
+        event.preventDefault()
+        setOpen(true)
+        setActiveIndex(next)
+      }
     }
   }
 
@@ -281,13 +294,12 @@ export function PulseThemedSelect<T extends string>({
         onKeyDown={handleTriggerKeyDown}
       >
         <span className="pulse-themed-select-value">{optionText(selected?.short ?? selected?.label ?? value)}</span>
-        <span
+        <svg
           className="pulse-themed-select-chevron"
           data-open={open ? 'true' : 'false'}
           aria-hidden
-        >
-          ▾
-        </span>
+          viewBox="0 0 10 10"
+        ><path d="m2 3.5 3 3 3-3" /></svg>
       </button>
       {menuShown && menuHost
         ? createPortal(
@@ -318,7 +330,7 @@ export function PulseThemedSelect<T extends string>({
                       onPointerDown={handleOptionPointerDown}
                       onClick={() => choose(option.value)}
                     >
-                      <span>{optionText(option.label)}</span><span aria-hidden="true">{active ? '✓' : ''}</span>
+                      <span lang={option.lang}>{optionText(option.label)}</span>{active ? <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 6.5 3 3 5-6.5" /></svg> : null}
                     </button>
                   </li>
                 )

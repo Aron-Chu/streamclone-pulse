@@ -63,7 +63,13 @@ describe('zeroFillRollupsForRecap', () => {
   it('keeps the full VOD domain while marking the untracked prefix missing', () => {
     const filled = zeroFillRollupsForRecap([minuteRollup(1800, 20)], 0, 1860, 1800)
     expect(filled[0]).toMatchObject({ offsetSeconds: 0, missing: true })
+    expect(filled[0]).not.toHaveProperty('unrecorded')
     expect(filled.find(rollup => rollup.offsetSeconds === 1800)?.missing).not.toBe(true)
+  })
+
+  it('marks a minute it filled in as not recorded, never as a counted zero', () => {
+    const filled = zeroFillRollupsForRecap([minuteRollup(0, 20), minuteRollup(180, 12)], 0, 180)
+    expect(filled.map(rollup => rollup.unrecorded === true)).toEqual([false, true, true, false])
   })
 
   it('marks a declared chat tail gap unavailable instead of drawing zero activity', () => {

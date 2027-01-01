@@ -81,20 +81,20 @@ export function BrainChatStage(props: StageProps) {
               <span>Clips</span>
               <span>Channels</span>
             </span>
-            <span className="sl-itw-bc__td">Test data</span>
+            <span className="sl-itw-bc__td">Sample data</span>
           </div>
           <div className="sl-itw-bc__cards">
             <div className="sl-itw-bc__card" data-lit={on(t >= BC_READ_AT)}>
               <b>The clutch</b>
-              <small>fakechan01 · 41:20 · <b>83</b> people</small>
+              <small>streampulse_demo · 41:20 · <b>83</b> people</small>
             </div>
             <div className="sl-itw-bc__card">
               <b>Third split personal best</b>
-              <small>fakechan02 · 48:30 · 58 people</small>
+              <small>streampulse_demo · 48:30 · 58 people</small>
             </div>
             <div className="sl-itw-bc__card">
               <b>First boss down</b>
-              <small>fakechan01 · 24:20 · 51 people</small>
+              <small>streampulse_demo · 24:20 · 51 people</small>
             </div>
           </div>
         </div>
@@ -132,20 +132,18 @@ export function BrainChatStage(props: StageProps) {
           </div>
         </div>
         <div className="sl-itw-glass sl-itw-bc__ask">
-          {answered ? (
-            <div className="sl-itw-bc__ans">
-              <span className="sl-itw-bc__k">Keyword rules</span>
-              <p>Chat went off at 41:20, Moment 8: 83 people in 10 s, cheering the last-second save.</p>
-              <div className="sl-itw-bc__src">Answers from fixed rules. Nothing leaves this computer.</div>
-            </div>
-          ) : null}
+          {/* Reserve the answer's own wrapped height, including on narrow screens. */}
+          <div className="sl-itw-bc__ans" data-on={on(answered)}>
+            <span className="sl-itw-bc__k">Answer</span>
+            <p>Chat went off at 41:20, Moment 8: 83 people in 10 s, cheering the last-second save.</p>
+            <div className="sl-itw-bc__src">Answers from fixed rules. Nothing leaves this computer.</div>
+          </div>
           <div className="sl-itw-bc__q" data-typed={on(typing)}>
             {typing ? BC_QUESTION.slice(0, answered ? BC_QUESTION.length : chars) : 'Ask Twitch anything'}
             {typing && !answered ? <span className="sl-itw-bc__caret" /> : null}
           </div>
           <div className="sl-itw-bc__askrow">
-            <span className="sl-itw-chip">@ fakechan01</span>
-            <span className="sl-itw-chip">Keyword rules + AI model ›</span>
+            <span className="sl-itw-chip">@ streampulse_demo</span>
             <span className="sl-itw-bc__askbtn">↑ Ask</span>
           </div>
         </div>

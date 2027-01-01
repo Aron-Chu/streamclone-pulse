@@ -28,11 +28,11 @@ describe('StreamQualityBanner', () => {
   it('still shows every other diagnosis to visitors', () => {
     render(<StreamQualityBanner diagnosis={{
       issues: ['stats_only'],
-      message: 'Session metadata only (duration, averages). Minute-level viewers, chat, and emotes are not synced yet.',
+      message: 'Stream details only (duration, averages). Minute-level viewers, chat, and emotes are not synced yet.',
       suggestedAction: 'sync_full',
       actionLabel: 'Sync chat & emotes',
     }} />)
-    expect(screen.getByRole('status').textContent).toContain('Session metadata only')
+    expect(screen.getByRole('status').textContent).toContain('Stream details only')
     expect(screen.queryByRole('button')).toBeNull()
   })
 

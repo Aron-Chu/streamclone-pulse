@@ -460,9 +460,8 @@
 .nc-library .nc-player.nc-skel-player {
   display: block;
   border-radius: 6px;
-  background: linear-gradient(90deg, var(--sp-surface-2), rgba(255, 255, 255, 0.06), var(--sp-surface-2));
-  background-size: 200% 100%;
-  animation: nc-shimmer 1.4s linear infinite;
+  --sc-loading-fill: linear-gradient(90deg, var(--sp-surface-2), rgba(255, 255, 255, 0.06), var(--sp-surface-2));
+  --sc-loading-timing: 1.4s linear;
 }
 
 .nc-library .nc-skel span:nth-child(1) { aspect-ratio: 16 / 9; border-radius: 12px; }
@@ -471,10 +470,6 @@
 .nc-library .nc-skel-row { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 9px; }
 .nc-library .nc-skel-row span:nth-child(1) { border-radius: 8px; }
 .nc-library .nc-skel-row span:nth-child(2) { margin-top: 2px; }
-
-@keyframes nc-shimmer {
-  to { background-position: -200% 0; }
-}
 
 .nc-library .nc-more {
   display: flex;

@@ -15,12 +15,15 @@ import { OutLink, PastVodsCard, PastVodsEmpty, PastVodsLoading } from './pastVod
 import { ChartLineSwitches } from './StreamActivityChartHeader.tsx'
 import { LiveMetricIcon } from './liveMetricIcons.tsx'
 import { PulseMomentRow, momentRowKey } from './PulseMomentRow.tsx'
+import { formatMomentMetricsLine } from './momentActivity.ts'
+import { BookmarkGlyph, useMomentBookmarks } from './momentBookmarks.tsx'
+import { PulseThemedSelect } from './PulseThemedSelect.tsx'
 import { SelectedMomentCard } from './SelectedMomentCard.tsx'
 import { MomentCardSlot } from './MomentCardSlot.tsx'
 import { TopMomentCard } from './TopMomentCard.tsx'
 import { TopMomentsControls } from './TopMomentsControls.tsx'
 import { usePinnedCardHold } from './pinnedCardExit.ts'
-import { MOST_REACTED_VISIBLE_COUNT, TOP_MOMENTS_TITLE, momentReactions, sortLiveHeatPoints } from './mostReacted.ts'
+import { MOST_REACTED_VISIBLE_COUNT, TOP_MOMENTS_TITLE, momentReactions, momentTimesUsual, sortLiveHeatPoints, usualMinute } from './mostReacted.ts'
 import {
   aggregateChartEmotes,
   buildEmoteOverlaySeries,
@@ -72,8 +75,14 @@ export function recapHost(): RecapHost {
     TopMomentsControls,
     usePinnedCardHold,
     MOST_REACTED_VISIBLE_COUNT,
+    usualMinute,
     TOP_MOMENTS_TITLE,
     momentReactions,
+    momentTimesUsual,
+    formatMomentMetricsLine,
+    BookmarkGlyph,
+    useMomentBookmarks,
+    PulseThemedSelect,
     sortLiveHeatPoints,
     aggregateChartEmotes,
     buildEmoteOverlaySeries,

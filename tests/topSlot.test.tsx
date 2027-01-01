@@ -949,7 +949,7 @@ describe('the nine widgets', () => {
   it('shows the top emotes of the last minute, or of the stream so far, with the Now | So far switch', () => {
     expect(text('top')).toMatchObject({ top: '92NowSo far', l2: 'Last min · 9:00' })
     expect(text('top', faces({ sofar: true }))).toMatchObject({ top: '4.1K1.9KNowSo far', l2: 'This stream so far' })
-    expect(text('top', faces({ payload: early }))).toMatchObject({ top: 'Waiting for the first minuteNowSo far', l1: '—' })
+    expect(text('top', faces({ payload: early }))).toMatchObject({ top: 'No emotes counted yetNowSo far', l1: '—' })
     expect(text('top', faces({ payload: early, sofar: true }))).toMatchObject({ top: 'No emotes counted yetNowSo far', l1: '—' })
   })
 
@@ -1091,7 +1091,8 @@ describe('the nine widgets', () => {
     expect(text('topnow', once)).toMatchObject({ top: 'KEKW×9 last min 9 uses in the last minute', l2: 'Last minute' })
     // With no finished minute yet, chat's leader shows whatever its count.
     expect(text('topnow', faces({ payload: early, chat: once.chat }))).toMatchObject({ top: 'LUL×2 2 uses in the last 30 s', l2: '2 in the last 30 s' })
-    expect(text('topnow', faces({ payload: early, chat: { rows: [], gone: true } }))).toMatchObject({ top: 'Waiting for the first minute' })
+    // With nothing yet, the strip stays empty: the card under it says the stream just started (StartingCard).
+    expect(text('topnow', faces({ payload: early, chat: { rows: [], gone: true } }))).toMatchObject({ top: '', l2: 'Waiting' })
     // "Last minute · chat hidden" was cut in its 340 px tile.
     expect(text('tube', hidden).l2).toBe('Chat hidden')
     expect(text('tube', faces({ still: true })).l2).toBe('Still · last minute')

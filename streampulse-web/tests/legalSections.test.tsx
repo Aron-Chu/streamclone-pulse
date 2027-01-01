@@ -30,18 +30,22 @@ function renderPage(Page: typeof Privacy) {
   return render(<MemoryRouter><Page /></MemoryRouter>)
 }
 
+/** The rail's own links; the narrow-screen list repeats them. */
+const railLinks = () => [...screen.getByRole('navigation', { name: 'Sections' }).querySelectorAll<HTMLAnchorElement>(':scope > ol a')]
+
 // Board site-pages-30nov, Legal reader ★A (30 Nov): every section open, a rail of
 // every section, and a # link on each heading. This replaces the 10-09 folds.
 describe.each(PAGES)('$name reads as one open document', ({ Page, root, first }) => {
   it('folds nothing: no section is behind a toggle', () => {
     renderPage(Page)
-    expect(screen.getByTestId(root).querySelector('details')).toBeNull()
+    // The only toggle is the narrow-screen list of links; it holds no policy text.
+    expect(screen.getByTestId(root).querySelector('details:not(.doc__toc)')).toBeNull()
   })
 
   it('lists every section in the rail, in reading order, starting with the summary block', () => {
     renderPage(Page)
-    const rail = within(screen.getByRole('navigation', { name: 'Sections' })).getAllByRole('link')
-    const ids = rail.map((link) => link.getAttribute('href')!.slice(1))
+    const ids = railLinks().map((link) => link.getAttribute('href')!.slice(1))
+    expect([...document.querySelectorAll('.doc__toc a')].map((link) => link.getAttribute('href')!.slice(1))).toEqual(ids)
     expect(ids[0]).toBe(first)
     const headings = [...screen.getByTestId(root).querySelectorAll('h2[id]')].map((heading) => heading.id)
     expect(ids).toEqual(headings)
@@ -93,14 +97,14 @@ describe('anchors still point at their sections', () => {
     const heading = document.getElementById('seen-in-chat')!
     expect(heading.nextElementSibling?.getAttribute('href')).toBe('#seen-in-chat')
     expect(heading.closest('[data-testid="privacy-seen-in-chat"]')).not.toBeNull()
-    expect(within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: 'Seen in chat' }).getAttribute('href'))
+    expect(railLinks().find((link) => link.textContent === 'Seen in chat')?.getAttribute('href'))
       .toBe('#seen-in-chat')
   })
 
   it('Terms: #supporter is the Pulse Supporter heading, and the rail links to it', () => {
     renderPage(Terms)
     expect(screen.getByRole('heading', { level: 2, name: 'Pulse Supporter' }).id).toBe('supporter')
-    expect(within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: 'Pulse Supporter' }).getAttribute('href'))
+    expect(railLinks().find((link) => link.textContent === 'Pulse Supporter')?.getAttribute('href'))
       .toBe('#supporter')
   })
 })

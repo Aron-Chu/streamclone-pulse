@@ -17,8 +17,7 @@ for (const width of [320, 390, 1440]) {
   test(`built Help and account fit ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/help')
-    await page.getByText('Developer reference', { exact: true }).click()
-    await expect(page.locator('.public-api-reference')).toBeVisible()
+    await expect(page.locator('#api')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: testInfo.outputPath(`help-${width}.png`), fullPage: true })
     await page.goto('/account/settings')
@@ -37,7 +36,7 @@ test('built account/legal routes render without granting payment on return', asy
   for (const path of ['/account/sign-in', '/account/confirm', '/account/link-device', '/account/billing', '/account/billing/return?success=true', '/terms', '/refunds', '/privacy']) {
     await page.goto(path)
     await expect(page.locator('h1')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'There’s no page here' })).toHaveCount(0)
   }
 })
 

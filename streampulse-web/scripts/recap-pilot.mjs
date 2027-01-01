@@ -1,6 +1,9 @@
 /** Build-only, reviewed aggregate snapshots. No network, chat text or scoring engine. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
+import { differingFacts, distinctFacts, MIN_DISTINCT_FACTS, usualFacts, USUAL_MIN_STREAMS, USUAL_ZONES } from './usual-times.mjs'
+import { filesUnder, isDocument, ownPicture } from './data-pages.mjs'
+import { renderUsualSummary, usualMetadata, usualStructuredData } from './usual-page.mjs'
 
 export const SITE_ORIGIN = 'https://streampulse.stream'
 export const FALLBACK_PATH = '/analytics-fallback'
@@ -10,16 +13,22 @@ const RESERVED = new Set(['hub', 'emotes', 'streams', 'explore', 'moments', 'new
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/
 const BUILD_TIME_FILE = '.recap-pilot-build-time.local'
 const AVATAR_URL = /^https:\/\/static-cdn\.jtvnw\.net\/jtv_user_pictures\/[A-Za-z0-9._-]+\.(?:png|jpe?g|webp)$/
+const RECAP_PICTURE_HOSTS = ['twitch', 'seventv', 'ffz', 'bttv']
+/** Twitch's seek-bar preview for a replay: sheets of 5 by 10 frames, 220 by 124 px each. */
+const SHEET = { columns: 5, rows: 10 }
+const SHEET_URL = /^https:\/\/[a-z0-9]+\.cloudfront\.net\/[\w-]+\/storyboards\/(\d+)-high-\d+\.jpg$/
 // The hero shows the picture at 48 CSS px (144 device px at 3x): Twitch's 150x150 rendition is enough, and a
 // 300x300 PNG is 3-5x its bytes (Kai Cenat 155 KB vs 50 KB). Same rule as src/lib/twitchProfileImage.ts.
 const AVATAR_RENDITION = /^(https:\/\/static-cdn\.jtvnw\.net\/[^?#]*-profile_image-)(\d{2,4})x\2(\.(?:png|jpe?g|webp))$/i
-function heroAvatarUrl(url) {
+export function heroAvatarUrl(url, size = 150) {
   const match = AVATAR_RENDITION.exec(url)
-  return match && Number(match[2]) > 150 ? `${match[1]}150x150${match[3]}` : url
+  return match && Number(match[2]) > size ? `${match[1]}${size}x${size}${match[3]}` : url
 }
 const EMOTE_PROVIDERS = new Set(['twitch', 'seventv', 'ffz', 'bttv'])
-const PROVIDER_LABELS = { twitch: 'Twitch', seventv: '7TV', ffz: 'FFZ', bttv: 'BTTV' }
-const PAGE_KEYS = ['kind', 'login', 'streamId', 'displayName', 'avatarUrl', 'game', 'title', 'description', 'summary', 'startedAt', 'durationSeconds', 'nonMissingRollupMinutes', 'coverage', 'moments', 'topEmotes', 'review', 'replay', 'channelSample', 'broadcastStats']
+export const PROVIDER_LABELS = { twitch: 'Twitch', seventv: '7TV', ffz: 'FFZ', bttv: 'BTTV' }
+/** Every page is checked by a person, so the list stays as long as one person can keep checked. */
+export const MAX_PAGES = 60
+const PAGE_KEYS = ['kind', 'login', 'streamId', 'displayName', 'avatarUrl', 'game', 'title', 'description', 'summary', 'startedAt', 'durationSeconds', 'nonMissingRollupMinutes', 'coverage', 'moments', 'topEmotes', 'review', 'replay', 'channelSample', 'broadcastStats', 'usual']
 
 function fail(message) { throw new Error(`Recap pilot: ${message}`) }
 function record(value, label, keys) {
@@ -41,12 +50,71 @@ function date(value, label) {
 }
 
 /**
+ * `usual`: the last four weeks' ended streams, from which the page says when a channel usually goes live
+ * (scripts/usual-times.mjs). Every sentence on the page is worked out from these totals, never typed in.
+ */
+function validateUsual(page, label, now) {
+  const usual = page.usual
+  record(usual, `${label}.usual`, ['streams', 'emotes', 'emotesUnsettled', 'emotesPartial', 'timeZone', 'madeUp'])
+  if (page.kind !== 'channel' || !page.channelSample) fail(`${label}: usual needs a channel page with its last stream in channelSample`)
+  if (!Array.isArray(usual.streams) || usual.streams.length > 80) fail(`${label}.usual.streams must be a list of at most 80 streams`)
+  const ids = new Set()
+  for (const stream of usual.streams) {
+    record(stream, `${label}.usual.stream`, ['streamId', 'startedAt', 'durationSeconds', 'measuredMinutes', 'messages', 'averageViewers', 'hourlyRates'])
+    if (typeof stream.streamId !== 'string' || !ID.test(stream.streamId) || ids.has(stream.streamId)) fail(`${label}: invalid or repeated usual streamId`)
+    ids.add(stream.streamId)
+    date(stream.startedAt, 'usual.startedAt')
+    for (const key of ['durationSeconds', 'measuredMinutes', 'messages']) integer(stream[key], `usual.${key}`)
+    if (stream.averageViewers !== undefined) integer(stream.averageViewers, 'usual.averageViewers')
+    if (stream.measuredMinutes > Math.ceil(stream.durationSeconds / 60)) fail(`${label}: usual measured minutes exceed the stream`)
+    if (!Array.isArray(stream.hourlyRates) || stream.hourlyRates.length > Math.ceil(stream.durationSeconds / 3600)) fail(`${label}: usual.hourlyRates runs past the stream`)
+    for (const rate of stream.hourlyRates) integer(rate, 'usual.hourlyRates')
+    if (Date.parse(stream.startedAt) + stream.durationSeconds * 1000 > Date.parse(page.review.reviewedAt)) fail(`${label}: a usual stream had not ended at its review`)
+  }
+  if (!Array.isArray(usual.emotes) || usual.emotes.length < 1 || usual.emotes.length > 5) fail(`${label}.usual.emotes must have 1-5 emotes`)
+  for (const emote of usual.emotes) {
+    record(emote, `${label}.usual.emote`, ['code', 'count', 'services', 'imageUrl'])
+    text(emote.code, 'usual emote code', 100)
+    integer(emote.count, 'usual emote count')
+    // One name can come from several services. Each says how much of the count is its own, and the parts are the whole.
+    if (!Array.isArray(emote.services) || !emote.services.length) fail(`${label}: ${emote.code} needs the services its count comes from`)
+    for (const service of emote.services) {
+      record(service, `${label}.usual.emote.service`, ['provider', 'count'])
+      integer(service.count, 'usual emote service count')
+      if (!service.count) fail(`${label}: ${emote.code} names a service that counted none of it`)
+      if (!EMOTE_PROVIDERS.has(service.provider)) fail(`${label}: unsupported usual emote provider ${service.provider}`)
+    }
+    if (new Set(emote.services.map(service => service.provider)).size !== emote.services.length) fail(`${label}: ${emote.code} names one service twice`)
+    if (emote.services.some((service, index) => index && service.count > emote.services[index - 1].count)) fail(`${label}: ${emote.code}'s services must run from most to least`)
+    if (emote.services.reduce((sum, service) => sum + service.count, 0) !== emote.count) fail(`${label}: ${emote.code}'s services do not add up to its count`)
+    if (emote.imageUrl !== undefined && !emote.services.some(service => ownPicture(service.provider, emote.imageUrl))) fail(`${label}: usual emote imageUrl must be the service's own picture`)
+  }
+  const named = usual.emotes.map(emote => emote.code.toLowerCase())
+  if (usual.emotesUnsettled !== undefined) {
+    // Names that could belong in the list, but whose saved counts can't be trusted. Nothing may then claim to be the most used.
+    if (!Array.isArray(usual.emotesUnsettled) || usual.emotesUnsettled.length < 1 || usual.emotesUnsettled.length > 10) fail(`${label}.usual.emotesUnsettled must name 1-10 emotes`)
+    for (const code of usual.emotesUnsettled) named.push(text(code, 'uncounted emote code', 100).toLowerCase())
+    for (const key of ['title', 'description', 'summary']) if (/\bmost[- ]used emote|\b(?:used|counted) most\b/i.test(page[key] ?? '')) fail(`${label}.${key}: can't name a most used emote while some have no count`)
+  }
+  if (new Set(named).size !== named.length) fail(`${label}: a usual emote is named twice`)
+  if (typeof usual.emotesPartial !== 'boolean') fail(`${label}.usual.emotesPartial must say whether the emote counts are partial`)
+  if (usual.timeZone !== undefined && !Object.hasOwn(USUAL_ZONES, usual.timeZone)) fail(`${label}: unsupported usual.timeZone`)
+  if (usual.madeUp !== undefined && usual.madeUp !== true) fail(`${label}: usual.madeUp marks a demo page`)
+  const facts = usualFacts(usual.streams, { now, timeZone: usual.timeZone })
+  if (!facts) fail(`${label}: usual needs ${USUAL_MIN_STREAMS} ended streams in 28 days with 90% of their minutes measured`)
+  if (facts.last.streamId !== page.channelSample.streamId || facts.last.messages !== page.channelSample.messages) fail(`${label}: channelSample must be the newest usual stream`)
+  return { ...usual, facts }
+}
+
+/**
  * The draft gate: 60 stream minutes or 30 measured ones, honest coverage, and the stream's own top 3 moments.
  * Once a review window ends, the page stays published as a dated archive (owner decision 2026-12-04).
+ * `localOnlyFrom`: pages at this index and after come from a local demo manifest (RECAP_PILOT_LOCAL_EXTRA). They
+ * need no approval, pass every other rule, and are marked localOnly: noindex, out of the sitemap and the lists.
  */
-export function validatePilot(input, { now = new Date() } = {}) {
+export function validatePilot(input, { now = new Date(), localOnlyFrom = Infinity } = {}) {
   record(input, 'manifest', ['schemaVersion', 'pages'])
-  if (input.schemaVersion !== 1 || !Array.isArray(input.pages) || input.pages.length > 20) fail('expected schemaVersion 1 and at most 20 pilot pages')
+  if (input.schemaVersion !== 1 || !Array.isArray(input.pages) || input.pages.length > MAX_PAGES) fail(`expected schemaVersion 1 and at most ${MAX_PAGES} pilot pages`)
   const paths = new Set()
   const summaries = new Set()
   const titles = new Set()
@@ -164,7 +232,8 @@ export function validatePilot(input, { now = new Date() } = {}) {
       fail(`${label}: channelSample.totalEmoteUses is smaller than listed topEmotes sum`)
     }
     record(page.review, `${label}.review`, ['approved', 'reviewedAt', 'expiresAt', 'sourceUrl', 'notes'])
-    if (page.review.approved !== true) fail(`${label}: manual review is required`)
+    const localOnly = index >= localOnlyFrom
+    if (page.review.approved !== true && !localOnly) fail(`${label}: manual review is required`)
     date(page.review.reviewedAt, 'reviewedAt')
     date(page.review.expiresAt, 'review expiresAt')
     if (Date.parse(page.review.expiresAt) <= Date.parse(page.review.reviewedAt)) fail(`${label}: review ends before it starts`)
@@ -193,32 +262,80 @@ export function validatePilot(input, { now = new Date() } = {}) {
     // archived snapshot. Only its live links go: the replay actions and the timeline link.
     const archived = Date.parse(page.review.expiresAt) <= now.getTime()
     const replay = !archived && page.replay?.state === 'available' && Date.parse(page.replay.expiresAt) > now.getTime() ? page.replay : null
-    return { ...page, path, replay, archived }
+    const usual = page.usual === undefined ? undefined : validateUsual(page, label, now)
+    const result = { ...page, path, replay, archived, ...(usual ? { usual } : {}), ...(localOnly ? { localOnly: true } : {}) }
+    return usual ? { ...result, ...usualMetadata(result) } : result
+  })
+  // Pages with swapped numbers are not worth a search result: each must differ from every other one.
+  const usualPages = pages.filter(page => page.usual)
+  usualPages.forEach((page, index) => {
+    for (const other of usualPages.slice(index + 1)) {
+      const facts = [page, other].map(({ usual }) => distinctFacts(usual.facts, usual.emotes[0].code))
+      if (differingFacts(...facts) < MIN_DISTINCT_FACTS) fail(`${page.path} and ${other.path}: fewer than ${MIN_DISTINCT_FACTS} facts differ`)
+    }
   })
   return pages.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
 }
 
 export function readPilot(path, options) { return validatePilot(JSON.parse(readFileSync(path, 'utf8')), options) }
 
-export function preparePilot(root, { now = new Date(), build = false } = {}) {
-  const pages = readPilot(join(root, 'content', 'recap-pilot.json'), { now })
-  writeRuntimeManifests(root, pages)
+/** The environment variable that adds a local demo manifest's pages, marked localOnly (never set for a deploy). */
+export const LOCAL_EXTRA_ENV = 'RECAP_PILOT_LOCAL_EXTRA'
+export function loadPilot(root, { now = new Date(), localExtra = process.env[LOCAL_EXTRA_ENV] } = {}) {
+  const manifest = JSON.parse(readFileSync(join(root, 'content', 'recap-pilot.json'), 'utf8'))
+  if (!localExtra) return validatePilot(manifest, { now })
+  const extra = JSON.parse(readFileSync(localExtra, 'utf8'))
+  record(extra, 'local extra manifest', ['schemaVersion', 'pages'])
+  if (extra.schemaVersion !== 1 || !Array.isArray(extra.pages) || !Array.isArray(manifest.pages)) fail('local extra manifest: expected schemaVersion 1 and a pages list')
+  // A draft for an address that already has a reviewed page takes its place, so a rewrite can be read before it is approved.
+  const address = page => `${page?.login}/${page?.streamId ?? ''}`
+  const drafted = new Set(extra.pages.map(address))
+  const kept = manifest.pages.filter(page => !drafted.has(address(page)))
+  return validatePilot({ schemaVersion: 1, pages: [...kept, ...extra.pages] }, { now, localOnlyFrom: kept.length })
+}
+
+export function preparePilot(root, { now = new Date(), build = false, localExtra = process.env[LOCAL_EXTRA_ENV], emotePages = {} } = {}) {
+  const pages = loadPilot(root, { now, localExtra })
+  writeRuntimeManifests(root, pages, emotePages)
   if (build) writeFileSync(join(root, BUILD_TIME_FILE), `${now.toISOString()}\n`)
   return pages
 }
 
-export function readBuildPilot(root) {
+export function readBuildPilot(root, { localExtra = process.env[LOCAL_EXTRA_ENV] } = {}) {
   const timestamp = readFileSync(join(root, BUILD_TIME_FILE), 'utf8').trim()
   date(timestamp, 'build time')
-  return readPilot(join(root, 'content', 'recap-pilot.json'), { now: new Date(timestamp) })
+  return loadPilot(root, { now: new Date(timestamp), localExtra })
+}
+
+/** Why a production deploy must not run: the local demo switch is set, or the generated files carry a local page. */
+export function localOnlyDeployBlockers(webRoot, env = process.env) {
+  const blockers = env[LOCAL_EXTRA_ENV] ? [`${LOCAL_EXTRA_ENV} is set; local draft pages are for local demos only`] : []
+  const generated = join(webRoot, 'src', 'generated', 'recap-page-paths.json')
+  if (existsSync(generated)) {
+    const local = JSON.parse(readFileSync(generated, 'utf8')).filter(entry => entry?.localOnly === true).map(entry => entry.path)
+    if (local.length) blockers.push(`src/generated/recap-page-paths.json lists local draft pages: ${local.join(', ')}`)
+  }
+  // A document at an address nobody approved is a draft, whether or not it is marked as one.
+  const approved = approvedRecapFiles(webRoot)
+  const rendered = join(webRoot, 'dist', '_recap-pages')
+  const local = filesUnder(rendered).filter(file => isDocument(file) && (!approved.has(relative(join(webRoot, 'dist'), file).replaceAll('\\', '/')) || readFileSync(file, 'utf8').includes('data-local-candidate')))
+  if (local.length) blockers.push(`dist/_recap-pages holds ${local.length} unapproved page(s): ${local.slice(0, 5).map(file => relative(rendered, file).replaceAll('\\', '/')).join(', ')}. Delete dist and build again`)
+  return blockers
+}
+
+/** The document a page is written to, under dist. */
+export const recapFile = page => `_recap-pages/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}/index.html`
+function approvedRecapFiles(webRoot) {
+  const manifest = join(webRoot, 'content', 'recap-pilot.json')
+  return new Set(existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).pages.filter(page => page?.review?.approved === true).map(recapFile) : [])
 }
 
 export function metadataForPage(page) {
-  return { title: page.title, description: page.description, canonicalPath: page.path, robots: 'index,follow' }
+  return { title: page.title, description: page.description, canonicalPath: page.path, robots: page.localOnly ? 'noindex,nofollow' : 'index,follow' }
 }
 /** The page heading: the title without the brand suffix, which belongs in the tab title only. */
 export function recapHeading(page) {
-  return page.title.replace(/\s+[—–-]\s+StreamPulse$/, '')
+  return page.heading ?? page.title.replace(/\s+[—–-]\s+StreamPulse$/, '')
 }
 // Keep the index independent of editorial wording, including the order of peaks and totals.
 function chatTotals(page) {
@@ -241,19 +358,74 @@ function recapStrip(page) {
     ...(sample?.activityBins ? { bins: sample.activityBins } : {}),
   }
 }
-/** Newest first, for /recaps: what its rows, replay cards and busiest-minute bars show, all from the manifest. */
-export function recapIndex(pages) {
-  return [...pages].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || (a.path < b.path ? -1 : 1))
+/**
+ * The pictures a recap may show, each looked at by a person. `emotes` by channel and code
+ * (content/recap-emote-pictures.json): a code means another picture in another chat, so a picture is never borrowed
+ * from one channel for another. `faces` by channel, and `frames` by replay and moment: which Twitch preview sheet and
+ * which of its 50 frames (content/recap-stream-pictures.json). `recordings` by stream: the recording whose frame a
+ * recap with no checked replay may show on its card. It offers nothing to watch.
+ */
+export function readRecapPictures(root) {
+  const read = name => {
+    const file = join(root, 'content', `${name}.json`)
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+  }
+  const emotes = read('recap-emote-pictures')
+  for (const [login, codes] of Object.entries(emotes)) {
+    for (const [code, url] of Object.entries(codes)) {
+      if (!RECAP_PICTURE_HOSTS.some(provider => ownPicture(provider, url))) throw new Error(`recap-emote-pictures: ${login}.${code} must be the emote service's own picture`)
+    }
+  }
+  const { faces = {}, recordings = {}, frames = {} } = read('recap-stream-pictures')
+  for (const [login, url] of Object.entries(faces)) if (!AVATAR_URL.test(url)) throw new Error(`recap-stream-pictures: faces.${login} must be Twitch's own profile picture`)
+  for (const [vodId, moments] of Object.entries(frames)) {
+    for (const [offset, { sheet, tile }] of Object.entries(moments)) {
+      if (SHEET_URL.exec(sheet)?.[1] !== vodId) throw new Error(`recap-stream-pictures: frames.${vodId}.${offset} must be that replay's own preview sheet`)
+      if (!Number.isInteger(tile) || tile < 0 || tile >= SHEET.columns * SHEET.rows) throw new Error(`recap-stream-pictures: frames.${vodId}.${offset} has no such frame`)
+    }
+  }
+  for (const [streamId, vodId] of Object.entries(recordings)) {
+    if (!/^\d+$/.test(streamId) || !Object.hasOwn(frames, vodId)) throw new Error(`recap-stream-pictures: recordings.${streamId} needs a recording with frames`)
+  }
+  return { emotes, faces, recordings, frames }
+}
+/**
+ * The one emote a recap's poster shows: the most used one with a known picture in the minute that stood out most, or
+ * in the whole broadcast where that minute kept no emotes. `of` says which, so the page never claims the wrong one.
+ */
+function recapCover(page, top, pictures) {
+  const known = pictures.emotes?.[page.login] ?? {}
+  const pick = (emotes, of) => {
+    const emote = [...(emotes ?? [])].sort((a, b) => b.count - a.count).find(({ code }) => Object.hasOwn(known, code))
+    return emote ? { code: emote.code, imageUrl: known[emote.code], of } : null
+  }
+  return pick(top?.topEmotes, 'minute') ?? pick(page.topEmotes, 'stream')
+}
+/** The stream itself at the minute that stood out most, or null once there is no recording to take it from. */
+function recapFrame(page, top, pictures, playable) {
+  const vodId = playable ? page.replay.vodId : pictures.recordings?.[page.streamId ?? page.channelSample?.streamId]
+  return pictures.frames?.[vodId]?.[top.offsetSeconds] ?? null
+}
+/** Newest first, for /recaps: what its posters show, all from the manifest. */
+export function recapIndex(pages, pictures = {}) {
+  return pages.filter(page => !page.localOnly).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || (a.path < b.path ? -1 : 1))
     .map(page => {
       // The stream's own top three, highest score first (ties keep the reviewed order).
       const moments = [...page.moments].sort((a, b) => b.score - a.score).slice(0, 3)
       const top = moments[0]
       const replayLink = replayUrl(page, top)
+      const cover = recapCover(page, top, pictures)
+      const frame = recapFrame(page, top, pictures, Boolean(replayLink))
       return {
         path: page.path, heading: recapHeading(page), description: page.description,
         kind: page.kind, login: page.login, name: page.displayName,
         startedAt: page.startedAt, reviewedAt: page.review.reviewedAt, archived: page.archived,
         ...(page.game ? { game: page.game } : {}),
+        ...(page.usual ? { usual: true } : {}),
+        tone: recapTone(page.login),
+        ...(page.avatarUrl ?? pictures.faces?.[page.login] ? { avatarUrl: page.avatarUrl ?? pictures.faces[page.login] } : {}),
+        ...(cover ? { cover } : {}),
+        ...(frame ? { frame } : {}),
         coverage: page.coverage.state, measuredMinutes: page.nonMissingRollupMinutes,
         ...chatTotals(page),
         strip: recapStrip(page),
@@ -266,17 +438,20 @@ export function recapIndex(pages) {
       }
     })
 }
-export function writeRuntimeManifests(root, pages) {
+export function writeRuntimeManifests(root, pages, emotePages = {}) {
   const dir = join(root, 'src', 'generated')
   const channelDir = join(dir, 'reviewed-channel-stats')
   const json = value => `${JSON.stringify(value, null, 2)}\n`
   // Work out every file before removing any, so a page that cannot be listed leaves the last good files in place.
-  const list = json(recapIndex(pages))
+  const pictures = readRecapPictures(root)
+  const list = json(recapIndex(pages, pictures))
   // One tiny JSON chunk per reviewed channel: loaded on demand during in-app navigation only.
   const channelFiles = pages.filter(page => page.channelSample)
-    .map(page => [join(channelDir, `${page.login}.json`), json({ path: page.path, html: renderRecapSummary(page, pages) })])
-  const paths = json(pages.map(page => ({ path: page.path, category: page.kind === 'channel' ? 'channel_summary' : 'stream_recap' })))
-  const metadata = json(Object.fromEntries(pages.map(page => [page.path, metadataForPage(page)])))
+    .map(page => [join(channelDir, `${page.login}.json`), json({ path: page.path, html: renderRecapSummary(page, pages, emotePages, pictures) })])
+  const paths = json(pages.map(page => ({ path: page.path, category: page.kind === 'channel' ? 'channel_summary' : 'stream_recap', ...(page.localOnly ? { localOnly: true } : {}) })))
+  // The app shows a reviewed summary only where `robots` says index. A local draft is shown too, so it says
+  // `draft` as well, and the page's own robots tag stays noindex (PageMetadata.tsx).
+  const metadata = json(Object.fromEntries(pages.map(page => [page.path, { ...metadataForPage(page), robots: 'index,follow', ...(page.localOnly ? { draft: true } : {}) }])))
   mkdirSync(channelDir, { recursive: true })
   // Remove legacy monolithic reviewed-channel-stats.json so it cannot re-enter the shared entry chunk.
   const legacyFile = join(dir, 'reviewed-channel-stats.json')
@@ -298,31 +473,29 @@ const RECAP_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'nume
 export function recapDate(iso) {
   return `<time datetime="${escapeHtml(iso)}">${escapeHtml(RECAP_DATE.format(new Date(iso)))}</time>`
 }
+/** The same without the year, for a stream listed beside a dated one ("Oct 17"). */
+const RECAP_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+/**
+ * The day a stream started. The file keeps the UTC day; the app rewrites these to the reader's own day, the one the
+ * stream page shows (src/lib/localDay.ts).
+ */
+function streamDay(iso, year = true) {
+  return `<time datetime="${escapeHtml(iso)}" data-local-day="${year ? 'year' : 'day'}">${escapeHtml((year ? RECAP_DATE : RECAP_DAY).format(new Date(iso)))}</time>`
+}
 /** A count for readers, with separators ("3,602 uses"), as the channel stats metrics write theirs. */
 function plural(count, one, many) {
   return `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`
 }
 /** What chat did in a moment's minute, in words ("679 chat messages and 862 emote uses"), or '' with no counts. */
-function momentCounts(moment) {
+export function momentCounts(moment) {
   return [
     moment.chatCount === undefined ? null : plural(moment.chatCount, 'chat message', 'chat messages'),
     moment.emoteCount === undefined ? null : plural(moment.emoteCount, 'emote use', 'emote uses'),
   ].filter(Boolean).join(' and ')
 }
-/** One reaction row in words: what chat did in that minute, then its score within the stream. */
-function momentWords(moment) {
-  const counts = momentCounts(moment)
-  return `${counts ? `${counts} in that minute. ` : ''}Reaction score ${moment.score} of 100.`
-}
-function timestamp(seconds) {
+export function timestamp(seconds) {
   const total = Math.floor(seconds)
   return `${Math.floor(total / 3600)}:${String(Math.floor(total / 60) % 60).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
-}
-function shortElapsed(seconds) {
-  const total = Math.max(0, Math.floor(seconds))
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  return `${h}:${String(m).padStart(2, '0')}`
 }
 export function replayOffsetSeconds(page, moment) {
   const offset = page.replay && moment.offsetSeconds + page.replay.alignmentOffsetSeconds
@@ -342,10 +515,10 @@ export function selectCrosslink(page, pages) {
     .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || (a.path < b.path ? -1 : 1))[0] ?? null
 }
 
-/** Up to five other reviewed recaps: this channel's first, then the newest, excluding any already crosslinked path. */
-export function otherRecaps(page, pages, { excludePath } = {}) {
+/** Up to five other reviewed recaps: this channel's first, then the newest. */
+export function otherRecaps(page, pages) {
   const sameChannel = other => other.login === page.login ? 0 : 1
-  return pages.filter(other => other.path !== page.path && other.path !== excludePath)
+  return pages.filter(other => other.path !== page.path && !other.localOnly)
     .sort((a, b) => sameChannel(a) - sameChannel(b) || Date.parse(b.startedAt) - Date.parse(a.startedAt))
     .slice(0, 5)
 }
@@ -363,181 +536,14 @@ export function shortDuration(seconds) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`
 }
 
-/** Narrowest chart plot we lay pins out for (a 320px phone, or 200% zoom at 640px), and a wide one from 640px up. */
-export const PIN_PLOT_WIDTHS = { narrow: 180, wide: 520 }
-/** A pin's label is 28px wide; 6px apart is the closest two labels sit on one level. */
-const PIN_LABEL_PX = 28
-const PIN_GAP_PX = 6
-
-/**
- * Stack reaction pins onto levels so their labels never overlap at a given plot width, while every
- * pin keeps its true time: the stem always points at the measured minute, and only a label near the
- * edge slides inward (at most half its width) to stay inside the chart. Overlap can only shrink as
- * the plot widens, so levels that fit the narrow width fit every wider one.
- */
-export function placePinLevels(items, plotWidthPx) {
-  const half = PIN_LABEL_PX / 2
-  const labelCenter = pct => Math.min(plotWidthPx - half, Math.max(half, (pct / 100) * plotWidthPx))
-  const lastOnLevel = []
-  const levels = new Map()
-  for (const item of [...items].sort((a, b) => a.pct - b.pct || a.rank - b.rank)) {
-    const center = labelCenter(item.pct)
-    let level = lastOnLevel.findIndex(previous => center - previous >= PIN_LABEL_PX + PIN_GAP_PX)
-    if (level === -1) level = lastOnLevel.length
-    lastOnLevel[level] = center
-    levels.set(item.rank, level)
-  }
-  return levels
+/** Each streamer keeps one colour, behind their pictures here and on /recaps; a new one takes the next by its name. All are dark enough for white text. */
+const TONES = {
+  caseoh_: '#7a4a1f', xqc: '#1f5570', hasanabi: '#7a2f3f', caedrel: '#2f5f3f',
+  kaicenat: '#8a3a1e', piratesoftware: '#1c5c5a', ishowspeed: '#75611b', zackrawrr: '#3b4783',
 }
-
-function activityChartMarkup(page, sortedMoments) {
-  const sample = page.channelSample
-  const bins = sample?.activityBins
-  if (!bins?.length || sample.peakPerMinute <= 0) return ''
-  const width = 640
-  const height = 120
-  const plotTop = 8
-  const plotBottom = 116
-  const plotHeight = plotBottom - plotTop
-  const maxVal = Math.max(sample.peakPerMinute, ...bins)
-  const midVal = Math.round(maxVal / 2)
-  const start = Date.parse(page.startedAt)
-  const firstMs = start + sample.firstMinuteOffsetSeconds * 1000
-  const endMs = start + page.durationSeconds * 1000
-  const midMs = Math.round((firstMs + endMs) / 2)
-  const utcHM = ms => new Date(ms).toISOString().slice(11, 16)
-  const span = Math.max(1, page.durationSeconds - sample.firstMinuteOffsetSeconds)
-  const binSpanSec = span / bins.length
-
-  const top3 = sortedMoments.slice(0, 3)
-  const momentBins = new Map()
-  const rawMarkers = top3.map((moment, idx) => {
-    const frac = Math.min(0.9999, Math.max(0, (moment.offsetSeconds - sample.firstMinuteOffsetSeconds) / span))
-    const binIdx = Math.min(bins.length - 1, Math.floor(frac * bins.length))
-    if (!momentBins.has(binIdx)) momentBins.set(binIdx, [])
-    momentBins.get(binIdx).push(idx + 1)
-    return { rank: idx + 1, moment, rawPct: frac * 100 }
-  })
-  const narrowLevels = placePinLevels(rawMarkers.map(({ rank, rawPct }) => ({ rank, pct: rawPct })), PIN_PLOT_WIDTHS.narrow)
-  const wideLevels = placePinLevels(rawMarkers.map(({ rank, rawPct }) => ({ rank, pct: rawPct })), PIN_PLOT_WIDTHS.wide)
-  const levelCount = levels => Math.max(1, ...[...levels.values()].map(level => level + 1))
-  // Pins mark each ranked reaction's measured minute on the plot; they are a picture of the jump links below.
-  const pins = rawMarkers.map(({ rank, rawPct }) => {
-    const pct = rawPct.toFixed(2)
-    return `<span class="recap-chart__pin" style="--x:${pct}%;--level:${narrowLevels.get(rank)};--level-wide:${wideLevels.get(rank)}"><span class="recap-chart__pin-label">${rank}</span></span>`
-  }).join('')
-  const pinRow = rawMarkers.length
-    ? `<div class="recap-chart__pins" aria-hidden="true" style="--levels:${levelCount(narrowLevels)};--levels-wide:${levelCount(wideLevels)}">${pins}</div>`
-    : ''
-  const jumpLinks = rawMarkers.map(({ rank, moment }) => {
-    const tLabel = timestamp(moment.offsetSeconds)
-    const aria = `Jump to reaction #${rank} at ${tLabel} (score ${moment.score} of 100)`
-    return `<li><a class="recap-chart__jump" href="#moment-${moment.offsetSeconds}" aria-label="${escapeHtml(aria)}"><span class="recap-chart__jump-rank">${rank}</span><span class="sc-tnum">${tLabel}</span></a></li>`
-  }).join('')
-  const jumpRow = jumpLinks ? `<ol class="recap-chart__jumps" aria-label="Jump to ranked reactions">${jumpLinks}</ol>` : ''
-
-  const gap = 3
-  const barW = Math.max(4, (width - gap * (bins.length - 1)) / bins.length)
-  const bars = bins.map((val, i) => {
-    const h = Math.max(2, (val / maxVal) * plotHeight)
-    const x = (i * (barW + gap)).toFixed(1)
-    const y = (plotBottom - h).toFixed(1)
-    const fill = momentBins.has(i) ? 'hsl(258 90% 70% / 0.94)' : 'hsl(189 94% 55% / 0.78)'
-    return `<rect x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${fill}" />`
-  }).join('')
-
-  const midY = (plotBottom - plotHeight / 2).toFixed(1)
-  const label = `${page.displayName} chat activity chart across ${page.nonMissingRollupMinutes} measured minutes, peaking at ${sample.peakPerMinute.toLocaleString('en-US')} messages per minute.`
-
-  const tableRows = bins.map((val, i) => {
-    const bStartSec = Math.round(sample.firstMinuteOffsetSeconds + i * binSpanSec)
-    const bEndSec = Math.round(sample.firstMinuteOffsetSeconds + (i + 1) * binSpanSec)
-    const bStartMs = start + bStartSec * 1000
-    const bEndMs = start + bEndSec * 1000
-    const ranks = momentBins.get(i)
-    const note = ranks ? ranks.map(r => `#${r}`).join(', ') : '—'
-    return `<tr><td class="sc-tnum"><span class="recap-chart__cell-main">${shortElapsed(bStartSec)}–${shortElapsed(bEndSec)}</span><span class="recap-chart__cell-sub">${utcHM(bStartMs)}–${utcHM(bEndMs)}</span></td><td class="sc-tnum">${val.toLocaleString('en-US')}<wbr>/min</td><td>${note}</td></tr>`
-  }).join('')
-
-  return `<section class="recap-activity" aria-labelledby="recap-activity-title"><h2 id="recap-activity-title">Chat activity across the measured window</h2><p class="recap-section-note">Each bar shows the highest single-minute chat rate inside that equal time slice (${page.nonMissingRollupMinutes.toLocaleString('en-US')} measured minutes; raw chat peaked at ${sample.peakPerMinute.toLocaleString('en-US')}/min). Violet bars mark intervals containing the top three ranked reactions, which combine chat and emote spikes rather than raw speed alone.</p><div class="recap-chart" role="figure" aria-label="${escapeHtml(label)}"><div class="recap-chart__head"><span class="recap-chart__legend"><span class="recap-chart__swatch recap-chart__swatch--cyan" aria-hidden="true"></span>Peak msgs/min</span><span class="recap-chart__legend"><span class="recap-chart__swatch recap-chart__swatch--violet" aria-hidden="true"></span>Top 3 reactions</span><span class="recap-chart__scale sc-tnum">Max ${maxVal.toLocaleString('en-US')}/min · Mid ${midVal.toLocaleString('en-US')}/min</span></div><div class="recap-chart__plot">${pinRow}<svg class="recap-activity__svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(label)}"><title>${escapeHtml(label)}</title><line x1="0" y1="${plotTop}" x2="${width}" y2="${plotTop}" stroke="rgb(255 255 255 / 0.12)" stroke-dasharray="3 3" /><line x1="0" y1="${midY}" x2="${width}" y2="${midY}" stroke="rgb(255 255 255 / 0.08)" stroke-dasharray="3 3" /><line x1="0" y1="${plotBottom}" x2="${width}" y2="${plotBottom}" stroke="rgb(255 255 255 / 0.16)" />${bars}</svg></div><div class="recap-chart__axis sc-tnum"><span><strong>${utcHM(firstMs)} UTC</strong><em>${shortElapsed(sample.firstMinuteOffsetSeconds)}</em></span><span><strong>${utcHM(midMs)} UTC</strong><em>${shortElapsed(Math.round((sample.firstMinuteOffsetSeconds + page.durationSeconds) / 2))}</em></span><span><strong>${utcHM(endMs)} UTC</strong><em>${shortElapsed(page.durationSeconds)}</em></span></div>${jumpRow}</div><details class="recap-chart__data"><summary>View all ${bins.length} interval peaks as a table</summary><div class="recap-chart__table-wrap"><table class="recap-chart__table"><thead><tr><th scope="col">Stream time · UTC</th><th scope="col">Peak rate</th><th scope="col">Top 3</th></tr></thead><tbody>${tableRows}</tbody></table></div></details></section>`
-}
-
-function recentStreamsMarkup(page, reviewed) {
-  const streams = page.channelSample?.recentStreams
-  if (!streams?.length) return ''
-  const featuredId = page.channelSample.streamId
-  const rows = streams.map(item => {
-    const isFeatured = item.streamId === featuredId
-    const dateCell = recapDate(item.startedAt)
-    // Only the featured row's length was checked against its minutes. Other rows use recorded ends,
-    // which can be hours late (one ended when the next broadcast started), so they show the date alone.
-    const streamLabel = isFeatured ? `${dateCell} · ${shortDuration(item.durationSeconds)}` : dateCell
-    const badge = isFeatured ? ' <span class="recap-recent__badge">Featured</span>' : ''
-    const titleCell = page.archived
-      ? `<span class="recap-recent__title">${streamLabel}${badge}</span>`
-      : `<a class="recap-recent__link" href="/analytics/${page.login}/${item.streamId}">${streamLabel}</a>${badge}`
-    const gameCell = item.game ? escapeHtml(item.game) : '—'
-    const viewersCell = item.peakViewers !== undefined ? item.peakViewers.toLocaleString('en-US') : '—'
-    const rowClass = isFeatured ? ' class="recap-recent__featured"' : ''
-    return `<tr${rowClass}><td data-label="Broadcast (UTC)">${titleCell}</td><td data-label="Category">${gameCell}</td><td class="sc-tnum" data-label="Messages">${item.messages.toLocaleString('en-US')}</td><td class="sc-tnum" data-label="Peak viewers">${viewersCell}</td></tr>`
-  }).join('')
-  return `<section class="recap-recent" aria-labelledby="recap-recent-title"><h2 id="recap-recent-title">Recent tracked broadcasts</h2><p class="recap-section-note">Ended broadcasts tracked by StreamPulse as of ${reviewed}. The featured broadcast uses its verified measured-minute message total; other rows show catalog message totals and peak viewers captured at review time, not checked minute by minute.</p><div class="recap-table-wrap"><table class="recap-table"><thead><tr><th scope="col">Broadcast (UTC)</th><th scope="col">Category</th><th scope="col">Messages</th><th scope="col">Peak viewers</th></tr></thead><tbody>${rows}</tbody></table></div></section>`
-}
-
-function categoryMarkup(game) {
-  if (!game) return ''
-  const parts = game.split(' · ').map(part => part.trim()).filter(Boolean)
-  if (parts.length <= 2) return `<span class="recap-meta__pill">${escapeHtml(game)}</span>`
-  const head = parts.slice(0, 2).join(' · ')
-  const rest = parts.slice(2).join(' · ')
-  return `<span class="recap-meta__pill">${escapeHtml(head)}</span><details class="recap-meta__more"><summary>+${parts.length - 2} more</summary><span class="recap-meta__more-list">${escapeHtml(rest)}</span></details>`
-}
-
-function channelHeaderAndMetricsMarkup(page, sortedMoments) {
-  const sample = page.channelSample
-  const start = Date.parse(page.startedAt)
-  const first = new Date(start + sample.firstMinuteOffsetSeconds * 1000).toISOString()
-  const end = new Date(start + page.durationSeconds * 1000).toISOString()
-  const endDate = first.slice(0, 10) === end.slice(0, 10) ? '' : `${recapDate(end)} at `
-  const window = `${recapDate(first)} at ${first.slice(11, 16)} to ${endDate}${end.slice(11, 16)} UTC`
-  const avgPerMin = Math.round(sample.messages / page.nonMissingRollupMinutes)
-  const metrics = [
-    ['Chat messages', sample.messages.toLocaleString('en-US'), `${avgPerMin.toLocaleString('en-US')} / min avg`],
-    ['Peak rate', `${sample.peakPerMinute.toLocaleString('en-US')}/min`, 'busiest measured minute'],
-    ['Measured chat', `${page.nonMissingRollupMinutes.toLocaleString('en-US')} min`, page.coverage.state === 'complete' ? 'complete coverage' : 'consecutive minutes'],
-  ]
-  if (sample.peakViewers !== undefined) {
-    metrics.push(['Peak viewers', sample.peakViewers.toLocaleString('en-US'), sample.totalEmoteUses !== undefined ? `${sample.totalEmoteUses.toLocaleString('en-US')} emote uses` : ''])
-  } else if (sample.totalEmoteUses !== undefined) {
-    metrics.push(['Measured emotes', sample.totalEmoteUses.toLocaleString('en-US'), 'all tracked providers'])
-  }
-  const twitchLink = `<a href="https://www.twitch.tv/${escapeHtml(page.login)}" rel="noopener noreferrer">twitch.tv/${escapeHtml(page.login)}</a>`
-  const gamePill = categoryMarkup(page.game)
-  const topMoment = sortedMoments[0]
-  const topUrl = topMoment ? replayUrl(page, topMoment) : null
-  const topVodOffset = topMoment ? replayOffsetSeconds(page, topMoment) : null
-  const topStreamTime = topMoment ? timestamp(topMoment.offsetSeconds) : ''
-  const topReplayTime = topVodOffset !== null ? timestamp(topVodOffset) : null
-  const topClockLabel = topReplayTime && topReplayTime !== topStreamTime
-    ? `Stream ${topStreamTime} · Twitch replay ${topReplayTime}`
-    : `Stream ${topStreamTime}`
-  const topEmotesInline = topMoment?.topEmotes?.length
-    ? `Led by ${topMoment.topEmotes.map(em => `${escapeHtml(em.code)} (${em.count.toLocaleString('en-US')})`).join(', ')}.`
-    : ''
-  const topReplayCta = topUrl
-    ? `<a class="btn btn-primary recap-spotlight__cta" href="${escapeHtml(topUrl)}" rel="noopener noreferrer">Watch on Twitch at ${topReplayTime ?? topStreamTime}</a>`
-    : ''
-  const timeline = page.archived ? '' : `<a class="btn ${topUrl ? 'btn-secondary' : 'btn-primary'}" href="/analytics/${page.login}/${sample.streamId}">Explore this broadcast’s timeline</a>`
-  const latest = `<a class="btn btn-secondary" href="/analytics/${page.login}?view=latest" rel="nofollow">Open the latest broadcast in Analytics</a>`
-  const replayCheckedNote = topUrl && page.replay
-    ? `<p class="recap-spotlight__note">Replay link checked ${recapDate(page.replay.checkedAt)}. Twitch may remove or restrict VODs.</p>`
-    : ''
-
-  const spotlight = topMoment
-    ? `<section class="recap-spotlight" aria-label="Top measured reaction"><div class="recap-spotlight__eyebrow"><span class="recap-moment__rank">#1</span><span class="recap-spotlight__title">Top measured reaction</span><span class="recap-spotlight__clock sc-tnum">${topClockLabel}</span></div>${topReplayCta ? `<div class="recap-actions recap-actions--primary">${topReplayCta}</div>` : ''}<p class="recap-spotlight__stats sc-tnum">${momentCounts(topMoment) ? `${momentCounts(topMoment)} · ` : ''}Reaction score ${topMoment.score}/100</p>${topEmotesInline ? `<p class="recap-spotlight__emotes">${topEmotesInline}</p>` : ''}<div class="recap-actions">${timeline}${latest}</div>${replayCheckedNote}</section>`
-    : `<div class="recap-actions">${timeline}${latest}</div>`
-
-  return `<div class="recap-meta"><p>Measured from ${window}.</p><div class="recap-meta__links">${twitchLink}${gamePill}</div></div><dl class="channel-stats-metrics">${metrics.map(([label, value, sub]) => `<div><dt>${label}</dt><dd>${value}</dd>${sub ? `<dd class="recap-metric-sub">${escapeHtml(sub)}</dd>` : ''}</div>`).join('')}</dl>${spotlight}`
+export function recapTone(login) {
+  const tones = Object.values(TONES)
+  return Object.hasOwn(TONES, login) ? TONES[login] : tones[[...login].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % tones.length]
 }
 
 /** Initials under a creator's picture, the account page's rule: "Kai Cenat" → KC, "CaseOh" → CA. */
@@ -546,86 +552,219 @@ export function avatarInitials(name) {
   return (letters.slice(0, 1) + (String(name ?? '').match(/[_\s-](\p{L})/u)?.[1] ?? letters.slice(1, 2))).toUpperCase() || '·'
 }
 
-export function renderRecapSummary(page, pages = []) {
-  const heading = escapeHtml(recapHeading(page))
-  const separator = '<span class="recap-breadcrumb__sep" aria-hidden="true">›</span>'
-  const breadcrumb = `<nav class="muted public-document__back recap-breadcrumb" aria-label="Breadcrumb"><a href="/">Home</a>${separator}<a href="/recaps">Recaps</a>${separator}<span aria-current="page">${heading}</span></nav>`
-  const titleBlock = page.avatarUrl
-    ? `<header class="recap-hero"><span class="recap-avatar" aria-hidden="true"><span class="recap-avatar__initials">${escapeHtml(avatarInitials(page.displayName))}</span><img src="${escapeHtml(heroAvatarUrl(page.avatarUrl))}" alt="" width="48" height="48" loading="eager" decoding="async" referrerpolicy="no-referrer" /></span><h1>${heading}</h1></header>`
-    : `<h1>${heading}</h1>`
-  const sortedMoments = [...page.moments].sort((a, b) => b.score - a.score)
-  const crosslinkTarget = selectCrosslink(page, pages)
-  const others = otherRecaps(page, pages, { excludePath: crosslinkTarget?.path })
-  // A profile links its creator's newest reviewed broadcast, which can start after the profile's own sample.
-  const crosslinkLabel = page.kind !== 'channel' ? 'Channel profile'
-    : `${Date.parse(crosslinkTarget?.startedAt) > Date.parse(page.startedAt) ? 'Later' : 'Earlier'} reviewed broadcast recap`
-  const crosslink = crosslinkTarget
-    ? `<p class="recap-crosslink">${crosslinkLabel}: <a href="${escapeHtml(crosslinkTarget.path)}">${escapeHtml(recapHeading(crosslinkTarget))}</a>.</p>`
-    : ''
-  const more = others.length ? `<h2>More recaps</h2><ul>${others.map(other => `<li><a href="${escapeHtml(other.path)}">${escapeHtml(recapHeading(other))}</a></li>`).join('')}</ul>` : ''
-  const moments = sortedMoments.map((moment, idx) => {
-    const label = timestamp(moment.offsetSeconds)
-    const url = replayUrl(page, moment)
-    const vodOffset = replayOffsetSeconds(page, moment)
-    if (!page.channelSample && !moment.topEmotes?.length) {
-      const time = url ? `<a href="${escapeHtml(url)}" rel="noopener noreferrer">Watch ${label} on Twitch</a>` : label
-      return `<li id="moment-${moment.offsetSeconds}">${time} — ${momentWords(moment)}</li>`
+/** A creator's picture over their initials, which show while it loads and if Twitch has replaced it. */
+function faceMarkup(page, pictures, size, loading) {
+  const url = page.avatarUrl ?? pictures.faces?.[page.login]
+  const image = url ? `<img src="${escapeHtml(heroAvatarUrl(url, size > 35 ? 150 : 70))}" alt="" width="${size}" height="${size}" loading="${loading}" decoding="async" referrerpolicy="no-referrer" />` : ''
+  return `<span class="recap-show__face" aria-hidden="true"><span>${escapeHtml(avatarInitials(page.displayName))}</span>${image}</span>`
+}
+
+/** An emote's picture in this channel's chat, or null: a code is never shown with another channel's picture. */
+function emotePicture(page, pictures, code) {
+  const known = pictures.emotes?.[page.login] ?? {}
+  return Object.hasOwn(known, code) ? known[code] : null
+}
+function emoteImage(url, size, loading = 'lazy') {
+  return `<img class="recap-show__emote" src="${escapeHtml(url)}" alt="" width="${size}" height="${size}" loading="${loading}" decoding="async" />`
+}
+
+/** Twitch's preview sheet for the replay, cropped to the frame we checked for this moment. Its 220px frames come 5 to a row. */
+function frameMarkup(page, moment, pictures) {
+  const frame = page.replay && replayOffsetSeconds(page, moment) !== null ? pictures.frames?.[page.replay.vodId]?.[moment.offsetSeconds] : undefined
+  if (!frame) return ''
+  const x = (frame.tile % SHEET.columns) / (SHEET.columns - 1) * 100
+  const y = Math.floor(frame.tile / SHEET.columns) / (SHEET.rows - 1) * 100
+  return `<span class="recap-show__frame" style="background-image:url('${escapeHtml(frame.sheet)}');background-position:${x.toFixed(2)}% ${y.toFixed(2)}%"></span>`
+}
+
+const PLAY_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1l8 5-8 5z"/></svg>'
+const listWords = parts => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+
+/** "Just Chatting, Fear Not: Christmas Night and 2 more", from a category list kept as "A · B · C". */
+function gameWords(game) {
+  const parts = game.split(' · ').map(part => part.trim()).filter(Boolean)
+  return parts.length <= 2 ? parts.join(', ') : `${parts.slice(0, 2).join(', ')} and ${parts.length - 2} more`
+}
+
+/** What chat did in a moment's minute: its two most used emotes where we kept them, else its counts. */
+function reactionWords(moment) {
+  if (moment.topEmotes?.length) return listWords(moment.topEmotes.slice(0, 2).map(emote => `${emote.count.toLocaleString('en-US')} ${emote.code}`))
+  return listWords([
+    moment.chatCount === undefined ? null : plural(moment.chatCount, 'message', 'messages'),
+    moment.emoteCount === undefined ? null : plural(moment.emoteCount, 'emote', 'emotes'),
+  ].filter(Boolean))
+}
+
+/** The stream from its first counted minute to its end: chat's line where we kept it, and where each top reaction sits. */
+function wholeStreamMarkup(page, moments, pictures) {
+  const sample = page.channelSample
+  const bins = sample?.activityBins?.length > 1 && Math.max(...sample.activityBins) > 0 ? sample.activityBins : null
+  const from = sample?.firstMinuteOffsetSeconds ?? 0
+  const at = moment => Math.min(100, Math.max(0, (moment.offsetSeconds - from) / Math.max(1, page.durationSeconds - from) * 100))
+  const round = value => Number(value.toFixed(2))
+  let line = ''
+  let level = () => 50
+  if (bins) {
+    const max = Math.max(...bins)
+    const points = bins.map((value, index) => [(index + 0.5) / bins.length * 100, 100 - value / max * 100])
+    // The same ease between two points as the drawn curve, so a dot sits on the line.
+    level = x => {
+      const index = Math.min(points.length - 2, Math.max(0, Math.floor(x / 100 * points.length - 0.5)))
+      const [a, b] = [points[index], points[index + 1]]
+      const t = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0])))
+      return a[1] + (b[1] - a[1]) * t * t * (3 - 2 * t)
     }
-    const replayTime = vodOffset !== null ? timestamp(vodOffset) : null
-    const alignDelta = page.replay?.alignmentOffsetSeconds ?? 0
-    const clockLine = replayTime && alignDelta !== 0
-      ? `Stream ${label} · Twitch replay ${replayTime} (${alignDelta > 0 ? `+${alignDelta}` : alignDelta}s)`
-      : `Stream ${label}`
-    const momentEmotes = moment.topEmotes?.length
-      ? `<span class="recap-moment__emotes">Leading emotes in that minute: ${moment.topEmotes.map(em => `${escapeHtml(em.code)} (${em.count.toLocaleString('en-US')})`).join(', ')}.</span>`
-      : ''
-    const replayBtn = url
-      ? `<a class="recap-replay-btn" href="${escapeHtml(url)}" rel="noopener noreferrer">Watch ${replayTime ?? label} on Twitch</a>`
-      : ''
-    return `<li id="moment-${moment.offsetSeconds}" class="recap-moment"><span class="recap-moment__rank" aria-hidden="true">#${idx + 1}</span><div class="recap-moment__body"><div class="recap-moment__head"><strong class="recap-moment__time">${clockLine}</strong> — ${momentWords(moment)}</div>${momentEmotes}${replayBtn}</div></li>`
+    let path = `M0 ${round(points[0][1])}L${round(points[0][0])} ${round(points[0][1])}`
+    for (let index = 1; index < points.length; index++) {
+      const [a, b] = [points[index - 1], points[index]]
+      const middle = round((a[0] + b[0]) / 2)
+      path += `C${middle} ${round(a[1])} ${middle} ${round(b[1])} ${round(b[0])} ${round(b[1])}`
+    }
+    path += `L100 ${round(points.at(-1)[1])}`
+    const label = `Chat messages a minute from ${timestamp(from)} to ${timestamp(page.durationSeconds)}. The busiest minute had ${sample.peakPerMinute.toLocaleString('en-US')}.`
+    line = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(label)}"><path class="recap-show__area" d="${path}L100 100L0 100Z"/><path class="recap-show__line" d="${path}" vector-effect="non-scaling-stroke"/></svg>`
+  }
+  const dots = moments.map((moment, index) => `<span class="recap-show__dot${index ? '' : ' recap-show__dot--top'}" style="left:${round(at(moment))}%;top:${round(level(at(moment)))}%"></span>`).join('')
+  // Only a pin that would cover a stronger reaction's pin is left out: its dot stays, and its own card names its time.
+  const pictured = moments.every(moment => moment.topEmotes?.some(emote => emotePicture(page, pictures, emote.code)))
+  const gap = pictured ? { wide: 9, narrow: 13 } : { wide: 14, narrow: 22 }
+  const placed = { wide: [], narrow: [] }
+  const pins = moments.map((moment, index) => {
+    const x = at(moment)
+    const fits = Object.fromEntries(Object.entries(gap).map(([width, least]) => [width, placed[width].every(other => Math.abs(other - x) >= least)]))
+    for (const width of Object.keys(fits)) if (fits[width]) placed[width].push(x)
+    if (!fits.wide) return ''
+    const time = timestamp(moment.offsetSeconds)
+    const inside = pictured
+      ? emoteImage(emotePicture(page, pictures, moment.topEmotes.find(emote => emotePicture(page, pictures, emote.code)).code), index ? 36 : 46)
+      : `<span>${time}</span>`
+    return `<a class="recap-show__pin${index ? '' : ' recap-show__pin--top'}${fits.narrow ? '' : ' recap-show__pin--wide'}" href="#moment-${moment.offsetSeconds}" aria-label="Go to the reaction at ${time}" style="--x:${round(x)}%;--y:${round(100 - level(x))}">${inside}</a>`
+  }).join('')
+  const busiest = (sample ?? page.broadcastStats)?.peakPerMinute
+  const timeline = sample && !page.archived
+    ? ` <a href="/analytics/${page.login}/${sample.streamId}">See every minute</a>` : ''
+  return `<section class="recap-show__whole" aria-labelledby="recap-whole"><h2 id="recap-whole">The whole stream</h2><div class="recap-show__chart${bins ? '' : ' recap-show__chart--flat'}${pictured ? '' : ' recap-show__chart--times'}"><div class="recap-show__plot">${line}${dots}</div>${pins}<span class="recap-show__from">${timestamp(from)}</span><span class="recap-show__to">${timestamp(page.durationSeconds)}</span></div><p>The ${pictured ? 'emotes' : 'dots'} mark the three minutes that stood out.${busiest === undefined ? '' : ` The busiest minute had ${plural(busiest, 'message', 'messages')}.`}${timeline}</p></section>`
+}
+
+/** The channel's other recorded streams from around then. Their ends can be hours late, so no length is shown. */
+function otherStreamsMarkup(page) {
+  const streams = (page.channelSample?.recentStreams ?? []).filter(stream => stream.streamId !== page.channelSample.streamId)
+  if (!streams.length) return ''
+  const week = streams.every(stream => Math.abs(Date.parse(stream.startedAt) - Date.parse(page.startedAt)) <= 7 * 86_400_000)
+  const rows = streams.map(stream => {
+    const date = streamDay(stream.startedAt, false)
+    return `<li>${page.archived ? `<b>${date}</b>` : `<a href="/analytics/${page.login}/${stream.streamId}">${date}</a>`}<span>${stream.game ? escapeHtml(gameWords(stream.game)) : ''}</span><span>${plural(stream.messages, 'message', 'messages')}</span></li>`
+  }).join('')
+  return `<section class="recap-show__others" aria-labelledby="recap-others"><h2 id="recap-others">Other ${escapeHtml(page.displayName)} streams ${week ? 'that week' : 'around then'}</h2><ul>${rows}</ul></section>`
+}
+
+function moreRecapsMarkup(page, pages, pictures) {
+  const others = otherRecaps(page, pages).slice(0, 4)
+  if (!others.length) return ''
+  const posters = others.map(other => {
+    const top = [...other.moments].sort((a, b) => b.score - a.score)[0]
+    const cover = recapCover(other, top, pictures)
+    return `<li><a href="${escapeHtml(other.path)}"><span class="recap-show__poster" style="background:${recapTone(other.login)}">${cover ? emoteImage(cover.imageUrl, 112) : ''}<b><span class="sr-only">Top reaction at </span>${timestamp(top.offsetSeconds)}</b></span><span class="recap-show__who">${faceMarkup(other, pictures, 28, 'lazy')}<b>${escapeHtml(other.displayName)}<span class="sr-only"> Twitch chat ${other.kind === 'channel' ? 'stats' : 'recap'}</span></b> ${streamDay(other.startedAt, false)}</span></a></li>`
+  }).join('')
+  return `<section class="recap-show__more" aria-labelledby="recap-more"><h2 id="recap-more">More recaps</h2><ul>${posters}</ul></section>`
+}
+
+function aboutMarkup(page) {
+  const sample = page.channelSample
+  const missedMinutes = Math.round((sample?.firstMinuteOffsetSeconds ?? 0) / 60)
+  const spannedMinutes = Math.ceil(page.durationSeconds / 60)
+  const missed = sample
+    ? missedMinutes > 0 ? ` We missed the first ${missedMinutes === 1 ? 'minute' : `${missedMinutes} minutes`}.` : ''
+    : page.coverage.state === 'partial' && page.nonMissingRollupMinutes < spannedMinutes ? ` We counted ${page.nonMissingRollupMinutes.toLocaleString('en-US')} of its ${spannedMinutes.toLocaleString('en-US')} minutes.` : ''
+  // The page this recap links to has every minute, and the replay when Twitch gave us one. A recap can't tell, so it only speaks for itself.
+  const streamPage = Boolean(sample && !page.archived)
+  const totals = sample?.activityBins || streamPage ? '' : ' This recap keeps totals, not every minute.'
+  const shift = page.replay?.alignmentOffsetSeconds ?? 0
+  const replay = page.replay
+    ? `We checked the replay on ${recapDate(page.replay.checkedAt)}. Twitch can remove it at any time.${shift ? ` Times here count from the start of the stream, and Twitch’s player shows them ${plural(Math.abs(shift), 'second', 'seconds')} ${shift < 0 ? 'earlier' : 'later'}.` : ''}`
+    : `This recap has no replay link.${streamPage ? ' If we have one, it’s on the stream page.' : ''}`
+  const facts = [
+    escapeHtml(page.coverage.description),
+    sample?.totalEmoteUses === undefined ? null : `${plural(sample.totalEmoteUses, 'emote', 'emotes')} counted in ${plural(page.nonMissingRollupMinutes, 'minute', 'minutes')}.`,
+    sample?.peakViewers === undefined ? null : `${sample.peakViewers.toLocaleString('en-US')} viewers at the peak.`,
+    page.archived ? null : `Reviewed ${recapDate(page.review.reviewedAt)}.`,
+  ].filter(Boolean).join(' ')
+  return `<section class="recap-show__about" aria-labelledby="recap-about"><h2 id="recap-about">About these numbers</h2><p>We count messages and emotes each minute, never who said what. A top reaction is a minute that stood out from the rest of the stream, so it isn’t always the busiest.${missed}${totals} ${replay}</p><details><summary>Exactly what we counted</summary><p>${escapeHtml(page.summary)}</p><p>${facts}</p></details><p class="recap-show__links"><a href="/guides/find-twitch-moments">How we find top reactions</a><a href="/recaps">All recaps</a></p></section>`
+}
+
+/**
+ * One stream's recap (board one-site-board-20261229, pick "Show page"): the minute chat reacted hardest, big and
+ * playable, the next two beside the whole stream, then its emotes. The Twitch player is src/ui/recapShowPlayer.ts.
+ */
+export function renderRecapSummary(page, pages = [], emotePages = {}, pictures = {}) {
+  if (page.usual) return renderUsualSummary(page, pages, emotePages)
+  const sample = page.channelSample
+  const name = escapeHtml(page.displayName)
+  const heading = page.kind === 'channel' ? `${name} Twitch chat stats`
+    : escapeHtml(recapHeading(page)).replace(RECAP_DATE.format(new Date(page.startedAt)), () => streamDay(page.startedAt))
+  const moments = [...page.moments].sort((a, b) => b.score - a.score).slice(0, 3)
+  const top = moments[0]
+  const topUrl = replayUrl(page, top)
+  // Only the featured stream's length was checked against its minutes.
+  const recordedSeconds = sample ? sample.recentStreams?.find(stream => stream.streamId === sample.streamId)?.durationSeconds : page.durationSeconds
+  const length = recordedSeconds === undefined ? `${shortDuration(page.nonMissingRollupMinutes * 60)} of chat counted` : `${shortDuration(recordedSeconds)} live`
+  const messages = (sample ?? page.broadcastStats)?.messages
+  const facts = `${streamDay(page.startedAt)}, ${length}${page.game ? `, ${escapeHtml(gameWords(page.game))}` : ''}.${messages === undefined ? '' : ` ${plural(messages, 'message', 'messages')}.`}`
+
+  const pictured = (emotes, most) => emotes.map(emote => ({ ...emote, url: emotePicture(page, pictures, emote.code) })).filter(emote => emote.url).slice(0, most)
+  // A minute that kept no emotes shows the stream's own, and says so.
+  const minuteEmotes = pictured(top.topEmotes ?? [], 3)
+  const heroEmotes = minuteEmotes.length ? minuteEmotes : pictured(page.topEmotes, 3)
+  const burst = (emotes, sizes, loading) => emotes.map((emote, index) => emoteImage(emote.url, sizes[index], loading)).join('')
+  const heroBurst = heroEmotes.length
+    ? `<div class="recap-show__burst" aria-hidden="true"><div>${burst(heroEmotes, [210, 130, 90], 'eager')}</div>${minuteEmotes.length ? '' : '<p>Most used all stream</p>'}</div>` : ''
+
+  const latest = page.kind === 'channel' ? `<a class="recap-show__latest" href="/analytics/${page.login}?view=latest" rel="nofollow">Latest stream</a>` : ''
+  const onTwitch = `<a class="btn btn-secondary" href="${escapeHtml(topUrl ?? `https://www.twitch.tv/${page.login}`)}" rel="noopener noreferrer">Open on Twitch</a>`
+  const lead = topUrl
+    ? `<a class="btn btn-primary recap-show__here" href="${escapeHtml(topUrl)}" rel="noopener noreferrer" data-recap-play="${timestamp(top.offsetSeconds)}">${PLAY_ICON}Play it here</a>`
+    : sample && !page.archived ? `<a class="btn btn-primary" href="/analytics/${page.login}/${sample.streamId}">See every minute</a>` : ''
+  const words = reactionWords(top)
+  const separator = '<span aria-hidden="true">›</span>'
+  const hero = `<header class="recap-show__hero${topUrl ? '' : ' recap-show__hero--still'}" id="moment-${top.offsetSeconds}" data-recap-stage><div class="recap-show__art" aria-hidden="true">${frameMarkup(page, top, pictures)}</div>${heroBurst}<div class="recap-show__lead"><nav class="recap-show__crumbs" aria-label="Breadcrumb"><a href="/">Home</a>${separator}<a href="/recaps">Recaps</a></nav>${faceMarkup(page, pictures, 64, 'eager')}<h1>${heading}</h1>${page.archived ? `<p class="recap-archived">Archived snapshot · Reviewed ${recapDate(page.review.reviewedAt)}</p>` : ''}<p>${facts}</p><p class="recap-show__headline">Chat reacted hardest at <b>${timestamp(top.offsetSeconds)}</b></p>${words ? `<p>${escapeHtml(words)}, all in one minute.</p>` : ''}<p class="recap-show__actions">${lead}${onTwitch}${latest}</p></div></header>`
+
+  const cards = moments.slice(1).map(moment => {
+    const time = timestamp(moment.offsetSeconds)
+    const url = replayUrl(page, moment)
+    const play = url ? `<a class="recap-show__play" href="${escapeHtml(url)}" rel="noopener noreferrer" data-recap-play="${time}" aria-label="Watch the reaction at ${time}"><span>${PLAY_ICON}</span></a>` : ''
+    // With no replay to play, the card opens its second on the stream page, where there is one.
+    const open = !url && sample && !page.archived ? `<a class="recap-show__open" href="/analytics/${page.login}/${sample.streamId}#t=${Math.floor(moment.offsetSeconds)}" aria-label="Open the stream at ${time}"></a>` : ''
+    const emotes = pictured(moment.topEmotes ?? [], 3)
+    return `<article class="recap-show__card${url ? '' : ' recap-show__card--still'}" id="moment-${moment.offsetSeconds}">${frameMarkup(page, moment, pictures)}${emotes.length ? `<div class="recap-show__burst" aria-hidden="true"><div>${burst(emotes, [56, 40, 30], 'lazy')}</div></div>` : ''}${play}${open}<p><b>${time}</b><span>${escapeHtml(reactionWords(moment))}</span></p></article>`
   }).join('')
 
-  const reviewed = recapDate(page.review.reviewedAt)
-  const archived = page.archived ? `<p class="muted recap-archived">Archived snapshot · Reviewed ${reviewed}</p>` : ''
-  const reviewLine = page.archived ? '' : `<p>Reviewed ${reviewed}. This summary is a reviewed snapshot.</p>`
-  const intro = page.channelSample
-    ? `${channelHeaderAndMetricsMarkup(page, sortedMoments)}<div class="recap-lead"><p>${escapeHtml(page.summary)}</p></div>`
-    : `<p>${escapeHtml(page.summary)}</p><p>Stream started ${recapDate(page.startedAt)}. Recorded duration: ${timestamp(page.durationSeconds)}.</p><p>Game/category: ${page.game === undefined ? 'not available in this reviewed snapshot' : escapeHtml(page.game)}.</p>`
-  const activityChart = page.channelSample ? activityChartMarkup(page, sortedMoments) : ''
-  const recentStreams = page.channelSample ? recentStreamsMarkup(page, reviewed) : ''
-
-  const maxEmote = Math.max(1, ...page.topEmotes.map(e => e.count))
-  const totalEmotes = page.channelSample?.totalEmoteUses
-  const useRichEmotes = Boolean(page.channelSample || page.topEmotes.some(e => e.provider))
-  const emoteRows = page.topEmotes.map(emote => {
-    if (!useRichEmotes) return `<li>${escapeHtml(emote.code)}: ${plural(emote.count, 'use', 'uses')}</li>`
-    const pct = Math.max(3, Math.round((emote.count / maxEmote) * 100))
-    const providerTag = emote.provider ? `<span class="recap-emote__provider">${PROVIDER_LABELS[emote.provider]}</span>` : ''
-    const share = totalEmotes ? ` <span class="recap-emote__share">(${((emote.count / totalEmotes) * 100).toFixed(1)}%)</span>` : ''
-    return `<li class="recap-emote"><div class="recap-emote__row"><span class="recap-emote__code">${escapeHtml(emote.code)}${providerTag}</span><span class="recap-emote__count sc-tnum">${plural(emote.count, 'use', 'uses')}${share}</span></div><div class="recap-emote__bar" aria-hidden="true"><span style="width:${pct}%"></span></div></li>`
+  const mostUsed = Math.max(1, ...page.topEmotes.map(emote => emote.count))
+  const emotes = page.topEmotes.map(emote => {
+    const url = emotePicture(page, pictures, emote.code)
+    const scale = Math.max(0.5, Math.sqrt(emote.count / mostUsed)).toFixed(2)
+    return `<li style="--scale:${scale}">${url ? emoteImage(url, 138) : ''}<b>${escapeHtml(emote.code)}</b><span>${emote.count.toLocaleString('en-US')}<span class="sr-only"> ${emote.count === 1 ? 'use' : 'uses'}</span></span></li>`
   }).join('')
-  const emoteDenominatorNote = totalEmotes !== undefined
-    ? `<p class="recap-section-note">Percentages are calculated out of ${totalEmotes.toLocaleString('en-US')} total measured emote uses across the ${page.nonMissingRollupMinutes.toLocaleString('en-US')} measured minutes.</p>`
-    : ''
+  const used = emotes ? `<section class="recap-show__used" aria-labelledby="recap-used"><h2 id="recap-used">Emotes chat used most</h2><ol>${emotes}</ol></section>` : ''
+  const others = otherStreamsMarkup(page)
 
-  return `<article class="public-document panel" data-recap-summary>${breadcrumb}${titleBlock}${archived}${intro}${activityChart}<h2>Top chat reactions</h2><ol class="${page.channelSample ? 'recap-moments' : ''}">${moments}</ol>${page.replay ? `<p class="recap-section-note">Replay availability was checked ${recapDate(page.replay.checkedAt)}. Twitch may remove or restrict it.</p>` : '<p class="recap-section-note">No verified Twitch replay is currently available for this stream, so the times above have no replay links.</p>'}<h2>Most-used emotes in the measured data</h2><ul class="${useRichEmotes ? 'recap-emotes' : ''}">${emoteRows}</ul>${emoteDenominatorNote}${recentStreams}${crosslink}<h2>Coverage</h2><p>${escapeHtml(page.coverage.description)}</p>${reviewLine}<p class="recap-section-note">Counts are aggregated from minute rollups; missing minutes are excluded rather than treated as zero. Scores rank reactions within this broadcast only.${page.moments.some(moment => moment.topEmotes?.length) ? ' Per-moment leading emotes reflect the broadcast recap’s minute rollups, including localized burst emotes outside the stream’s overall top 15.' : ''} StreamPulse does not publish raw chat text.</p>${more}<p class="recap-footer-links"><a href="/help#install">Get StreamPulse for tracked Twitch streams</a> · <a href="/analytics">Explore tracked channels</a> · <a href="/guides/find-twitch-moments">How reactions are measured</a> · <a href="/guides/twitch-vod-timestamps">VOD timestamp builder</a> · <a href="/recaps">All recaps</a></p></article>`
+  return `<article class="recap-show" data-recap-summary style="--tone:${recapTone(page.login)}">${hero}<div class="recap-show__row">${cards}${wholeStreamMarkup(page, moments, pictures)}</div>${others ? `<div class="recap-show__two">${used}${others}</div>` : used}${moreRecapsMarkup(page, pages, pictures)}${aboutMarkup(page)}</article>`
 }
 
 export function recapStructuredData(page) {
-  return JSON.stringify({
+  return JSON.stringify(page.usual ? usualStructuredData(page) : {
     '@context': 'https://schema.org', '@type': 'WebPage',
     name: page.title, description: page.description, url: `${SITE_ORIGIN}${page.path}`,
     dateModified: page.review.reviewedAt,
     ...(page.kind === 'channel' ? {
       about: { '@type': 'Person', name: page.displayName, sameAs: `https://www.twitch.tv/${page.login}` },
     } : {}),
-    breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
+    breadcrumb: { '@type': 'BreadcrumbList', name: recapHeading(page), itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
       { '@type': 'ListItem', position: 2, name: 'Recaps', item: `${SITE_ORIGIN}/recaps` },
       { '@type': 'ListItem', position: 3, name: recapHeading(page), item: `${SITE_ORIGIN}${page.path}` },
     ] },
     mainEntity: { '@type': 'ItemList', name: 'Measured chat reactions',
-      itemListElement: [...page.moments].sort((a, b) => b.score - a.score).map((moment, index) => ({
+      itemListElement: [...page.moments].sort((a, b) => b.score - a.score).slice(0, 3).map((moment, index) => ({
         '@type': 'ListItem', position: index + 1, name: `Reaction at ${timestamp(moment.offsetSeconds)}${momentCounts(moment) ? `: ${momentCounts(moment)}` : ''}`,
         url: replayUrl(page, moment) ?? `${SITE_ORIGIN}${page.path}#moment-${moment.offsetSeconds}`,
       })),
@@ -634,7 +773,7 @@ export function recapStructuredData(page) {
 }
 
 /** Reuse the real built analytics document (assets/CSP), replacing only its public snapshot. */
-export function renderRecapDocument(shell, page, pages = []) {
+export function renderRecapDocument(shell, page, pages = [], emotePages = {}, pictures = {}) {
   let html = shell.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtml(page.title)}</title>`)
   const canonical = `${SITE_ORIGIN}${page.path}`
   const meta = (attribute, key, value) => {
@@ -643,7 +782,7 @@ export function renderRecapDocument(shell, page, pages = []) {
     html = pattern.test(html) ? html.replace(pattern, () => tag) : html.replace('</head>', () => `${tag}</head>`)
   }
   for (const [attribute, key, value] of [
-    ['name', 'description', page.description], ['name', 'robots', 'index,follow'],
+    ['name', 'description', page.description], ['name', 'robots', metadataForPage(page).robots],
     ['property', 'og:title', page.title], ['property', 'og:description', page.description], ['property', 'og:url', canonical],
     ['name', 'twitter:title', page.title], ['name', 'twitter:description', page.description],
   ]) meta(attribute, key, value)
@@ -651,7 +790,7 @@ export function renderRecapDocument(shell, page, pages = []) {
   html = html.replace(/<link\s+rel="canonical"[^>]*>/i, () => canonicalTag)
   const boundary = /<!--public-root:start-->[\s\S]*?<!--public-root:end-->/
   if (!boundary.test(html)) fail('missing public root markers in the built document')
-  const summary = renderRecapSummary(page, pages)
+  const summary = renderRecapSummary(page, pages, emotePages, pictures)
   // The summary is written once, so the document has one h1. The app copies it from #root into the
   // empty template before it starts (src/ui/reviewedRecapTemplate.ts).
   html = html.replace(boundary, () => `<!--public-root:start--><div id="root" data-prerendered>${summary}</div><!--public-root:end--><template id="reviewed-recap-summary" data-canonical-path="${page.path}"></template>`)
@@ -674,5 +813,5 @@ export function recapRedirects(source, pages) {
 }
 
 export function sitemapWithRecaps(source, pages) {
-  return source.replace('</urlset>', `${pages.map(page => `  <url><loc>${SITE_ORIGIN}${page.path}</loc><lastmod>${page.review.reviewedAt}</lastmod></url>`).join('\n')}\n</urlset>`)
+  return source.replace('</urlset>', `${pages.filter(page => !page.localOnly).map(page => `  <url><loc>${SITE_ORIGIN}${page.path}</loc><lastmod>${page.review.reviewedAt}</lastmod></url>`).join('\n')}\n</urlset>`)
 }

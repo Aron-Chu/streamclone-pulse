@@ -22,6 +22,8 @@ export interface SpLayoutInput {
   viewersCaption: boolean
   ratesMax: number
   viewersMax: number
+  /** Px kept clear above the tallest rates bar (default 28). */
+  ratesHead?: number
 }
 
 export function spLayout(i: SpLayoutInput): SpLayout {
@@ -34,12 +36,13 @@ export function spLayout(i: SpLayoutInput): SpLayout {
   }
   let rates: SpValuePanel | null = null
   let viewers: SpValuePanel | null = null
+  const rHead = i.ratesHead ?? 28
   const vHead = i.viewersCaption ? 22 : 10
   if (i.rates && i.viewers) {
     const vh = Math.max(64, Math.round((H - band) * 0.25))
-    rates = panel(band, H - vh - 14, 28, i.ratesMax, 3)
+    rates = panel(band, H - vh - 14, rHead, i.ratesMax, 3)
     viewers = panel(H - vh, H, vHead, i.viewersMax, 2)
-  } else if (i.rates) rates = panel(band, H, 28, i.ratesMax, 3)
+  } else if (i.rates) rates = panel(band, H, rHead, i.ratesMax, 3)
   else if (i.viewers) viewers = panel(band, H, vHead, i.viewersMax, 2)
   return {
     width: i.width,

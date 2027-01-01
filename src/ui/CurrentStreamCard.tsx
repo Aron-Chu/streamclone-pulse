@@ -42,8 +42,8 @@ const styles: Record<string, CSSProperties> = {
   },
   actions: { display: 'flex', flexWrap: 'wrap', gap: 8 },
   actionPrimary: {
-    background: 'rgba(139, 92, 246, 0.22)',
-    border: '1px solid rgba(167, 139, 250, 0.45)',
+    background: 'rgba(255, 255, 255, 0.18)',
+    border: '1px solid transparent',
     borderRadius: 8,
     color: ink('#ede9fe'),
     cursor: 'pointer',

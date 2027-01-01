@@ -11,8 +11,8 @@
   --sp-live: #ef4444;
   --sp-navigator: #bf78e2;
   --sp-accent: #5eead4;
-  /* the selected band (selSlide): the page's --ssc-select, else prod's amber (owner item 10) */
-  --spc-select: var(--ssc-select, #f59e0b);
+  /* the pick: one amber on every page */
+  --spc-select: #f59e0b;
   position: relative;
   user-select: none;
   -webkit-user-select: none;
@@ -65,7 +65,7 @@
   stroke-linejoin: round;
 }
 
-/* chat bars: slot averages; partial slots and bars outside a selection are lighter */
+/* chat bars: slot averages; partial slots are lighter */
 .spc-bar,
 .spc-bar-o {
   fill: rgb(167 139 250 / 0.4);
@@ -74,14 +74,6 @@
 .spc-bar[data-bar-partial],
 .spc-bar-o[data-bar-partial] {
   fill-opacity: 0.5;
-}
-
-.spc-dim {
-  fill-opacity: 0.4;
-}
-
-.spc-dim[data-bar-partial] {
-  fill-opacity: 0.2;
 }
 
 /* lines: colour and width on the series group, inherited by its paths */
@@ -116,14 +108,6 @@
   stroke-width: 3;
   stroke-linecap: round;
   stroke-dasharray: none;
-}
-
-.spc-svg[data-selection] .spc-line-emotes {
-  stroke-opacity: 0.55;
-}
-
-.spc-svg[data-selection] .spc-line-emotes .spc-dots {
-  stroke-opacity: 1;
 }
 
 .spc-hatch-line {
@@ -315,6 +299,11 @@ div.spc-layer {
   stroke: #272728;
 }
 
+/* a time under the picked-time label */
+.spc-axis text[data-under] {
+  visibility: hidden;
+}
+
 /* the navigator spans the plot only, not the value-axis column */
 .spc-navslot {
   padding-right: var(--spc-tick);
@@ -377,13 +366,10 @@ div.spc-layer {
   margin: 0 5px 0 0;
 }
 
-/* the selected band, sliding between bars: session-original's SEL_BAND (fill .1, stroke .55; prod's amber pin band is .105 / .5) */
+/* the selection's box: unpainted (the frame shows it); the moment card measures it */
 .spc-selband {
-  fill: var(--spc-select);
-  fill-opacity: 0.1;
-  stroke: var(--spc-select);
-  stroke-opacity: 0.55;
-  stroke-width: 1;
+  fill: none;
+  stroke: none;
   pointer-events: none;
 }
 
@@ -409,4 +395,52 @@ div.spc-layer {
   .analytics-console .spc .spc-line-in {
     animation: none;
   }
+}
+
+/* ---- Trimmer: the pick as a frame with two grips ---- */
+.spc-shade { fill: #09090b; fill-opacity: 0.6; pointer-events: none; }
+.spc-bar.spc-picked { fill: rgb(167 139 250 / 0.85); }
+.spc-hov-bar { fill: #a78bfa; fill-opacity: 0.5; }
+.spc-halo { stroke: #09090b; stroke-opacity: 0.72; stroke-width: 4.5; }
+.spc-cross { stroke-opacity: 0.45; }
+.spc-svg[data-drag-pick='always'] { cursor: crosshair; }
+
+.spc-trim > *, .spc-cur > * { position: absolute; left: 0; }
+.spc-frame { box-sizing: border-box; border-block: 2px solid var(--spc-select); }
+.spc .spc-grip {
+  width: 8px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 5px 0 0 5px;
+  background: var(--spc-select); cursor: ew-resize; touch-action: pan-y;
+}
+.spc .spc-grip-b { border-radius: 0 5px 5px 0; }
+/* the line on a grip, and a 24 px wide target that reaches away from the picked bars */
+.spc .spc-grip::after { content: ''; position: absolute; left: 3px; top: 50%; width: 2px; height: 20px; margin-top: -10px; border-radius: 1px; background: #2a1a00; }
+.spc .spc-grip::before { content: ''; position: absolute; inset: 0 0 0 -16px; }
+.spc .spc-grip-b::before { inset: 0 -16px 0 0; }
+.spc .spc-grip:focus-visible { outline: 2px solid var(--sp-focus, #99f6e4); outline-offset: 2px; }
+.spc-len b, .spc-tl b { display: block; transform: translateX(-50%); font-weight: 600; font-size: 12.5px; line-height: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spc-len b { padding: 2px 9px; border-radius: 7px; background: var(--spc-select); color: #1a1000; }
+/* times on the axis: start and end of the pick, and the cursor's */
+.spc-tl b { transform: none; margin-top: 3px; padding: 0 6px; border-radius: 5px; background: var(--spc-select); color: #1a1000; }
+.spc-tl-b b { transform: translateX(-100%); }
+.spc-tl[data-mid] b { transform: translateX(-50%); }
+.spc-tl-cur b { background: #303036; color: #ededef; }
+.spc-cur-ring, .spc-cur-dot { box-sizing: border-box; border-radius: 50%; }
+.spc-cur-ring { width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid var(--sp-emotes); background: #09090b; }
+.spc-cur-dot { width: 6px; height: 6px; margin: -3px 0 0 -3px; background: var(--sp-viewers); }
+.spc[data-gesture] .spc-cur { visibility: hidden; }
+.spc[data-gesture] .spc-cur > * { visibility: hidden !important; }
+
+/* one bar picked: a thin line each side with a small knob, so the bar and labels stay readable */
+.spc .spc-trim[data-bars='1'] .spc-grip { border-radius: 0; background: linear-gradient(var(--spc-select), var(--spc-select)) right / 2px 100% no-repeat, linear-gradient(var(--spc-select), var(--spc-select)) center / 100% 36px no-repeat; }
+.spc .spc-trim[data-bars='1'] .spc-grip-b { background-position: left, center; }
+
+/* forced colors drop backgrounds and shadows: the frame and grips take system colors */
+@media (forced-colors: active) {
+  .spc-frame { border-color: Highlight; }
+  .spc .spc-grip,
+  .spc .spc-trim[data-bars='1'] .spc-grip { forced-color-adjust: none; background: Highlight; }
+  .spc .spc-grip::after { background: HighlightText; }
+  .spc .spc-grip:focus-visible { outline-color: CanvasText; }
+  .spc-len b, .spc-tl b { border: 1px solid CanvasText; }
+  .spc-tk-in { fill: CanvasText; stroke: Canvas; }
 }

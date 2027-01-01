@@ -22,13 +22,14 @@ import { topEmotesFromRollup } from '@streampulse/pulse-core'
 import type { SpBar, SpHit, SpHoverStore, SpViewportStore } from '@streampulse/pulse-charts/spchart'
 import type { AnalyticsMinuteRollup, AnalyticsTopEmote } from '../../api.ts'
 import { getEmoteImageUrl } from '../../utils/consoleFormat.ts'
+import { formatCoverageLead } from './ConsoleBits.tsx'
 import { ConsoleEmoteImg } from './ConsoleEmoteImg.tsx'
 import type { AnalyticsViewMode } from './AnalyticsChart.tsx'
 import {
   fullInt,
   hms,
-  presetPressed,
-  presetRange,
+  presetPressedAround,
+  presetRangeAround,
   sessionRangePresets,
   type SessionChartModel,
 } from './sessionSpChartModel.ts'
@@ -108,6 +109,19 @@ export function SessionSeriesSeg({
   )
 }
 
+/** The session layout v2: the number cards above the graph pick one line; this names it by the graph and ends it. */
+export function SessionShowAll({ viewMode, onShowAll }: { viewMode: AnalyticsViewMode; onShowAll: () => void }) {
+  const one = SERIES.find(item => item.key === sessionSeriesKey(viewMode))
+  if (!one?.swatch) return null
+  return (
+    <button type="button" className="ssc-qb ssl-all" onClick={onShowAll} data-session-show-all>
+      <i className={`ssc-sw ssc-sw-${one.swatch}`} aria-hidden="true" />
+      <span>{one.label} only</span>
+      <b>Show all</b>
+    </button>
+  )
+}
+
 // ---- readout ----
 
 /**
@@ -131,7 +145,7 @@ export function readoutValues(values: LineValues): string {
 const finite = (v: number | null | undefined): number | null => (v != null && Number.isFinite(v) ? v : null)
 
 export function rollupLineValues(rollup: AnalyticsMinuteRollup | null | undefined): LineValues {
-  if (!rollup) return { viewers: null, chat: null, emotes: null }
+  if (!rollup || rollup.missing) return { viewers: null, chat: null, emotes: null }
   return { viewers: finite(viewerReadoutValue(rollup)), chat: finite(rollup.chatCount), emotes: finite(minuteEmoteTotal(rollup)) }
 }
 
@@ -172,9 +186,22 @@ export interface SessionReadoutSelection {
 
 /** "0:40:00–0:50:00 · 10-min avg · viewers … · chat …/min · emotes …/min[ · 7 of 10 min measured]" */
 function barReadoutText(bar: SpBar, levelMinutes: number, offsetOf: (ms: number) => number): string {
-  const values = { viewers: finite(bar.viewers), chat: bar.observed ? finite(bar.chat) : null, emotes: finite(bar.emotes) }
+  const head = `${hms(offsetOf(bar.startMs))}–${hms(offsetOf(bar.endMs))} · ${levelMinutes}-min avg · `
+  // a dragged range can hold minutes with viewers and no chat count
+  if (!bar.observed) return `${head}viewers ${readoutCount(bar.viewers)} · chat and emotes not measured`
+  const values = { viewers: finite(bar.viewers), chat: finite(bar.chat), emotes: finite(bar.emotes) }
   const measured = bar.partial ? ` · ${bar.observed} of ${bar.expected} min measured` : ''
-  return `${hms(offsetOf(bar.startMs))}–${hms(offsetOf(bar.endMs))} · ${levelMinutes}-min avg · ${readoutValues(values)}${measured}`
+  return `${head}${readoutValues(values)}${measured}`
+}
+
+/**
+ * The stretch the server says was not tracked, when `hit` points into its empty minutes; else null. A lone empty minute
+ * can be a quiet one, so it never counts.
+ */
+function untrackedAround(hit: SpHit, { data, gaps }: SessionChartModel): { startMs: number; endMs: number } | null {
+  if (hit.sample.coverage !== 2 || (hit.bar && (hit.bar.observed > 0 || finite(hit.bar.viewers) != null))) return null
+  const at = data.startMs + hit.index * data.stepMs
+  return gaps.find(span => at >= span.startMs && at < span.endMs) ?? null
 }
 
 /**
@@ -192,14 +219,16 @@ export function sessionReadoutText(
   model: SessionChartModel,
   resting: AnalyticsMinuteRollup | null,
   selection: SessionReadoutSelection,
+  isLive = false,
 ): { text: string; tip: boolean } {
   const offsetOf = (ms: number) => (ms - model.originMs) / 1000
   const lockedBar = selection.bar && selection.bar.levelMinutes > 1 ? selection.bar : null
   const pinned = selection.moment != null || selection.pinned != null || lockedBar != null
   if (hit && hit.index < model.firstMeasured && model.untrackedLeadSeconds) {
-    const s = Math.round(model.untrackedLeadSeconds)
-    return { text: `First ${Math.floor(s / 60)}m ${s % 60}s weren't tracked`, tip: false }
+    return { text: `Chat wasn't tracked for the first ${formatCoverageLead(model.untrackedLeadSeconds)} (0:00:00–${hms(model.untrackedLeadSeconds)})`, tip: false }
   }
+  const gap = hit ? untrackedAround(hit, model) : null
+  if (gap) return { text: `Chat wasn't tracked ${hms(offsetOf(gap.startMs))}–${hms(offsetOf(gap.endMs))}`, tip: false }
   if (hit) {
     const tip = hit.source === 'pointer' && !pinned
     const bar = !hit.fine && hit.bar && hit.levelMinutes > 1 ? hit.bar : null
@@ -210,6 +239,9 @@ export function sessionReadoutText(
     return { text: `${hms(offsetOf(hit.ms))} · ${readoutValues(values)}`, tip }
   }
   if (lockedBar) return { text: `Pinned bar ${barReadoutText(lockedBar.bar, lockedBar.levelMinutes, offsetOf)}`, tip: false }
+  if (selection.pinned?.rollup?.missing) {
+    return { text: `Pinned ${hms(selection.pinned.offsetSeconds)} · chat wasn't tracked here`, tip: false }
+  }
   if (selection.moment) {
     const m = selection.moment
     return { text: `Pinned ${hms(m.offsetSeconds)}${m.rollup ? ' · ' + readoutValues(rollupLineValues(m.rollup)) : ''}`, tip: false }
@@ -218,8 +250,8 @@ export function sessionReadoutText(
     return { text: `Pinned ${hms(selection.pinned.offsetSeconds)} · ${readoutValues(rollupLineValues(selection.pinned.rollup))}`, tip: false }
   }
   if (resting) {
-    // "Latest", live or not (session-original): the newest measured minute.
-    return { text: `Latest · ${hms(offsetOf(Date.parse(resting.minuteTs)))} · ${readoutValues(rollupLineValues(resting))}`, tip: false }
+    // The newest measured minute: "Latest" while live, "End" once the stream is over.
+    return { text: `${isLive ? 'Latest' : 'End'} · ${hms(offsetOf(Date.parse(resting.minuteTs)))} · ${readoutValues(rollupLineValues(resting))}`, tip: false }
   }
   return { text: '', tip: false }
 }
@@ -227,12 +259,12 @@ export function sessionReadoutText(
 export function SessionReadout({
   hover,
   model,
+  isLive = false,
   resting,
   selection,
 }: {
   hover: SpHoverStore
   model: SessionChartModel
-  /** Kept for callers; the resting line says "Latest" either way. */
   isLive?: boolean
   resting: AnalyticsMinuteRollup | null
   selection: SessionReadoutSelection
@@ -240,7 +272,7 @@ export function SessionReadout({
   topEmotesCatalog?: AnalyticsTopEmote[]
 }) {
   const hit = useSyncExternalStore(hover.subscribe, hover.get, hover.get)
-  const { text, tip } = sessionReadoutText(hit, model, resting, selection)
+  const { text, tip } = sessionReadoutText(hit, model, resting, selection, isLive)
   return (
     <p
       className="ssc-ro"
@@ -262,10 +294,16 @@ export function SessionRangeSeg({
   store,
   model,
   phone,
+  centerIndex = null,
 }: {
   store: SpViewportStore
   model: SessionChartModel
   phone: boolean
+  /**
+   * The session layout v2: the picked sample, so a preset centres on it (presetRangeAround). Null (shipped, or
+   * nothing picked): presets end at the stream's end.
+   */
+  centerIndex?: number | null
 }) {
   const target = useSyncExternalStore(store.subscribeTarget, store.getTarget, store.getTarget)
   const streamSeconds = ((model.n - 1) * model.data.stepMs) / 1000
@@ -276,8 +314,9 @@ export function SessionRangeSeg({
         <button
           key={p.label}
           type="button"
-          aria-pressed={presetPressed(p, target, model.n, model.data.stepMs)}
-          onClick={() => store.setTarget(presetRange(model.n, model.data.stepMs, p.seconds), { animate: true })}
+          aria-pressed={presetPressedAround(p, target, model.n, model.data.stepMs, centerIndex)}
+          // ★5A (session motion board 14 Dec): the chart and the navigator window glide into the range over 240 ms
+          onClick={() => store.setTarget(presetRangeAround(model.n, model.data.stepMs, p.seconds, centerIndex), { animate: true, tweenMs: 240 })}
         >
           {p.label}
         </button>

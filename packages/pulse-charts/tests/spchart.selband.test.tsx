@@ -135,11 +135,9 @@ describe('SpChart selSlide band', () => {
     expect(Number(b.getAttribute('width')) + 1 / SX).toBeCloseTo(step, 3)
   })
 
-  it('draws no band without a selection, and the outline without selSlide', () => {
+  it('draws no band and no grips without a selection', () => {
     render(null)
     expect(band()).toBeNull()
-    act(() => root!.render(<SpChart data={D} viewport={VIEW} plotHeight={440} width={PW + 56} tickColumnPx={56} barOptions={BARS} lanes={LANES} selected={minute(120)} />))
-    expect(band()).toBeNull()
-    expect(container.querySelector('path.spc-sel')).not.toBeNull()
+    expect(container.querySelector('.spc-grip')).toBeNull()
   })
 })

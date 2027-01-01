@@ -53,11 +53,15 @@ test('desktop: the new columns, Picking up, and a row that opens under its chann
   await page.setViewportSize({ width: 1440, height: 900 })
   const { channels, reads } = await openHub(page)
   const heads = await channels.locator('thead th').allTextContents()
-  expect(heads.slice(2)).toEqual(['Viewers', 'Chat/min', 'Emotes/min', 'Activity change', 'vs avg(the channel’s own average)'])
-  await expect(channels.getByRole('button', { name: 'Activity change' })).toHaveAccessibleDescription(/chat messages plus emote uses/)
+  expect(heads.slice(2)).toEqual(['Viewers', 'Chat/min', 'Emotes/min', 'Activity change', 'vs usual(the channel’s own average)'])
+  // one change column at a time: vs usual at rest, Activity change once the table is sorted by it
+  await expect(channels.locator('th.c-vs')).toBeVisible()
+  await expect(channels.locator('th.c-trend')).toBeHidden()
 
   await channels.getByRole('button', { name: 'Picking up' }).click()
   await expect(channels.getByRole('button', { name: 'Picking up' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(channels.locator('th.c-vs')).toBeHidden()
+  await expect(channels.getByRole('button', { name: 'Activity change' })).toHaveAccessibleDescription(/compares chat and emotes in the last 5 minutes/)
   const first = channels.locator('tbody tr[data-login]').first()
   await expect(first).toHaveAttribute('data-login', 'channel3')
   await expect(first.locator('.hv5-ch5-tr.up [aria-hidden="true"]')).toHaveText('▲ 210%')
@@ -115,6 +119,28 @@ test('desktop, reduced motion: the same end state, nothing slides', async ({ pag
     .map((a) => `${a.constructor.name} on ${((a.effect as KeyframeEffect | null)?.target as Element | null)?.getAttribute('class') ?? ''}`))
   expect(moving).toEqual([])
   await channels.screenshot({ path: shot('c1-1440-reduced.png') })
+})
+
+test('a narrow window puts the game under the name, and an open row adds no column back', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 900 })
+  const { channels } = await openHub(page)
+  const row = channels.locator('tr[data-login="channel6"]')
+  const arrow = row.getByRole('button', { name: /^Last 30 minutes of / })
+  const nameRoom = async () => Math.round((await row.getByRole('link').boundingBox())!.width)
+  let narrower = 160
+  for (const width of [720, 768, 859]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(channels.locator('th.c-gm')).toBeHidden()
+    await expect(row.locator('.hv5-ch5-g2')).toBeVisible()
+    const closed = await nameRoom()
+    expect(closed, `${width} px`).toBeGreaterThan(narrower)
+    narrower = closed
+    await arrow.click()
+    await expect(page.locator('#hv5-ch5-open-channel6').getByRole('slider')).toBeVisible()
+    expect(await nameRoom(), `${width} px, open`).toBe(closed)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+    await arrow.click()
+  }
 })
 
 for (const reduced of [false, true]) {

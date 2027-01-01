@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   absolutizeEmoteAssetUrl,
   emoteDisplaySrc,
@@ -9,6 +9,8 @@ import {
   preferResolvableEmoteUrl,
   sanitizeEmoteImageUrl,
   staticTwitchEmoteUrl,
+  keepEmotesStill,
+  stillEmoteUrl,
 } from '../src/lib/emoteAssetUrl'
 
 vi.mock('../src/lib/apiClient', () => ({
@@ -143,5 +145,65 @@ describe('emoteUrlForScale / emoteSrcSet', () => {
     expect(staticTwitchEmoteUrl(undefined)).toBeUndefined()
     expect(emoteDisplaySrc(base, 20)).toBe('https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_abc/static/dark/1.0')
     expect(emoteDisplaySrc(base, 24)).toBe('https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_abc/default/dark/1.0')
+  })
+})
+
+describe('stillEmoteUrl', () => {
+  it('names each service’s still file, and none where there is none', () => {
+    expect(stillEmoteUrl('https://static-cdn.jtvnw.net/emoticons/v2/425618/default/dark/2.0')).toBe('https://static-cdn.jtvnw.net/emoticons/v2/425618/static/dark/2.0')
+    expect(stillEmoteUrl('https://cdn.7tv.app/emote/01FZ975PV8000B4AWRZNMVNEXN/2x.webp')).toBe('https://cdn.7tv.app/emote/01FZ975PV8000B4AWRZNMVNEXN/2x_static.webp')
+    expect(stillEmoteUrl('https://cdn.betterttv.net/emote/64025d94e1d9a8e7b288508b/2x')).toBe('https://cdn.betterttv.net/emote/64025d94e1d9a8e7b288508b/static/2x.webp')
+    expect(stillEmoteUrl('https://cdn.frankerfacez.com/emoticon/390924/2')).toBeUndefined()
+    expect(stillEmoteUrl(undefined)).toBeUndefined()
+  })
+})
+
+describe('keepEmotesStill', () => {
+  const at = (scale: string) => `https://cdn.7tv.app/emote/01FZ975PV8000B4AWRZNMVNEXN/${scale}.webp`
+  const draw = (srcset = '') => {
+    const img = document.createElement('img')
+    if (srcset) img.setAttribute('srcset', srcset)
+    img.setAttribute('src', at('1x'))
+    document.body.append(img)
+    return img
+  }
+  let stop = () => {}
+  const start = (reduced: boolean) => { vi.stubGlobal('matchMedia', () => ({ matches: reduced })); stop = keepEmotesStill() }
+  afterEach(() => { stop(); document.body.replaceChildren(); vi.unstubAllGlobals() })
+
+  it('leaves the pictures alone unless less motion was asked for', async () => {
+    const img = draw()
+    start(false)
+    await Promise.resolve()
+    expect(img.getAttribute('src')).toBe(at('1x'))
+  })
+
+  it('asks for the still file of a served picture, one drawn later and one whose address changes', async () => {
+    const served = draw()
+    start(true)
+    expect(served.getAttribute('src')).toBe(at('1x_static'))
+    const later = draw(`${at('1x')} 1x, ${at('2x')} 2x`)
+    await Promise.resolve()
+    expect(later.getAttribute('src')).toBe(at('1x_static'))
+    expect(later.getAttribute('srcset')).toBe(`${at('1x_static')} 1x, ${at('2x_static')} 2x`)
+    later.setAttribute('src', at('2x'))
+    await Promise.resolve()
+    expect(later.getAttribute('src')).toBe(at('2x_static'))
+  })
+
+  it('goes back to the usual file where there is no still one, before the page’s own fallback runs', async () => {
+    const srcset = `${at('1x')} 1x, ${at('2x')} 2x`
+    const img = draw(srcset), pageFallback = vi.fn()
+    img.addEventListener('error', pageFallback)
+    start(true)
+    img.dispatchEvent(new Event('error'))
+    expect(img.getAttribute('src')).toBe(at('1x'))
+    expect(img.getAttribute('srcset')).toBe(srcset)
+    expect(pageFallback).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(img.getAttribute('src')).toBe(at('1x'))
+    // The usual file failing too is a real failure, and the page hears of it.
+    img.dispatchEvent(new Event('error'))
+    expect(pageFallback).toHaveBeenCalledOnce()
   })
 })

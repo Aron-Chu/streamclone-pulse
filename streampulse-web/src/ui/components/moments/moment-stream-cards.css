@@ -34,6 +34,8 @@
 .moments-stream-grid .moments-stream-card:focus-within,
 .moments-stream-grid .moments-stream-card.is-selected { background: none; box-shadow: none; }
 
+.moments-more-streams { margin-top: 20px; }
+
 /* ---------- picture ---------- */
 
 .moments-stream-card .msc-picture {
@@ -92,7 +94,8 @@
 }
 
 .moments-stream-card .msc-at,
-.moments-stream-card .msc-source {
+.moments-stream-card .msc-source,
+.moments-stream-card .msc-key {
   overflow: hidden;
   padding: 3px 5px;
   border-radius: 4px;
@@ -106,6 +109,16 @@
 .moments-stream-card .msc-at { flex: none; color: var(--fma-text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .moments-stream-card .msc-about { color: var(--fma-sub); font-weight: 400; }
 .moments-stream-card .msc-source { color: var(--fma-sub); font-weight: 500; }
+
+/* What the card's own line and bars count, on a second row where the first is full. */
+.moments-stream-card .msc-chips:has(.msc-key) { flex-wrap: wrap; }
+.moments-stream-card .msc-key { position: relative; display: flex; align-items: center; gap: 5px; color: var(--fma-sub); font-weight: 500; }
+.moments-stream-card .msc-key-line { width: 12px; border-top: 2px solid var(--fma-text); }
+.moments-stream-card .msc-key-bars { width: 5px; height: 9px; margin-left: 4px; border-radius: 1.5px; background: var(--fma-accent); opacity: 0.6; }
+@media (forced-colors: active) {
+  .moments-stream-card .msc-key-line { border-color: CanvasText; }
+  .moments-stream-card .msc-key-bars { background: CanvasText; forced-color-adjust: none; }
+}
 
 /* Save is the card's last element (Tab order), placed over the picture's corner. */
 .moments-stream-card .msc-save { position: absolute; top: 8px; right: 8px; opacity: 0; transition: opacity 140ms var(--sp-ease-out); }
@@ -198,7 +211,8 @@
 .moments-stream-card .msc-title .moments-card-primary {
   display: inline;
   min-height: 0;
-  padding: 0;
+  /* 24 px to press: inline padding adds to the target without moving the lines */
+  padding: 3px 0;
   border: 0;
   border-radius: 2px;
   background: none;
@@ -212,8 +226,10 @@
 .moments-stream-card .msc-figure { color: var(--fma-sub); font-weight: 400; }
 .moments-stream-card .msc-figure::before { content: ' · '; }
 
-/* As the title: room inside the clip for the creator link's focus ring. */
+/* As the title: room inside the clip for the creator link's focus ring. Positioned, so the clip also holds the
+   unseen words in its times: after a long name they sat past the card and the page scrolled sideways. */
 .moments-stream-card p.msc-sub {
+  position: relative;
   overflow: hidden;
   margin: -5px;
   padding: 5px;
@@ -310,3 +326,11 @@
 @keyframes msc-ping { 0% { opacity: 0.7; scale: 1; } 100% { opacity: 0; scale: 3.4; } }
 @keyframes msc-drop { from { opacity: 0; translate: -50% calc(-100% - 18px); } }
 @keyframes msc-rise { from { opacity: 0; translate: 0 8px; } }
+
+/* Reached by Tab in a short window, a card's own controls stay clear of the fixed header. */
+.moments-stream-card :is(a, button) { scroll-margin-block: 88px 16px; }
+
+/* Forced colours drop the fills that show which view or game is picked: a ring says it there. */
+@media (forced-colors: active) {
+  .moments-workspace :is([aria-pressed='true'], [aria-selected='true']):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+}

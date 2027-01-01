@@ -58,6 +58,12 @@ function renderPage() {
 // Board site-pages-30nov, Changelog ★A (30 Nov): a timeline with the version and
 // date in the margin, every change open, and what is still true said once.
 describe('/changelog layout with the 0.2.2 notes', () => {
+  it('links the website language update separately from extension releases', () => {
+    const page = renderPage()
+    const languages = page.querySelectorAll('.changelog-page__languages a')
+    expect(Array.from(languages, a => a.getAttribute('href'))).toEqual(['/es', '/pt-br', '/ja', '/zh-tw'])
+  })
+
   it('says what is still true once, above the releases, from the latest release', () => {
     renderPage()
     const still = screen.getByTestId('changelog-still-true')

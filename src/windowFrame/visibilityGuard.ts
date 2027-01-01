@@ -1,6 +1,6 @@
 /**
- * The In chat tab's guard before Seen in chat turns on (board widgets-clip
- * round 2, ★7A). The tab is our own page, but it sits in a Twitch tab, and
+ * The framed feedback form's guard before Send. The form is our own page, but
+ * it sits in a Twitch tab, and
  * Twitch's page could lay a decoy over it, make it see-through or move part
  * of it out of view, so that a press meant for the decoy lands on our button
  * (clickjacking). So the press asks the browser itself, through

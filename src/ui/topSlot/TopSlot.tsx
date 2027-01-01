@@ -1,5 +1,5 @@
 import { t, uiLanguage } from '../uiText.ts'
-import { cloneElement, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { trendArrowGlyph, type LiveHeatPoint } from '@streampulse/pulse-core'
 import { subscribeChatSeconds } from '../../content/chatSpeed.ts'
 import { useVodPlayhead, vodPlayheadOffset } from '../../hooks/useVodPlayhead.ts'
@@ -170,8 +170,6 @@ export type Faces = {
   spikes: readonly LiveHeatPoint[]
   onJump?: (point: LiveHeatPoint) => unknown
   chat: ChatNow
-  /** The live channel (Chant now reads its chat). */
-  login?: string
   /** In edit mode the top is one target: its links don't act. */
   editing: boolean
   still: boolean
@@ -261,7 +259,8 @@ export function face(id: TopWidget, x: Faces): Face {
       const rows = x.sofar ? emoteRows(payload.topEmotes, backendUrl).filter(row => row.src) : emotes
       const format = x.sofar ? compact.format : count
       const rise = climbing(payload)
-      const wait = x.sofar ? 'No emotes counted yet' : WAIT
+      // Short enough to stand whole beside the switch in the narrowest panel.
+      const wait = 'No emotes counted yet'
       return {
         top: <>{rows.length ? pairs(rows.slice(0, 3), 20, format, rise) : mut(t(wait))}{seg(x)}</>,
         l1: rows.length ? pairs(rows.slice(0, 2), 16, format) : '—',
@@ -333,7 +332,7 @@ export function face(id: TopWidget, x: Faces): Face {
       const lead = x.chat.gone ? undefined : x.chat.rows[0]
       const now30 = lead && (lead.n >= 3 || !emotes[0]) ? lead : undefined
       const row = now30 ?? emotes[0]
-      if (!row) return empty(mut(t(WAIT)), 'Waiting')
+      if (!row) return empty(null, 'Waiting')
       const tail = `×${count(row.n)}${now30 ? '' : ' ' + t('last min')}`
       return {
         // A new top emote arrives (picture and name); a new count fades over the old one. The count always stays;
@@ -380,7 +379,7 @@ function AcrossSpot(props: StreamersProps) {
 const moreViews = (): TopMoreViews | undefined => typeof globalThis.__pulseTopMore?.Next === 'function' ? globalThis.__pulseTopMore : undefined
 const loadMore = hostedChunkLoader('TOP_MORE_SCRIPT', moreViews)
 
-/** The lines above the top (While you were away, Chat's chanting, Next moment): content/top-more.js, asked for the first time one can show. */
+/** What shows for a while on the top (While you were away, Next moment, Chat's chanting and voting): content/top-more.js, asked for the first time one can show. */
 function More({ v, ...props }: TopMoreProps & { v: keyof TopMoreViews }) {
   const View = useChunk(moreViews, loadMore)?.[v]
   return View ? <View {...props} /> : null
@@ -568,7 +567,7 @@ export function TopSlot(props: TopSlotProps) {
   const chatNow = useChatNow(chat, live && (pick.some(id => CHAT_WIDGETS.includes(id)) || gallery))
   const now = useMinute(widgets || gallery)
   const x: Faces = {
-    payload, backendUrl, now, spikes, onJump, chat: chatNow, login: chat, editing, still: top.still,
+    payload, backendUrl, now, spikes, onJump, chat: chatNow, editing, still: top.still,
     sofar: top.sofar, onSofar: sofar => setTop({ ...top, sofar }),
     saves: { count: bookmarks?.saved ?? 0, open: bookmarks ? () => bookmarks.openSettings('moments') : undefined },
   }
@@ -681,10 +680,14 @@ export function TopSlot(props: TopSlotProps) {
   // ★W1: a lone small one fills the row; in edit mode it keeps the left half, so the right one can be aimed at.
   // A new pick fades its face in (keyed on the pick, never on its figures).
   const halves = [pick[0], pick[1]]
+  /** Chat's chanting takes over the emote widget it is drawn in; with none on top it doesn't show. */
+  const watching = live && !editing
+  const over = (at: TopWidget) => watching && <More v="Chant" at={at} chat={chat} Emote={EmoteStill} />
+  const drawn = (id: TopWidget) => <>{face(id, x).top}{over(id)}</>
   const faceEl: ReactElement | null = !widgets
     ? null
     : isWide(pick[0]) || (!target && !pick[1])
-      ? <div key={pick.join()} className="pulse-top-face">{face(pick[0], x).top}</div>
+      ? <div key={pick.join()} className="pulse-top-face">{drawn(pick[0])}</div>
       : <div key={pick.join()} className="pulse-top-face pulse-top-two">
         {halves.map((id, i) => target
           ? <span
@@ -696,20 +699,21 @@ export function TopSlot(props: TopSlotProps) {
               aria-label={`${i ? 'Right' : 'Left'} half${id ? `: ${NAMES[id]}` : ''}${half === i ? ', next small one goes here' : ''}`}
               onClick={tap(() => aim(i))}
               onKeyDown={press(() => aim(i))}
-            >{id ? face(id, x).top : <span className="pulse-top-add">Add a small one</span>}</span>
-          : <span key={i} className="pulse-top-half">{id ? face(id, x).top : null}</span>)}
+            >{id ? drawn(id) : <span className="pulse-top-add">Add a small one</span>}</span>
+          : <span key={i} className="pulse-top-half">{id ? drawn(id) : null}</span>)}
       </div>
 
   const shown = faceEl
     ? <div className="pulse-tube">{faceEl}</div>
-    : <EmoteTube mode={mode} payload={payload} backendUrl={backendUrl} chat={chat} spike={spike} still={top.still} />
+    : <><EmoteTube mode={mode} payload={payload} backendUrl={backendUrl} chat={chat} spike={spike} still={top.still} />{over('tube')}</>
 
   // Your streamers' card goes under this box, never in it.
-  const box = (inner: ReactNode) => target
-    ? <div className="pulse-top-box" role="button" tabIndex={0} aria-haspopup="dialog" aria-expanded={!!shelf} aria-label="The top of the panel. Opens Add to panel" onPointerDown={reset} onClick={tap(change)} onKeyDown={press(change)}>{inner}</div>
-    : live && onEdit && !editing
-      ? <div className="pulse-top-box" role="group" tabIndex={0} aria-label="The top of the panel. Hold to edit" onKeyDown={press(() => { fromTop.current = true; onEdit() })}>{inner}</div>
-      : <div className="pulse-top-box">{inner}</div>
+  const hold: HTMLAttributes<HTMLDivElement> | null = target
+    ? { role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog', 'aria-expanded': !!shelf, 'aria-label': 'The top of the panel. Opens Add to panel', onPointerDown: reset, onClick: tap(change), onKeyDown: press(change) }
+    : watching && onEdit
+      ? { role: 'group', tabIndex: 0, 'aria-label': 'The top of the panel. Hold to edit', onKeyDown: press(() => { fromTop.current = true; onEdit() }) }
+      : null
+  const box = (inner: ReactNode) => <div className="pulse-top-box" {...hold}>{inner}{watching && <More v="Vote" chat={chat} />}</div>
 
   // A new pick: the old top stays over the new one, pinned where it was, and fades out (SWAP_OUT_MS) instead of
   // vanishing; the new face fades in under it. Every widget, Across Twitch too, which draws
@@ -750,7 +754,7 @@ export function TopSlot(props: TopSlotProps) {
       <button key={id} type="button" className="pulse-top-tile" aria-pressed={on} onClick={() => choose(id)}
         aria-label={at >= 0 ? `${NAMES[id]}, in the ${at ? 'right' : 'left'} half. Press to remove` : on ? `${NAMES[id]}, on top` : NAMES[id]}>
         <span className="pulse-top-mf"><span className="pulse-top-l1">{f.l1}</span><span className="pulse-top-l2">{f.l2}</span></span>
-        <span className="pulse-top-gn"><b>{NAMES[id]}</b>{at >= 0 ? <span className="pulse-top-tag"><span>{at ? 'Right' : 'Left'}</span></span> : null}</span>
+        <span className="pulse-top-gn"><b>{NAMES[id]}</b>{on ? <span className="pulse-top-tag"><span>{at < 0 ? 'On' : at ? 'Right' : 'Left'}</span></span> : null}</span>
       </button>
     )
   }
@@ -763,14 +767,11 @@ export function TopSlot(props: TopSlotProps) {
           <svg viewBox="0 0 10 10" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5l3-3" /></svg>
         </button>
       ) : null}
-      {/* ★T1: one line at a time above the top, only while it has something to say: While you were away, then
-          Chat's chanting (theme.ts hides it under the first), live; Next moment in replay. */}
+      {/* ★T1: a line above the top only while it has something to say: While you were away, live; Next moment in replay. */}
       {live
-        ? editing ? null : <><More v="Away" payload={payload} spikes={spikes} onJump={onJump} /><More v="Chant" chat={chat} /></>
+        ? watching && <More v="Away" payload={payload} spikes={spikes} onJump={onJump} />
         : spikes.length ? <More v="Next" payload={payload} spikes={spikes} onJump={onJump}
-          faces={point => emoteRows(point.topEmotes, backendUrl).filter(e => e.src).slice(0, 3).map(e =>
-            <EmoteStill key={e.name} emote={e} title={e.name} size={19} play={!top.still} />)}
-        /> : null}
+          faces={point => emoteRows(point.topEmotes, backendUrl)} Emote={EmoteStill} still={top.still} /> : null}
       {!gallery && failure}
       {leaving}{nowTop}
       {target && pick[0] === 'tube' ? (

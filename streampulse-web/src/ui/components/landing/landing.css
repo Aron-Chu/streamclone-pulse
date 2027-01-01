@@ -195,7 +195,7 @@
   background: linear-gradient(270deg, hsl(var(--sc-chart-5) / 0.2), transparent 85%);
 }
 
-.sl-chatbg__line.is-moment b { color: hsl(var(--sc-chart-5)); font: 800 13px/1 var(--sc-font-mono); }
+.sl-chatbg__line.is-moment b { color: hsl(var(--sc-chart-5)); font: 800 13px/1 var(--sc-font); font-variant-numeric: tabular-nums; }
 .sl-chatbg__line.is-moment span { color: hsl(var(--sc-chart-5) / 0.85); }
 .sl-chatbg__line.is-moment.is-hot { opacity: 1; }
 
@@ -231,10 +231,21 @@
    shows as the page scrolls. */
 .sl-ridge {
   position: absolute;
-  inset: 0;
+  /* moved down with a transform, not top: the move comes after first paint, and top would count as a page jump */
+  inset: 0 0 auto;
   width: 100%;
-  height: 100%;
-  mask-image: linear-gradient(to bottom, transparent var(--sl-ridge-from, 48%), rgb(0 0 0 / 1) var(--sl-ridge-to, 61%), rgb(0 0 0 / 1) 86%, transparent 100%);
+  height: calc(100% - var(--sl-ridge-top, 0px));
+  transform: translateY(var(--sl-ridge-top, 0));
+  mask-image: linear-gradient(to bottom, transparent var(--sl-ridge-from, 48%), rgb(0 0 0 / 1) var(--sl-ridge-to, 61%), rgb(0 0 0 / 1) var(--sl-ridge-out, 86%), transparent 100%);
+}
+
+/* The lines stop short of the words over them, wherever a screen's size puts the two: a line through a sentence
+   reads as struck out. The page's own colour, so nothing else shows. */
+.sl-cue__label,
+.sl-stage > p.sl-hero__desk,
+#demo .sl-section-head > :is(h2, p) {
+  background: hsl(var(--sc-background));
+  box-shadow: 0 0 6px 5px hsl(var(--sc-background));
 }
 
 /* A hover or moment label in the background layers. */
@@ -251,7 +262,7 @@
   border-radius: 999px;
   background: hsl(var(--sc-popover) / 0.94);
   color: hsl(var(--sc-foreground));
-  /* Names in the page font; the counts, in <small>, in mono. */
+  /* The counts are in <small>. */
   font: 600 13px/1 var(--sc-font);
   white-space: nowrap;
   opacity: 0;
@@ -264,7 +275,8 @@
 
 .sl-bgchip small {
   color: hsl(var(--sc-muted-foreground));
-  font: 500 12px/1 var(--sc-font-mono);
+  font: 500 12px/1 var(--sc-font);
+  font-variant-numeric: tabular-nums;
 }
 
 .sl-bgchip img {
@@ -307,9 +319,9 @@
   }
 }
 
-/* The reacted-to phrase: one solid accent, not gradient text (impeccable polish, 11-11). */
+/* The reacted-to phrase: one solid accent, the site's link colour. */
 .sl-accent {
-  color: hsl(var(--sc-chart-2));
+  color: #5eead4;
 }
 
 .sl-stage > p {
@@ -332,6 +344,7 @@
 /* P1 (11-02): a phone leads with Open the Hub, filled as the default button, and a line that the extension is for
    desktop; the install button goes there, as on the hub. Wider screens keep both buttons as they are. */
 .sl-stage > p.sl-hero__desk {
+  width: fit-content;
   margin: 0.6rem auto 0;
   font-size: 0.875rem;
   line-height: 1.75;
@@ -344,6 +357,8 @@
 .sp-landing .sl-hero__desk a:is(:hover, :focus-visible) { color: hsl(var(--sc-foreground)); }
 .sl-hero__desk a:focus-visible { outline: 2px solid hsl(var(--sc-chart-2)); outline-offset: 2px; }
 .sl-stage > p.sl-hero__hub-note { display: none; }
+/* clear glass otherwise: the lines and their labels showed through its words */
+.sl-hero__actions .sc-btn.sl-hero__hub:not(:hover) { background: hsl(var(--sc-background)); }
 
 @media (max-width: 719px) {
   .sl-hero__actions [data-cta="chrome-install-hero"] { display: none; }
@@ -351,6 +366,9 @@
     border-color: transparent;
     background: hsl(var(--sc-primary));
     color: hsl(var(--sc-primary-foreground));
+  }
+  .sl-hero__actions .sc-btn.sl-hero__hub:not(:hover) {
+    background: hsl(var(--sc-primary));
   }
   .sl-hero__actions .sc-btn.sl-hero__hub:hover:not(:disabled) {
     background: hsl(var(--sc-primary) / 0.9);
@@ -502,8 +520,32 @@
   text-decoration: none;
 }
 
-:is(.sl-search, .sl-dock) .hv5-sugg a[aria-selected="true"],
-:is(.sl-search, .sl-dock) .hv5-sugg a:hover { background: hsl(var(--sc-muted)); }
+:is(.sl-search, .sl-dock) .hv5-sugg a:active { background: hsl(var(--sc-muted)); }
+/* the one highlighted row is the one Enter opens (as in hub-v5.css) */
+:is(.sl-search, .sl-dock) .hv5-sugg a[aria-selected="true"] {
+  background: hsl(var(--sc-muted));
+  box-shadow: inset 0 0 0 1px hsl(var(--sc-ring));
+}
+@media (forced-colors: active) {
+  :is(.sl-search, .sl-dock) .hv5-sugg a[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+:is(.sl-search, .sl-dock) .hv5-sg-go {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid hsl(240 5% 24%);
+  border-radius: 6px;
+  color: hsl(var(--sc-muted-foreground));
+  font: 600 12px/20px var(--sc-font);
+}
+@media (hover: none) { :is(.sl-search, .sl-dock) .hv5-sg-go { display: none; } }
+:is(.sl-search, .sl-dock) .hv5-sg-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 :is(.sl-search, .sl-dock) .hv5-sg-h {
   padding: 4px 10px 6px;
@@ -579,6 +621,9 @@
   font-weight: 600;
 }
 
+/* Under the search: what it costs. */
+.sp-landing p.sl-search__free { margin: 0.75rem 0 0; color: hsl(var(--sc-muted-foreground)); font-size: 13px; line-height: 18px; }
+
 /* Five live channels to try, busiest first. */
 .sl-try {
   display: flex;
@@ -639,10 +684,15 @@
     scrollbar-width: none;
     width: calc(100% + 2rem);
     margin: 0.9rem -1rem 0;
-    padding: 0 1rem;
+    /* The row fades out at its trailing edge, so a chip there reads as more to come, not cut off. */
+    padding: 0 3rem 0 1rem;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 3rem), transparent);
   }
   .sl-try::-webkit-scrollbar { display: none; }
 }
+
+/* touch makes the chips 44 px (global.css), so the empty row keeps that much */
+@media (pointer: coarse) { .sl-try { min-height: 44px; } }
 
 @media (prefers-reduced-motion: reduce) {
   .sl-search .hv5-field,
@@ -751,7 +801,7 @@
   }
   .sl-dock .hv5-dock-btn:hover { background: hsl(var(--sc-accent-surface)); }
   .sl-dock .hv5-dock-btn[aria-expanded="true"] { border-color: #5eead4; }
-  .sl-dock .hv5-dock-btn:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+  .sl-dock .hv5-dock-btn:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
   .sl-dock .hv5-dock-btn .hv5-ico { width: 18px; height: 18px; }
   .sl-dock + .site-header__actions { margin-left: 0; }
 }
@@ -790,6 +840,7 @@
   }
 }
 
+.sl-tick-none { margin: 0; align-self: center; font-size: .875rem; color: hsl(var(--sc-muted-foreground)); }
 .sl-tickwrap {
   width: min(680px, 100%);
   margin-top: 1.8rem;
@@ -809,14 +860,16 @@
 }
 
 /* The marquee is clipped at the trailing edge, which otherwise slices an item
-   through the middle of a number. (The leading edge is covered by the label.) */
+   through the middle of a number. (The leading edge is covered by the label.)
+   F6 (12-12): the last 2.5rem is solid card, so no glyph shows under the Pause button (7px in, 24px wide, with
+   its 2px focus ring); the fade runs over the 2rem before it. */
 .sl-ticker::after {
   content: '';
   position: absolute;
   inset: 0 0 0 auto;
   z-index: 1;
-  width: 3rem;
-  background: linear-gradient(90deg, hsl(var(--sc-card) / 0), hsl(var(--sc-card)));
+  width: 4.5rem;
+  background: linear-gradient(90deg, hsl(var(--sc-card) / 0), hsl(var(--sc-card)) 2rem);
   pointer-events: none;
 }
 
@@ -860,10 +913,8 @@
   border-right: 1px solid hsl(var(--sc-border));
   background: hsl(var(--sc-card));
   color: hsl(var(--sl-ticker-accent));
-  font-size: 0.75rem;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 /* A plain status dot: no glow, no endless blink; the moving ticker already says live. */
@@ -914,19 +965,22 @@
 }
 
 .sl-ticker__pause:hover { color: hsl(var(--sc-foreground)); }
-.sl-ticker__pause:focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
+.sl-ticker__pause:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
 
 .sl-ticker__track {
   display: flex;
   flex-shrink: 0;
   gap: 1.35rem;
+  /* The same gap where the second copy starts as between any two items. */
+  padding-right: 1.35rem;
   color: hsl(var(--sc-muted-foreground));
   font-size: 0.83rem;
 }
 
+/* One track's width: half the strip, less half of the 8.2rem beside its tracks. */
 @keyframes sl-ticker-scroll {
   0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(calc(-50% + 4.1rem), 0, 0); }
 }
 
 .sl-ticker__item {
@@ -962,9 +1016,9 @@
 .sl-up { color: hsl(var(--sc-chart-3)); }
 .sl-dn { color: hsl(var(--sc-chart-4)); }
 
-.sl-section {
-  padding: clamp(3.4rem, 7vh, 5.6rem) 0;
-}
+/* One gap between sections: each brings its own above, and the last one closes the page. */
+.sl-section { padding-top: clamp(4rem, 9vh, 6rem); }
+.sl-main > .sl-section:last-child { padding-bottom: clamp(4rem, 9vh, 6rem); }
 
 .sl-section-head {
   max-width: 48rem;
@@ -974,6 +1028,16 @@
   align-items: center;
   gap: 0.75rem;
   text-align: center;
+}
+
+.sl-section-head:last-child { margin-bottom: 0; }
+
+/* A heading over a left-aligned list starts where the list does. */
+.sl-section-head--start {
+  max-width: none;
+  margin-bottom: 0;
+  align-items: flex-start;
+  text-align: start;
 }
 
 .sl-section-head h2 {
@@ -1021,10 +1085,20 @@
   color: #fff;
 }
 
-.sl-sample-label {
-  display: inline-block; margin-block: .75rem; padding: .35rem .65rem;
-  border: 1px solid #555063; border-radius: .4rem; color: #d5cce7; font-size: .8rem;
+/* The caption under the demo video. Its gap is padding: a margin would collapse into the placeholder's and shift
+   the page 16px when the video loads. */
+.sl-demo-note {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding-top: 1rem;
+  color: hsl(var(--sc-muted-foreground));
+  font-size: .875rem;
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: pretty;
 }
+.sl-demo-note + .sl-demo-note { padding-top: .25rem; }
+.sl-demo-note a { text-decoration: underline; text-underline-offset: .2em; }
 .sl-demo-placeholder { min-height: 28rem; padding: 2rem; border: 1px solid #33333e; border-radius: 1rem; }
 [data-prerendered] [data-reveal] { opacity: 1; transform: none; }
 
@@ -1033,6 +1107,12 @@
   /* No gutter survives at this width, so the rain keeps to a thin band at each
      edge and grazes the copy. Halve it there so it stays texture rather than content. */
   .sl-fx { opacity: 0.5; }
+}
+
+@media (max-width: 719px) {
+  /* Centered paragraphs run to five ragged lines and more on a phone. */
+  .sl-section-head { align-items: flex-start; text-align: start; }
+  .sl-demo-note { text-align: start; }
 }
 
 @media (max-width: 560px) {
@@ -1049,8 +1129,14 @@
   }
   /* The rain is not mounted under reduced motion; the chat columns and the ridge stay, still. */
   .sl-fx { display: none; }
-  /* Nothing moves, so there is nothing to pause. */
+  /* Nothing moves, so there is nothing to pause, and the trailing edge needs only its fade. */
   .sl-ticker__pause { display: none; }
+  .sl-ticker::after { width: 3rem; background: linear-gradient(90deg, hsl(var(--sc-card) / 0), hsl(var(--sc-card))); }
+  /* The label can be wider than the English estimate. Static values start after it. */
+  .sl-ticker { display: flex; align-items: stretch; }
+  .sl-ticker__lbl { position: static; flex: none; min-width: 0; max-width: 50%; overflow-wrap: anywhere; }
+  .sl-ticker__marquee { min-width: 0; padding-inline: 0.75rem; overflow-x: auto; scrollbar-width: none; }
+  .sl-ticker__track + .sl-ticker__track { display: none; }
   [data-reveal] { opacity: 1; transform: none; }
 }
 
@@ -1082,7 +1168,7 @@
 .sl-cue__btn svg { width: 30px; height: 30px; }
 .sp-landing a.sl-cue:hover .sl-cue__btn { border-color: rgb(255 255 255 / 0.4); background: rgb(39 39 42 / 0.9); }
 .sp-landing a.sl-cue:focus-visible { outline: none; }
-.sp-landing a.sl-cue:focus-visible .sl-cue__btn { outline: 2px solid #c4b5fd; outline-offset: 3px; }
+.sp-landing a.sl-cue:focus-visible .sl-cue__btn { outline: 2px solid #5eead4; outline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .sl-cue__btn { animation: sl-cue-nudge 1.5s cubic-bezier(0.45, 0, 0.55, 1) 0.6s 3; }
@@ -1103,18 +1189,16 @@
 /* The cue moves focus to the demo's section; the section itself shows no ring. */
 #demo:focus { outline: none; }
 
-/* Until its code loads, the demo's place is the stage's own shape (besideChatModel stageLayout: 1120/700 wide,
-   358/560 up to 640 px tall on a phone) and the 52 px of controls under it, so the page does not jump. */
+/* Until its code loads, the demo's place is the video's own shape and the 52 px of its button (60 px on a touch
+   screen) under it (landingDemoFilm.css), so the page does not jump. */
 #demo .sl-demo-placeholder {
   box-sizing: border-box;
   width: 100%;
   max-width: 1120px;
-  min-height: 0;
+  min-height: auto; /* the narrowest phones: the box grows rather than cut the text */
   margin: 0 auto 52px;
-  aspect-ratio: 1120 / 700;
-  overflow: hidden;
+  aspect-ratio: 16 / 9;
 }
 
-@media (max-width: 647px) {
-  #demo .sl-demo-placeholder { aspect-ratio: 358 / 560; max-height: 640px; margin-bottom: 104px; }
-}
+@media (max-width: 647px) { #demo .sl-demo-placeholder { padding: 1rem; border-radius: .625rem; font-size: 14px; } }
+@media (pointer: coarse) { #demo .sl-demo-placeholder { margin-bottom: 60px; } }

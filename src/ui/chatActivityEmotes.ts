@@ -586,6 +586,19 @@ export function mergeRecentRollupTail(
   return merged.sort((left, right) => left.offsetSeconds - right.offsetSeconds)
 }
 
+/**
+ * Polls carry the last hour only, so a panel left open for longer would have a
+ * hole between the Full history it loaded and that hour. Each new minute brings
+ * the whole hour in, which also settles minutes kept while still counting.
+ */
+export function keepPolledMinutes(fullHistory: PulsePayload, poll: PulsePayload): PulsePayload {
+  const full = fullHistory.fullRollups
+  if (!full?.length || fullHistory.streamId !== poll.streamId || fullHistory.vodId !== poll.vodId) return fullHistory
+  const last = full[full.length - 1]!.offsetSeconds
+  if (!poll.rollups.some(rollup => !rollup.missing && rollup.offsetSeconds > last + 45)) return fullHistory
+  return { ...fullHistory, fullRollups: mergeRecentRollupTail(full, poll.rollups) }
+}
+
 export function prepareChartRollups(
   payload: PulsePayload,
   options: {

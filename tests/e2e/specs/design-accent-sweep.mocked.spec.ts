@@ -55,7 +55,7 @@ test.describe('accent sweep across settings surfaces', () => {
         .locator('.pulse-settings-choice-card-active .pulse-settings-choice-swatch')
       await expect(activeSwatch).toHaveCSS('background-color', EXPECTED_ACCENT[accent])
 
-      // The focus ring stays violet: the reader's accent paints only the active tab and the Hub button.
+      // The focus ring stays white: the reader's accent paints only the active tab and the Hub button.
       const navLink = page.locator('.pulse-sw [role="tab"]').first()
       await navLink.focus()
       const outline = await navLink.evaluate(element => getComputedStyle(element).outlineColor)
@@ -71,7 +71,7 @@ test.describe('accent sweep across settings surfaces', () => {
     })
   }
 
-  test('the panel accent stays violet for every accent; only the user accent follows the pick', async ({ extension, prepare }) => {
+  test('the panel stays neutral for every accent; only the user accent follows the pick', async ({ extension, prepare }) => {
     await prepare({ scenario: 'live-ready' })
     const page = extension.page
     await page.goto(`chrome-extension://${extension.extensionId}/options/index.html#pulse`)
@@ -91,8 +91,8 @@ test.describe('accent sweep across settings surfaces', () => {
       })
       expect(resolved.every(value => value !== ''), `${accent} left a variable unset`).toBe(true)
       const user = resolved.pop()!
-      // Switches, links, sliders and rings stay violet; the pick reaches only the tab and Hub.
-      for (const value of resolved) expect(AURORA_RESIDUE, `${accent} moved a panel accent off violet: ${value}`).toContain(value)
+      // Links, sliders and rings stay white; the pick reaches only the tab, the zoom bar and the main action.
+      for (const value of resolved) expect(value, `${accent} coloured a shared panel accent`).toBe('#ffffff')
       if (accent !== 'aurora') expect(AURORA_RESIDUE, `${accent} left the user accent violet`).not.toContain(user)
     }
   })

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installHubUxMock, READY_FEATURED_SESSION, type HubUxMockOptions } from './helpers/hubUxMock'
+import { switchOn } from './helpers/momentWatchMock'
 import { openV5Hub } from './helpers/openV5Hub'
 
 // The page around the chart (d3-v5 mockup, round 5; its reading order since H1, 11-19): the search hero,
@@ -15,6 +16,16 @@ import { openV5Hub } from './helpers/openV5Hub'
 // no comparison, so a spec that needs a moment row serves the first one an hour in, compared.
 const TOP_MOMENT: HubUxMockOptions = { withComparisons: true, momentOffsets: [3600, 3600] }
 
+// This spec reads the Hub as it ships. A build with VITE_PUBLIC_HUB_WIRE on puts the live wire where Top moments
+// today and Picking up now stand (analytics-hub-v5-wire.hub-v5.spec.ts checks it), and with VITE_PUBLIC_EMOTES_PAGE
+// on too, the emote strip where the map stands: the map moves to /analytics/emotes
+// (analytics-emotes-page.hub-v5.spec.ts checks it there). The tests about what a switch takes away skip in such a build.
+const wireOn = switchOn('VITE_PUBLIC_HUB_WIRE')
+const stripOn = wireOn && switchOn('VITE_PUBLIC_EMOTES_PAGE')
+const NO_LISTS = 'the build has VITE_PUBLIC_HUB_WIRE on: the live wire stands where these lists do'
+const NO_MAP = 'the build has the emote strip on: the map is on /analytics/emotes'
+const NO_ROW = 'the build has the emote strip on: the strip ranks the emotes with pictures, so the Top emotes row steps out'
+
 async function noSideScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
 }
@@ -29,10 +40,11 @@ const SETTLED = { timeout: 10_000 }
 // stream reads in the same order.
 for (const [label, featuredSession] of [['with', READY_FEATURED_SESSION], ['without', undefined]] as const) {
   test(`sections stack in the reading order on a phone and sit in their columns on desktop, ${label} a featured stream`, async ({ page }) => {
+    test.skip(wireOn, NO_LISTS)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 390, height: 844 })
     await openV5Hub(page, { featuredSession })
-    await expect(page.getByRole('heading', { level: 1, name: 'Live Twitch chat stats' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Live chat stats for Twitch and Kick' })).toBeVisible()
     await expect(page.locator('.hv5-most, #big-moments')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Featured stream' })).toHaveCount(0)
     const order = ['.hv5-mast', '#busiest', '.hv5-emr', '#activity', '#top-moments', '#latest', '#emotes', '#games', '#channels', '#measured']
@@ -92,12 +104,13 @@ test('Busiest now names the featured stream with its live game, as its first row
   // the live row's name and game, never the stored record's (XQC, Grand Theft Auto V)
   const first = page.locator('#busiest li[data-rank="1"]')
   await expect(first).toHaveAttribute('data-login', 'xqc')
-  await expect(first.locator('.hv5-bzt-cat')).toHaveText('Just Chatting')
+  await expect(first.locator('.hp-gm')).toHaveText('Just Chatting')
   await expect(page.locator('#busiest')).not.toContainText('Grand Theft Auto V')
   await noSideScroll(page)
 })
 
 test('the Top emotes row holds its place while the hub loads, so the chart under it does not move when it lands (H1, 11-19)', async ({ page }) => {
+  test.skip(stripOn, NO_ROW)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const payload = await openV5Hub(page)
   // Every load starts with nothing saved: the hub's poll can save a copy between a clear and the reload.
@@ -219,6 +232,7 @@ test('a game from the hero search filters Channels in place and keeps it in the 
 })
 
 test('an emote from the hero search is found on the Top emotes map, and Find emote clears with Esc', async ({ page }) => {
+  test.skip(stripOn, NO_MAP)
   await page.setViewportSize({ width: 1440, height: 900 })
   await fenceLookups(page)
   await openV5Hub(page, { bucketEmoteDetail: true })
@@ -254,6 +268,7 @@ test('an emote from the hero search is found on the Top emotes map, and Find emo
 })
 
 test('a locked emote shows when it’s used in thin rows and where: its games and chat languages (1C + G1, 7 Dec)', async ({ page }) => {
+  test.skip(stripOn, NO_MAP)
   await page.setViewportSize({ width: 1440, height: 900 })
   await fenceLookups(page)
   await openV5Hub(page, { bucketEmoteDetail: true })
@@ -267,8 +282,8 @@ test('a locked emote shows when it’s used in thin rows and where: its games an
   await expect(lock.locator('.hv5-lk-l svg.hv5-dr-svg')).toBeVisible()
   await expect(lock.locator('.hv5-lk-r .hv5-wu-cols')).toContainText('Played in')
   await expect(lock.locator('.hv5-wu-cols')).toContainText('Japanese')
-  await expect(lock.locator('.hv5-wl-loved')).toHaveText('Loved most by Japanese chat: they use it 3.8× as much as chat overall.')
-  await expect(lock.getByRole('link', { name: 'Open in Moments →' })).toHaveAttribute('href', '/analytics/moments')
+  await expect(lock.locator('.hv5-wl-loved')).toHaveText('Used most in Japanese chat: 3.8× as much as chat overall.')
+  await expect(lock.getByRole('link', { name: 'Open in Moments →' })).toHaveAttribute('href', '/analytics/moments?emote=OMEGALUL')
   // the rows and lists fit their columns: nothing scrolls sideways
   expect(await lock.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   // the keys read one cell out under the rows
@@ -289,7 +304,7 @@ test('Busiest now ranks by chat, pages with the buttons and moves focus with the
   // 13 channels have a full window; Busiest shows the top 12 by chat/min.
   await expect(tiles).toHaveCount(12)
   await expect(tiles.first()).toHaveAttribute('data-login', 'xqc')
-  await expect(tiles.first().locator('.hv5-bzt-fig')).toContainText('400')
+  await expect(tiles.first().locator('.hp-n')).toContainText('400')
   const track = busiest.locator('.hv5-bzc-track')
   const prev = busiest.getByRole('button', { name: 'Previous channels' })
   const next = busiest.getByRole('button', { name: 'Next channels' })
@@ -356,26 +371,23 @@ test('Where chat is filters Channels to one game and the chip clears it', async 
   await expect(channels.getByRole('textbox', { name: 'Filter channels or games' })).toBeFocused()
 })
 
-test('Channels sorts, filters, shows more and marks what is not measured', async ({ page }) => {
+test('Channels sorts, filters and marks what is not measured', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openV5Hub(page)
   const channels = page.locator('#channels')
   const rows = channels.locator('tbody tr')
-  await expect(rows).toHaveCount(10)
-  await expect(rows.first()).toHaveAttribute('data-login', 'xqc')
-  await channels.getByRole('button', { name: 'Show 4 more' }).click()
+  // 14 channels are one page of 25, so there are no page numbers (31 Dec, pick 6A).
   await expect(rows).toHaveCount(14)
-  await expect(channels.getByRole('button', { name: 'Show fewer' })).toBeFocused()
+  await expect(rows.first()).toHaveAttribute('data-login', 'xqc')
+  await expect(channels.getByRole('navigation', { name: 'Channel pages' })).toHaveCount(0)
   // Viewers only, and an average under 10 measured minutes: a dash with its reason. Viewers only dashes Chat/min,
-  // Emotes/min, Activity change and vs avg (C1, 29 Nov); vs avg is the seventh column.
+  // Emotes/min, Activity change and vs usual (C1, 29 Nov); vs usual is the seventh column.
   await expect(channels.locator('tr[data-login="channel13"] .hv5-na')).toHaveCount(4)
   await expect(channels.locator('tr[data-login="channel12"] td').nth(6).locator('.hv5-na')).toHaveCount(1)
-  await channels.getByRole('button', { name: 'Show fewer' }).click()
-  await expect(rows).toHaveCount(10)
 
   const vs = channels.locator('[data-sort="vs"]')
-  // Its name starts with the words it shows, then says what "avg" is.
-  await expect(vs).toHaveAccessibleName('vs avg (the channel’s own average)')
+  // Its name starts with the words it shows, then says what "usual" is.
+  await expect(vs).toHaveAccessibleName('vs usual (the channel’s own average)')
   await vs.click()
   await expect(vs).toBeFocused()
   await expect(channels.locator('th.c-vs')).toHaveAttribute('aria-sort', 'descending')
@@ -390,6 +402,7 @@ test('Channels sorts, filters, shows more and marks what is not measured', async
 })
 
 test('Top moments today is five still rows under the chart, and the rail is only what is picking up now, strongest × first', async ({ page }) => {
+  test.skip(wireOn, NO_LISTS)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 900 })
   await openV5Hub(page, TOP_MOMENT)
@@ -418,6 +431,7 @@ test('Top moments today is five still rows under the chart, and the rail is only
 // hub/moments on its own; another channel's busiest minute from those reads fills a
 // row while the hub has fewer than five, and a channel already shown (xQc) never gets a second one.
 test('Top moments today keeps early moments with no × and fills with busiest minutes from the chart’s own reads', async ({ page }) => {
+  test.skip(wireOn, NO_LISTS)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 900 })
   await installHubUxMock(page, { featuredSession: READY_FEATURED_SESSION, momentOffsets: [120, 240] })
@@ -458,16 +472,16 @@ test('the chart (i) opens How this is measured with the served-window facts', as
 // chart; 95% or more, nothing; and never an amber "Activity coverage ... buckets" row in the banner.
 async function openHubKeepingBuckets(page: Page, keep: (index: number) => boolean) {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await installHubUxMock(page, { keepActivityBucket: keep })
+  await installHubUxMock(page, { keepActivityBucket: keep, snapshotAgeSeconds: 900 })
   await page.goto('/analytics')
-  await expect(page.locator('.figma-global-activity__hub-chart h2')).toHaveText('Activity · last 24 h')
-  await expect(page.getByTestId('hub-data-age')).toBeVisible()
+  await expect(page.locator('.figma-global-activity__hub-chart h2')).toHaveAccessibleName('Activity · last 24 h')
+  await expect(page.getByTestId('hub-data-age')).toHaveText('Updated 15m ago')
 }
 
 test("below 95% of the chart's buckets, one grey line sits directly under the chart and nothing amber says buckets", async ({ page }) => {
   await openHubKeepingBuckets(page, index => index % 10 !== 5)
   const note = page.getByTestId('hub-minutes-missing-note')
-  await expect(note).toHaveText('A few minutes are missing from this chart.')
+  await expect(note).toHaveText('Measured 216 of 240 intervals across the full window (6 min each).')
   const chart = (await box(page, '.figma-global-activity__hub-chart'))
   const noteBox = (await note.boundingBox())!
   // Directly under the chart card (the caption style tucks its top 3 px up under the card's edge),
@@ -495,6 +509,7 @@ test('with every bucket there, the page says nothing about buckets either', asyn
 // Phone round (11-02): on a phone the promo is a compact card (title, the desktop line, See how it works) that opens to
 // the scene and the line under it (A); Find emote has a × that clears it (X1); the hero search says what it finds (Q1).
 test('on a phone the promo opens on See how it works, and Find emote clears with its ×', async ({ page }) => {
+  test.skip(stripOn, NO_MAP)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 390, height: 844 })
   await openV5Hub(page, { bucketEmoteDetail: true })
@@ -568,6 +583,7 @@ test('on a phone the promo opens on See how it works, and Find emote clears with
 })
 
 test('a Top moments row on a phone keeps its time whole; the game and the reason give way first (11-14)', async ({ page }) => {
+  test.skip(wireOn, NO_LISTS)
   await page.setViewportSize({ width: 390, height: 844 })
   await openV5Hub(page, TOP_MOMENT)
   const row = page.locator('#top-moments .hv5-tm-list > .hv5-tm-it').first()

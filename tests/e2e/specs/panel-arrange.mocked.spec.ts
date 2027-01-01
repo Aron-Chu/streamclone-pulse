@@ -62,9 +62,9 @@ test.describe('hold to move', () => {
     expect(before.slice(0, 3)).toEqual(['now', 'chart', 'moments'])
     const arrange = root.getByRole('button', { name: 'Arrange the panel' })
     await expect(arrange).toBeVisible()
-    // 1c-E (10 Dec): on the live panel the Hub is the row at the chart's foot, so the bar holds no filled button.
+    // On the live panel the logo and name open the Hub, so the bar holds no filled button.
     await expect(root.locator('.pulse-action-bar .pulse-primary-btn')).toHaveCount(0)
-    await expect(root.locator('.pulse-chart-hub')).toHaveCount(1)
+    await expect(root.locator('.pulse-brand-link')).toHaveCount(1)
     await arrange.click()
     await expect(root.locator('.pulse-workspace[data-arranged="edit"]')).toBeVisible()
     await expect(root.getByRole('button', { name: 'Done' })).toBeVisible()
@@ -140,6 +140,18 @@ test.describe('hold to move', () => {
         return locator.evaluate(async el => {
           el.scrollIntoView({ block: 'center', behavior: 'instant' })
           await Promise.all(el.getAnimations().map(a => a.finished.catch(() => {})))
+          // A narrower column and edit mode each move the panel for a few frames. Measure once it has held
+          // still, or the press below lands where the button was.
+          for (let y = NaN, still = 0; still < 6;) {
+            await new Promise(requestAnimationFrame)
+            const now = el.getBoundingClientRect().y
+            if (now === y) still += 1
+            else {
+              still = 0
+              el.scrollIntoView({ block: 'center', behavior: 'instant' })
+              y = el.getBoundingClientRect().y
+            }
+          }
           const r = el.getBoundingClientRect()
           const host = el.getRootNode() as ShadowRoot
           const x = r.x + r.width / 2
@@ -150,6 +162,8 @@ test.describe('hold to move', () => {
         })
       }
       const header = root.locator('.pulse-pv-head')
+      // The loading card and the loaded one each draw their own header button.
+      await expect(header).not.toContainText('…')
       const head = await target(header)
       expect(head.size).toBeGreaterThanOrEqual(24)
       expect(head.hits).toEqual([true, true, true, true])
@@ -221,7 +235,7 @@ test.describe('hold to move', () => {
     assertNoUncaughtErrors(evidence)
   })
 
-  test('the bar\'s Add to panel opens the sheet at its cards; Add puts one back below Stream activity (★1B, ★2B)', async ({ extension, evidence }, info) => {
+  test('the bar\'s Add to panel opens the sheet at its cards; Add puts one back below Stream activity and leaves it open', async ({ extension, evidence }, info) => {
     const page = extension.page
     const root = await openPanel(page)
     await root.getByRole('button', { name: 'Arrange the panel' }).click()
@@ -232,33 +246,28 @@ test.describe('hold to move', () => {
     await expect(sheet).toBeVisible()
     const add = sheet.getByRole('button', { name: 'Add Top moments' })
     await expect(add).toBeFocused()
-    // One sheet for both places: the top's widgets first, then the cards.
+    // One sheet for both places: the cards first, then the top's widgets.
     await expect(sheet.getByRole('group', { name: 'Top strip' })).toBeVisible()
-    await expect(sheet.locator('.pulse-ar-shelf')).toHaveText(['Top strip 2 small or 1 wide', 'Cards land under the chart'])
-    await expect(sheet.locator('.pulse-ar-card[data-on-panel]').first()).toContainText('On the panel')
-    // Every card has a picture (★P1): an island, on the panel or removed, shows a copy of itself
-    // without its edit controls; an extra never drawn yet shows a sketch.
-    await expect(sheet.locator('.pulse-ar-card:not(:has(.pulse-ar-prev))')).toHaveCount(0)
-    await expect(sheet.locator('.pulse-ar-card[data-on-panel] .pulse-ar-copy')).toHaveCount(await sheet.locator('.pulse-ar-card[data-on-panel]').count())
-    await expect(sheet.locator('.pulse-ar-copy :is(.pulse-ar-rm, .pulse-ar-mv)').first()).toBeAttached()
+    await expect(sheet.locator('.pulse-ar-shelf')).toHaveText(['Top strip 2 small or 1 wide'])
+    // Only what can be added is listed, each as the card itself: a removed island shows a copy of itself
+    // without its edit controls, an extra this stream's own figures.
+    await expect(sheet.locator('.pulse-ar-prev:empty')).toHaveCount(0)
+    await expect(sheet.locator('.pulse-ar-copy')).toHaveCount(1)
     await expect(sheet.locator('.pulse-ar-copy :is(.pulse-ar-rm, .pulse-ar-mv):visible')).toHaveCount(0)
-    // The panel's own five, plus the extras (★I2-I6). Will it last? only on battery,
+    // Top moments, plus the extras (★I2-I6). Will it last? only on battery,
     // which the page reads from the same device the panel does.
     const onBattery = await page.evaluate(async () => {
       const read = (navigator as Navigator & { getBattery?: () => Promise<{ charging: boolean }> }).getBattery
       return read ? !(await read.call(navigator)).charging : false
     })
-    await expect(sheet.locator('.pulse-ar-card')).toHaveCount(onBattery ? 10 : 9)
+    await expect(sheet.locator('.pulse-ar-card')).toHaveCount(onBattery ? 6 : 5)
     for (const name of ['Versus usual', 'Chat range', 'Rising emotes', 'Stream calendar']) {
       await expect(sheet.getByRole('button', { name: `Add ${name}` })).toBeVisible()
     }
     await expect(sheet.getByRole('button', { name: 'Add Will it last?' })).toHaveCount(onBattery ? 1 : 0)
-    await expect(sheet.locator('.pulse-ar-sk')).toHaveCount(onBattery ? 5 : 4)
-    await expect(sheet.locator('.pulse-ar-size')).toHaveCount(0)
     await page.waitForTimeout(400)
     await shot(page, root, '2c-sheet.png', info)
     if (SHOTS) {
-      // The cards already on the panel sit at the bottom, each with its picture.
       await sheet.locator('.pulse-ar-sheet-g').evaluate(grid => { grid.scrollTop = grid.scrollHeight })
       await shot(page, root, '2c-sheet-bottom.png', info)
       await sheet.locator('.pulse-ar-sheet-g').evaluate(grid => { grid.scrollTop = 0 })
@@ -292,9 +301,12 @@ test.describe('hold to move', () => {
     expect(await root.evaluate(host => host.shadowRoot!.querySelectorAll('.pulse-shell > [inert]').length)).toBe(0)
     await root.getByRole('button', { name: 'Add to panel', exact: true }).click()
     await sheet.getByRole('button', { name: 'Add Top moments' }).click()
+    await expect(live(root)).toHaveText('Top moments added below Stream activity')
+    // It stays open for the next one, and the press can be taken back there.
+    await expect(sheet.getByRole('button', { name: 'Added Top moments' })).toBeFocused()
+    await sheet.getByRole('button', { name: 'Close' }).click()
     await expect(sheet).toHaveCount(0)
     await expect(root.locator(ISLANDS.moments)).toBeVisible()
-    await expect(live(root)).toHaveText('Top moments added below Stream activity')
     await expect.poll(async () => (await order(root)).slice(0, 3)).toEqual(['now', 'chart', 'moments'])
     // Reset puts the default order back, and the Undo pill puts the layout back (G3).
     await root.getByRole('button', { name: 'Move Top moments up' }).click()
@@ -327,8 +339,9 @@ test.describe('hold to move', () => {
     await root.getByRole('button', { name: 'Add to panel', exact: true }).click()
     const sheet = root.getByRole('dialog', { name: 'Add to panel' })
     await sheet.getByRole('button', { name: 'Add Stream calendar' }).click()
-    await expect(sheet).toHaveCount(0)
     await expect(live(root)).toHaveText('Stream calendar added below Stream activity')
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    await expect(sheet).toHaveCount(0)
     await expect(calendar).toBeVisible()
     const below = async () => root.evaluate(host => {
       const doc = host.shadowRoot!
@@ -401,8 +414,8 @@ test.describe('hold to move', () => {
     await root.getByRole('button', { name: 'Arrange the panel' }).click()
     await expect(root.getByRole('button', { name: 'Done' })).toBeVisible()
     expect(await spill()).toEqual([])
-    // Up to a 315 px sidebar the edit bar keeps the short form; from 316 px, "Add to panel" in full, all in the bar.
-    for (const [width, more] of [[300, false], [316, true], [340, true]] as const) {
+    // Up to a 330 px sidebar the edit bar keeps the short form; from 331 px, "Add to panel" in full, all in the bar.
+    for (const [width, more] of [[300, false], [316, false], [332, true], [340, true]] as const) {
       await page.evaluate(width => {
         const col = document.querySelector<HTMLElement>('.channel-root__right-column')!
         col.style.width = `${width}px`; col.style.minWidth = `${width}px`

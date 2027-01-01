@@ -183,7 +183,7 @@ describe('AnalyticsConsole: a channel StreamPulse has never recorded', () => {
     api.getAnalyticsStreams.mockResolvedValue({ channel: 'xqc', items: [], sources: [], updatedAt: 0 })
     api.getAnalyticsLive.mockRejectedValue(serverError)
     renderConsole('/analytics/xqc')
-    await screen.findByText(/Unable to load the latest session for/)
+    await screen.findByText(/Couldn’t load the latest stream for/)
     expect(document.querySelector('[data-channel-not-recorded]')).toBeNull()
   })
 
@@ -196,7 +196,7 @@ describe('AnalyticsConsole: a channel StreamPulse has never recorded', () => {
       updatedAt: 0,
     })
     renderConsole('/analytics/xqc/101')
-    await screen.findByText(/Session not found for/)
+    await screen.findByText(/No stream found for/)
     expect(document.querySelector('[data-channel-not-recorded]')).toBeNull()
   })
 
@@ -213,7 +213,7 @@ describe('AnalyticsConsole: a channel StreamPulse has never recorded', () => {
     const panel = await screen.findByRole('region', { name: 'StreamPulse hasn’t recorded sp_untracked yet' })
     expect(within(panel).getByRole('link', { name: 'Search tracked channels' }).getAttribute('href')).toBe('/analytics')
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('sp_untracked')
-    expect(screen.queryByText(/Session 123 not found/)).toBeNull()
+    expect(screen.queryByText(/Stream 123 not found/)).toBeNull()
     expect(screen.queryByText(/Pick another stream from the sidebar/)).toBeNull()
     expect(screen.queryAllByTestId('stat-card')).toHaveLength(0)
   })

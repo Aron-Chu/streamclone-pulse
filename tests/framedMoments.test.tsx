@@ -171,6 +171,26 @@ describe('the framed My Moments', () => {
     } finally { page.cleanup() }
   })
 
+  it('focus follows Remove and Undo once each is drawn, even when a frame comes first', async () => {
+    moments = [{ ...saved, note: '' }, watchedHere, watchedThere]
+    const page = await open()
+    const focused = () => document.activeElement as HTMLElement | null
+    // A busy tab can run the next frame before React has drawn the change.
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { frame(0); return 0 })
+    try {
+      await page.click(`[data-more-for="s${saved.id}"]`)
+      await page.click('Remove')
+      expect(focused()?.textContent).toBe('Undo')
+      await page.click('Undo')
+      expect(focused()?.dataset.moreFor).toBe('ssaved-again')
+      await page.click(`[data-more-for="h${watchedHere.id}"]`)
+      await page.click('Remove from History')
+      expect(focused()?.textContent).toBe('Undo')
+      await page.click('Undo')
+      expect(focused()?.dataset.moreFor).toBe(`h${watchedHere.id}`)
+    } finally { page.cleanup() }
+  })
+
   it('removes a History entry with Undo, at the time it was watched', async () => {
     const page = await open()
     try {
@@ -242,7 +262,7 @@ describe('the framed My Moments', () => {
     } finally { page.cleanup() }
   })
 
-  it('with History paused, shows how long it keeps but leaves the change to the StreamPulse page', async () => {
+  it('with History off, shows how long it keeps but leaves the change to the StreamPulse page', async () => {
     extra = { preferences: { captureHistory: false, retentionDays: 30 } }
     const page = await open()
     try {
@@ -250,13 +270,14 @@ describe('the framed My Moments', () => {
       expect(keep.closest('fieldset')?.disabled).toBe(true)
       expect([...keep.querySelectorAll('button')].every(choice => choice.matches(':disabled'))).toBe(true)
       expect(keep.querySelector('[aria-checked="true"]')?.textContent).toBe('30 days')
-      expect(page.host.textContent).toContain('History is paused; the StreamPulse page turns it back on.')
+      expect(page.host.textContent).toContain('History is off. The StreamPulse page turns it on.')
+      expect(page.host.textContent).not.toMatch(/paused|back on|sync/i)
       await page.click('90 days')
       expect(mutations()).toEqual([])
     } finally { page.cleanup() }
   })
 
-  it('with History paused, offers one Open page that opens My Moments on History; with it on, none', async () => {
+  it('with History off, offers one Open page that opens My Moments on History; with it on, none', async () => {
     const on = await open()
     try { expect(on.host.querySelector('[data-history-on]')).toBeNull() } finally { on.cleanup() }
     extra = { preferences: { captureHistory: false, retentionDays: 30 } }
@@ -265,7 +286,7 @@ describe('the framed My Moments', () => {
     try {
       expect(page.host.querySelectorAll('[data-history-on]')).toHaveLength(1)
       expect(page.host.querySelector('[data-history-on]')!.textContent).toBe('Open page')
-      expect(page.host.textContent).toContain('History is paused.')
+      expect(page.host.textContent).toContain('History is off.')
       await page.click('[data-history-on]')
       expect(sent.at(-1)).toEqual({ type: 'OPEN_SETTINGS_HOST', section: 'moments-history' })
       expect(mutations()).toEqual([])

@@ -74,6 +74,16 @@ b2d83f94e41c1391adef17905bd8613780ff5dff:scripts/chat-badge-keys.mjs:generic-api
 # 'pulse-diagnostics-consent-v1' (DIAGNOSTICS_CONSENT_STORAGE), not a credential. The next
 # commit imports DIAGNOSTICS_CONSENT_STORAGE directly so the squash commit passes too (2026-12-15).
 386a574e3caa888c5a82cd57579a3416c8473aa2:tests/analyticsConsentSettings.test.tsx:generic-api-key:221
+# Made-up server answers for tests: "detectorEventKey" is a moment id built from an invented
+# channel name and two numbers. Not a credential. JSON cannot carry a gitleaks:allow comment, so
+# these two lines are matched by place, which also covers the squash commit (2026-12-28).
+streampulse-web/tests/fixtures/go_client_responses_v1.json:generic-api-key:276
+streampulse-web/tests/fixtures/go_client_responses_v1.json:generic-api-key:390
 # The IndexNow test fixture repeats the ordered hexadecimal alphabet twice.
 # The test now constructs a placeholder. Match only the original test line.
 93bcc129cffb75f3f436c2febb05a3dcab2fef78:streampulse-web/scripts/indexnow.test.mjs:generic-api-key:9
+# My Moments account import spec (commit 8817f1b5): the extension's local database name
+# 'pulse-my-moments-v1', used twice. Not a credential. The lines now carry gitleaks:allow,
+# so the squash commit passes too (2026-12-28).
+8817f1b5e8306088689f6c7521616209047e2d17:tests/e2e/specs/my-moments-account-import.mocked.spec.ts:generic-api-key:48
+8817f1b5e8306088689f6c7521616209047e2d17:tests/e2e/specs/my-moments-account-import.mocked.spec.ts:generic-api-key:84

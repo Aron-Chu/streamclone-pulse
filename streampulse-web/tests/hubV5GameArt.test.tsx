@@ -39,6 +39,24 @@ const answer = (...rows: [string, string][]) => new Map(rows.map(([name, url]) =
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve() })
 
 describe('GameArt box art by name (fix, 10-30)', () => {
+  it('a tile asks for its own size, double on a sharp screen wider than a phone, and waits until it is near', () => {
+    const art = 'https://static-cdn.jtvnw.net/ttv-boxart/17960_IGDB-52x72.jpg'
+    const src = () => {
+      const { container, unmount } = render(<GameArt url={art} name="Elden Ring" w={285} h={380} tile />)
+      const img = container.querySelector('img')!
+      const got = [img.getAttribute('src')!.match(/\d+x\d+(?=\.jpg)/)![0], img.getAttribute('loading')]
+      unmount()
+      return got
+    }
+    vi.stubGlobal('devicePixelRatio', 1)
+    expect(src()).toEqual(['285x380', 'lazy'])
+    vi.stubGlobal('devicePixelRatio', 3)
+    expect(src()).toEqual(['570x760', 'lazy'])
+    vi.stubGlobal('innerWidth', 390)
+    expect(src()).toEqual(['285x380', 'lazy'])
+    vi.unstubAllGlobals()
+  })
+
   it('loads Twitch box art by name with CORS when no vetted art is known', () => {
     const { container } = render(<GameArt url={undefined} name="Grand Theft Auto V" w={30} h={40} />)
     const img = container.querySelector('img')

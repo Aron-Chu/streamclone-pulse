@@ -58,6 +58,35 @@ async function withWindowHeight(height: number, run: () => void | Promise<void>)
   }
 }
 
+describe('AnalyticsChart in the session layout v2', () => {
+  it('has no Expand: Focus chart does the same job (session review board, pick 5)', () => {
+    const { container } = render(
+      <AnalyticsChart detail={detail} selectedEmotes={new Set(['Kappa'])} onSelectEmote={vi.fn()} selectedRollup={null}
+        onSelectRollup={vi.fn()} viewMode="overview" onViewModeChange={vi.fn()} sessionLayout="v2" />,
+    )
+    expect(container.querySelector('[data-session-range-seg]')).toBeTruthy()
+    expect(container.querySelector('[data-session-expand]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull()
+  })
+
+  it('names the chart with a hidden h2 (call 36) and marks the minute pager for the 4.5:1 spent button (call 35)', () => {
+    const { container } = render(
+      <AnalyticsChart detail={detail} selectedEmotes={new Set(['Kappa'])} onSelectEmote={vi.fn()} selectedRollup={null}
+        onSelectRollup={vi.fn()} viewMode="overview" onViewModeChange={vi.fn()} sessionLayout="v2" />,
+    )
+    const heading = screen.getByRole('heading', { level: 2, name: 'Viewers, chat and emotes' })
+    expect(heading.className).toBe('sr-only')
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    expect(container.querySelector('[data-chart-data-pager]')!.className).toBe('ssc-md-pg ssl-pg')
+  })
+
+  it('off, as shipped: no chart heading and the shipped pager class', () => {
+    const { container } = renderChart()
+    expect(screen.queryByRole('heading', { name: 'Viewers, chat and emotes' })).toBeNull()
+    expect(container.querySelector('[data-chart-data-pager]')!.className).toBe('ssc-md-pg')
+  })
+})
+
 describe('AnalyticsChart stable regions', () => {
   it('keeps one 40 px toolbar row: series seg, one range seg, Expand and Show on chart; the readout sits above Games played', () => {
     const { container } = renderChart()
@@ -141,9 +170,22 @@ describe('AnalyticsChart stable regions', () => {
     expect(pageLabel()).toBe('1:00:00–2:59:00 · 2 of 2')
     const later = screen.getByRole('button', { name: 'Later minutes' }) as HTMLButtonElement
     expect(later.disabled).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Earlier minutes' }))
+    const earlier = screen.getByRole('button', { name: 'Earlier minutes' }) as HTMLButtonElement
+    const said = () => alternative?.querySelector('[data-chart-data-page-said]')
+    expect(said()?.textContent).toBe('')
+    expect(alternative?.querySelector('[data-chart-data-page-label]')?.hasAttribute('aria-live')).toBe(false)
+    earlier.focus()
+    fireEvent.click(earlier)
     expect(pageLabel()).toBe('0:00:00–0:59:00 · 1 of 2')
     expect((screen.getByRole('button', { name: 'Earlier minutes' }) as HTMLButtonElement).disabled).toBe(true)
+    // the press that disables its own button hands focus to the other one, and the new page is announced (A3-05)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Later minutes' }))
+    // only the press is announced, in its own live region; the visible label is not live (it moves with polls)
+    expect(said()?.getAttribute('aria-live')).toBe('polite')
+    expect(said()?.textContent).toBe('0:00:00–0:59:00 · 1 of 2')
+    fireEvent.click(screen.getByRole('button', { name: 'Later minutes' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Earlier minutes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier minutes' }))
     expect(alternative?.querySelectorAll('tbody tr')).toHaveLength(60)
     // The summary shows a disclosure marker; the portal's flex summary hides the native one.
     expect(alternative?.querySelector('summary > [aria-hidden="true"]')?.textContent).toBe('▸')

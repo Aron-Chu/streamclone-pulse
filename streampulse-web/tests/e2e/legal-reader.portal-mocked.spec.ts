@@ -16,7 +16,7 @@ for (const route of ['/privacy', '/terms']) {
     await guardNetwork(page)
     await page.goto(route)
     await expect(page.locator('h1').first()).toBeVisible()
-    await expect(page.locator('main details')).toHaveCount(0)
+    await expect(page.locator('main details:not(.doc__toc)')).toHaveCount(0)
     const rail = page.getByRole('navigation', { name: 'Sections' })
     await expect(rail).toBeVisible()
     const hrefs = await rail.getByRole('link').evaluateAll((links) => links.map((link) => link.getAttribute('href')))
@@ -60,21 +60,33 @@ for (const route of ['/privacy', '/terms']) {
     await expect(hash).toHaveCSS('opacity', '1')
   })
 
-  test(`${route}: on a phone the rail is a row of chips and the page does not scroll sideways`, async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
+  test(`${route}: on a phone and a tablet a closed list holds every section, and the page does not scroll sideways`, async ({ page }) => {
     await guardNetwork(page)
-    await page.goto(route)
-    const chips = page.getByRole('navigation', { name: 'Sections' }).locator(':scope > ol')
-    await expect(chips).toHaveCSS('display', 'flex')
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    for (const [width, height] of [[320, 640], [390, 844], [768, 900]] as const) {
+      await page.setViewportSize({ width, height })
+      await page.goto(route)
+      const rail = page.getByRole('navigation', { name: 'Sections' })
+      const list = rail.locator('details.doc__toc')
+      await expect(rail.locator(':scope > ol')).toBeHidden()
+      await expect(list).not.toHaveAttribute('open', '')
+      await list.getByText('On this page').click()
+      const links = list.getByRole('link')
+      await expect(links).toHaveCount(await rail.locator(':scope > ol a').count())
+      // The whole list fits the screen (it scrolls inside), before the page has scrolled at all.
+      const box = (await list.locator(':scope > ol').boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual(height)
+      await links.last().click()
+      await expect(list).not.toHaveAttribute('open', '')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    }
   })
 
-  test(`${route}: on a phone a link to a section lands below the chip row, with its chip marked`, async ({ page }) => {
+  test(`${route}: on a phone a link to a section lands below the bar, with its link marked`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await guardNetwork(page)
     await page.goto(route)
     const rail = page.getByRole('navigation', { name: 'Sections' })
-    const href = (await rail.getByRole('link').nth(4).getAttribute('href'))!
+    const href = (await rail.locator('.doc__toc a').nth(4).getAttribute('href'))!
     await page.goto(`${route}${href}`)
     const heading = page.locator(href)
     await expect(heading).toBeInViewport()
@@ -83,7 +95,7 @@ for (const route of ['/privacy', '/terms']) {
       const headingBox = await heading.boundingBox()
       return headingBox!.y - (railBox!.y + railBox!.height)
     }).toBeGreaterThanOrEqual(0)
-    await expect(rail.locator(`a[href="${href}"]`)).toHaveAttribute('aria-current', 'location')
+    await expect(rail.locator(`.doc__toc a[href="${href}"]`)).toHaveAttribute('aria-current', 'location')
   })
 }
 
@@ -99,7 +111,7 @@ test('privacy shows the effective date and opt-in watched-history disclosure', a
   await guardNetwork(page)
   await page.goto('/privacy')
   const policy = page.getByTestId('privacy-policy')
-  await expect(policy).toContainText('Last updated: December 15, 2026')
+  await expect(policy).toContainText('Last updated: January 1, 2027')
   await expect(policy).toContainText('Chrome Web Store build (including in Brave) or the Edge Add-ons build')
   await expect(policy).toContainText('When you turn it on and the service supports sync, the extension sends eligible watched jumps to StreamPulse')
 })

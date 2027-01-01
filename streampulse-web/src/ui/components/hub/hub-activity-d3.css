@@ -1,7 +1,7 @@
 /*
- * Hub activity card (U6): header row, readout row, chart hooks, peak faces and
- * provider lanes. Values follow the pinned d3-v2 mockup (hub.html #activity
- * rules and shared.css .rh/.seg/.fig). Every rule sits under .hub-act, the
+ * Hub activity card (L1, picked 30 Dec): header, the three numbers, the key and
+ * line picker, stacked bars with one line, and the streamers on the bars.
+ * Every rule sits under .hub-act, the
  * card's own class; the card is not .hubx and not .hub-d3, so the old hub.css
  * chart rules and U4's grid rules never reach it. Tokens fall back to the d3
  * values (hub-d3-tokens.css) because the interim page has no .hub-d3 root.
@@ -16,10 +16,6 @@
   --ha-raised: var(--sp-raised, #151517);
   --ha-focus: var(--sp-focus, #99f6e4);
   --ha-accent: #5eead4;
-  --ha-chat: #a78bfa;
-  /* C1 (11-13): the session's green, so emotes keep one colour from the Hub to a session */
-  --ha-emotes: #34d399;
-  --ha-viewers: #c0c7ce;
   container: hubact / inline-size;
   position: relative;
   min-width: 0;
@@ -59,10 +55,10 @@
 .hub-act .rh h2 {
   margin: 0;
   font-family: inherit;
-  font-size: 16px;
+  font-size: 18px;
   line-height: 24px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--ha-text-1);
   white-space: nowrap;
 }
@@ -78,201 +74,121 @@
   align-items: center;
 }
 
-/* window seg (shared.css .seg) */
-.hub-act .seg {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--ha-line-strong);
-  border-radius: 8px;
-}
+/* the window and the line pickers */
+.hub-act .seg { display: inline-flex; align-items: center; flex: none; gap: 2px; padding: 3px; border: 0; border-radius: 10px; background: #17171a; }
+.hub-act .seg button { position: relative; height: 34px; margin: 0; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: #a3a3ab; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+.hub-act .seg button::after { content: ""; position: absolute; inset: -5px 0; }
+.hub-act .seg button:hover { color: var(--ha-text-1); }
+.hub-act .seg button[aria-pressed="true"] { background: #26262a; color: var(--ha-text-1); }
+@media (forced-colors: active) { .hub-act :is(.seg button, .hub-num)[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }
 
-.hub-act .seg button {
+/* ---------- the numbers: what the bars show (L1, picked 30 Dec) ---------- */
+.hub-act .hub-nums {
   position: relative;
-  height: 26px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: 87px;
+  margin-top: 6px;
+  border-bottom: 1px solid #26262a;
+}
+.hub-act .hub-num {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
   margin: 0;
-  padding: 0 10px;
+  padding: 4px 12px 12px 0;
   border: 0;
-  border-radius: 6px;
   background: none;
-  color: var(--ha-text-2);
+  color: var(--ha-text-1);
   font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
+  text-align: left;
   cursor: pointer;
 }
-
-.hub-act .seg button::after {
+.hub-act .hub-num:disabled { cursor: default; }
+.hub-act .hub-num[aria-pressed="true"]::after {
   content: "";
   position: absolute;
   left: 0;
-  right: 0;
-  top: -9px;
-  bottom: -9px;
+  right: 24px;
+  bottom: -1px;
+  height: 2px;
+  background: #ededef;
 }
-
-.hub-act .seg button:hover {
-  color: var(--ha-text-1);
-}
-
-.hub-act .seg button[aria-pressed="true"] {
-  color: var(--ha-text-1);
-  background: var(--ha-raised);
-  box-shadow: inset 0 0 0 1px var(--ha-accent);
-}
-
-/* series chips (hub.html .toggles / .tg) */
-.hub-act .toggles {
-  display: flex;
-  gap: 4px;
-}
-
-.hub-act .tg {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  margin: 0;
-  padding: 0 10px;
-  border: 1px solid var(--ha-line-strong);
-  border-radius: 8px;
-  background: none;
-  color: var(--ha-text-3);
-  font: inherit;
-  font-weight: 500;
+.hub-act .hn-n { color: var(--ha-text-2); font-size: 13px; line-height: 20px; }
+.hub-act .hn-v {
+  max-width: 100%;
+  overflow: hidden;
+  color: #a3a3ab;
+  font-size: 30px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   white-space: nowrap;
+  transition: color 0.18s;
+}
+.hub-act .hub-num:is(:hover:not(:disabled), [aria-pressed="true"]) .hn-v { color: var(--ha-text-1); }
+.hub-act .hn-s { max-width: 100%; height: 16px; overflow: hidden; color: var(--ha-text-3); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.hub-act .hn-d { color: var(--ha-text-2); font-weight: 600; }
+.hub-act .hn-d.up { color: #34d399; }
+.hub-act .hub-nums-note { position: absolute; right: 0; bottom: 12px; margin: 0; color: var(--ha-text-3); font-size: 12px; line-height: 16px; }
+.hub-act .hub-nums-clear {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #26262a;
+  color: var(--ha-text-1);
+  font: 600 12px/16px inherit;
+  font-family: inherit;
   cursor: pointer;
 }
+.hub-act .hub-nums-clear::after { content: ""; position: absolute; inset: -8px 0; }
 
-.hub-act .tg::after {
-  content: "";
-  position: absolute;
-  inset: -8px 0;
-}
-
-.hub-act .tg[aria-pressed="true"] {
-  color: var(--ha-text-1);
-}
-
-.hub-act .sw {
-  display: inline-block;
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-}
-
-.hub-act .sw.kick { background: #45b81f; border-radius: 0; height: 3px; }
-.hub-act .spc [data-hub-kick-line] { stroke: #45b81f; stroke-width: 2.5; stroke-linejoin: round; pointer-events: none; }
-.hub-act .sw.chat { background: var(--ha-chat); }
-.hub-act .sw.emotes { background: var(--ha-emotes); }
-.hub-act .sw.viewers { background: var(--ha-viewers); }
-
-.hub-act .tg .sw { opacity: 0.35; }
-.hub-act .tg[aria-pressed="true"] .sw { opacity: 1; }
-.hub-act .tg[aria-pressed="false"] .sw {
-  background: none;
-  box-shadow: inset 0 0 0 1px var(--ha-text-3);
-  opacity: 1;
-}
-
-/* ---------- readout row (hub.html .lr) ---------- */
-.hub-act .lr {
-  display: grid;
-  grid-template-columns: 128px 190px 190px 336px minmax(0, 1fr);
-  column-gap: 20px;
-  align-items: start;
-  height: 48px;
-  margin: 2px 0 8px;
-}
-
-.hub-act .lr .slot {
-  min-width: 0;
-  overflow: hidden;
-}
-
-.hub-act .lr .l1 {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  height: 30px;
-  white-space: nowrap;
-}
-
-.hub-act .lr .l2 {
-  display: block;
-  height: 16px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--ha-text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hub-act .lr .u {
+/* ---------- the key: each site's part, and the line over the bars ---------- */
+.hub-act .hub-key { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; min-height: 40px; margin: 12px 0 10px; }
+.hub-act .hk-sites { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
+.hub-act .hk-site {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--ha-text-2);
-  font-size: 12px;
-}
-
-.hub-act .lr .lv::before {
-  content: "· ";
-  white-space: pre;
-}
-
-.hub-act .lr .tm .l1 {
-  font-weight: 500;
-  align-items: flex-end;
-  padding-bottom: 3px;
-}
-
-.hub-act .lr .te .l1 {
-  align-items: center;
   gap: 8px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ha-text-1);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: opacity 0.18s;
 }
-
-.hub-act .lr .te img {
-  display: block;
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
-}
-
-.hub-act .lr .t2 { color: var(--ha-text-2); }
-
-/* R1: the locked bar's mark, a tiny copy of the chart's selected bar (the bar lock's .hbk-mk) */
-.hub-act .lr .tm .mk {
-  display: inline-block;
-  width: 7px;
-  height: 13px;
-  margin-right: 6px;
-  border-radius: 2px;
-  background: #b9b8c0;
-  box-shadow: 0 0 0 1.5px #c4861a;
-  vertical-align: -2px;
-}
-
-.hub-act .lr .fig {
-  display: inline-block;
-  font-family: inherit;
-  font-weight: 700;
-  font-size: 24px;
-  line-height: 28px;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.hub-act .lr .off .fig,
-.hub-act .lr .off .u {
-  opacity: 0.45;
-}
+.hub-act .hk-site[aria-disabled] { cursor: default; }
+.hub-act .hk-site > i { width: 10px; height: 10px; border-radius: 3px; background: #8f6bf2; forced-color-adjust: none; }
+.hub-act .hk-site.kick > i { background: #45b81f; }
+.hub-act .hk-site.kick[aria-pressed="true"][data-trace] > i { width: 16px; height: 3px; }
+.hub-act .spc .hub-kick-trace { stroke: #45b81f; stroke-width: 2.5; }
+.hub-act .spc .hub-kick-outline { stroke: var(--sp-bg, #09090b); stroke-width: 5; }
+.hub-act .hk-site b { font-weight: 700; }
+.hub-act .hk-site :is(small, em) { color: var(--ha-text-3); font-size: 12px; font-style: normal; }
+.hub-act .hk-site[aria-pressed="false"] { opacity: 0.6; }
+.hub-act .hk-site[aria-pressed="false"] > i { background: none; box-shadow: inset 0 0 0 2px #8e8e96; }
+.hub-act :is(.hk-gap, .hk-since) { min-height: 32px; padding: 0; border: 0; background: none; color: var(--ha-text-2); font: inherit; font-size: 12px; line-height: 32px; }
+.hub-act .hk-gap { text-decoration: underline; text-decoration-color: #56565e; text-underline-offset: 3px; cursor: pointer; }
+.hub-act .hk-gap:hover { color: var(--ha-text-1); text-decoration-color: currentColor; }
+.hub-act .hk-line { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.hub-act .hk-l { color: var(--ha-text-2); font-size: 13px; }
+.hub-act .hk-seg button { display: inline-flex; align-items: center; gap: 7px; }
+.hub-act .hk-seg i { width: 14px; height: 3px; border-radius: 2px; background: var(--hl, #ededef); forced-color-adjust: none; }
+.hub-act :is(.hk-seg button, .hub-act-stack, .hub-line-mark):is([data-line="viewers"], [data-hub-line="viewers"]) { --hl: #ffd84a; }
+.hub-act :is(.hk-seg button, .hub-act-stack, .hub-line-mark):is([data-line="emotes"], [data-hub-line="emotes"]) { --hl: #ff6fa8; }
+.hub-act :is(.hk-seg button, .hub-act-stack, .hub-line-mark):is([data-line="chat"], [data-hub-line="chat"]) { --hl: #c3b2ff; }
+.hub-act :is(.hk-seg button, .hub-act-stack, .hub-line-mark):is([data-line="usual"], [data-hub-line="usual"]) { --hl: #ededef; }
+.hub-act .hk-seg [data-line="usual"] i { background: repeating-linear-gradient(90deg, var(--hl) 0 5px, transparent 5px 9px); }
 
 /* ---------- chart hooks, peak faces, markers ---------- */
 .hub-act .hx-plot-stack {
@@ -287,56 +203,56 @@
   pointer-events: none;
 }
 
-/* Faces at peaks (board 3A; E1, 1 Dec): a 14 px face on an 18 px tile, centred over the emote line's peak. */
-.hub-act .hub-act-face {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-left: -9px;
-  border-radius: 4px;
-  background: rgb(9 9 11 / 0.86);
-  box-shadow: inset 0 0 0 1px var(--ha-line-strong);
-}
+/* ---------- bars ---------- */
+.hub-act .spc .hb-t { fill: #8f6bf2; }
+.hub-act .spc .hb-k { fill: #45b81f; }
+.hub-act .spc .hb-v { fill: #ffd84a; }
+.hub-act .spc .hub-bar { fill-opacity: 1; opacity: 0.58; transform-box: view-box; transition: opacity 0.18s; }
+.hub-act .spc .hub-bar :is(.spc-bar, .spc-bar-o) { fill-opacity: 1; }
+.hub-act .spc .hub-bar[data-bar-partial] { opacity: 0.42; }
+.hub-act .spc .hub-bar.on { opacity: 1; }
+/* the pointed bar: a light column behind it */
+.hub-act .spc .spc-hov-bar { fill: #ededef; fill-opacity: 0.1; }
+.hub-act .spc .hub-kick-under { fill: #09090b; }
 
-/* E1: a thin tick from the tile down toward the line, 4 px short of it */
-.hub-act .hub-act-face::after {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  width: 1px;
-  height: 8px;
-  margin-left: -0.5px;
-  background: var(--ha-emotes);
-}
+/* ---------- the line, its dot and its figure ---------- */
+.hub-act .spc .spc-line-overlay { stroke: var(--hl, #ededef); stroke-width: 2.5; stroke-dasharray: none; stroke-opacity: 1; stroke-linejoin: round; }
+.hub-act [data-hub-line="usual"] .spc .spc-line-overlay { stroke-width: 2; stroke-dasharray: 5 5; }
+.hub-act .hub-line-mark { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.hub-act .hub-line-mark > span { position: absolute; top: 0; left: 0; }
+.hub-act .hub-line-mark > [hidden] { display: none; }
+.hub-act .hub-line-lead { width: 1000px; height: 0; border-top: 1px dashed var(--hl); opacity: 0.55; transform-origin: 0 0; }
+.hub-act .hub-line-dot { transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+.hub-act .hub-line-dot > i { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border: 2px solid #09090b; border-radius: 50%; background: var(--hl); forced-color-adjust: none; }
+.hub-act .hub-line-tag { margin-top: -10px; padding: 0 6px; border-radius: 6px; background: var(--hl); color: #09090b; font-size: 12px; line-height: 20px; font-weight: 700; white-space: nowrap; transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
 
-.hub-act .hub-act-face img {
-  display: block;
-  width: 14px;
-  height: 14px;
-  object-fit: contain;
-}
+/* ---------- streamers on their bars ---------- */
+.hub-act .hub-face { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; transform: translate(-50%, -100%); transform-origin: 50% 100%; pointer-events: none; transition: opacity 0.2s, scale 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+.hub-act .hub-face.on { z-index: 1; scale: 1.14; }
+.hub-act .hub-face.dim { opacity: 0.55; }
+.hub-act .hub-face-t { position: absolute; bottom: calc(100% + 4px); left: 50%; display: grid; width: max-content; max-width: 116px; transform: translateX(-50%); color: var(--ha-text-2); font-size: 12px; line-height: 16px; text-align: center; white-space: nowrap; text-shadow: 0 0 4px #09090b, 0 0 2px #09090b; }
+.hub-act .hub-face-t > * { overflow: hidden; text-overflow: ellipsis; }
+.hub-act .hub-face-t b { color: var(--ha-text-1); font-size: 13px; font-weight: 600; }
+.hub-act .hub-face-a { position: relative; display: block; border-radius: 50%; box-shadow: 0 0 0 2px #09090b; }
+.hub-act .hub-face-a > :first-child { display: grid; border-radius: 50%; }
+.hub-act .hub-face-e { position: absolute; right: -6px; bottom: -4px; width: 18px; height: 18px; object-fit: contain; }
 
-/* The busiest face's count: 4 px right of the tile, or left of it near the plot's right edge. */
-.hub-act .hub-act-face-n {
-  position: absolute;
-  top: 1px;
-  left: 22px;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: rgb(9 9 11 / 0.86);
-  color: var(--ha-text-1);
-  font-size: 12px;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.hub-act .hub-act-face[data-side='l'] .hub-act-face-n {
-  left: auto;
-  right: 22px;
+/* ---------- entry: bars grow, the line follows, faces land. Transforms only. ---------- */
+@keyframes hub-grow0 { from { transform: scaleY(0); } }
+@keyframes hub-grow1 { from { transform: scaleY(0); } }
+@keyframes hub-wipe0 { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% 0 -10% 0); } }
+@keyframes hub-wipe1 { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% 0 -10% 0); } }
+@keyframes hub-land { from { opacity: 0; transform: translate(-50%, calc(-100% - 22px)) scale(0.6); } }
+@keyframes hub-show { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .hub-act [data-enter^="bars"] .spc .hub-bar { transform-origin: 0 var(--hub-base, 100%); animation: hub-grow0 0.52s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .hub-act [data-enter="bars1"] .spc .hub-bar { animation-name: hub-grow1; }
+  .hub-act [data-enter^="bars"] .hub-face { animation: hub-land 0.46s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+  .hub-act [data-enter] .spc .spc-line-overlay { animation: hub-wipe0 0.6s cubic-bezier(0.3, 0, 0.2, 1) backwards; }
+  .hub-act [data-enter$="1"] .spc .spc-line-overlay { animation-name: hub-wipe1; }
+  .hub-act [data-enter] .hub-line-mark { animation: hub-show 0.2s 0.5s backwards; }
+  .hub-act [data-enter^="bars"] .spc .spc-line-overlay { animation-delay: 0.42s; }
+  .hub-act [data-enter^="bars"] .hub-line-mark { animation-delay: 0.95s; }
 }
 
 .hub-act .hub-act-marker {
@@ -353,106 +269,42 @@
   color: var(--ha-text-2);
   text-align: center;
 }
+.hub-act .hub-act-state .hx-empty { display: grid; justify-items: center; gap: 10px; max-width: 48ch; padding: 0 16px; }
+.hub-act .hub-act-state .hx-empty svg { width: 24px; height: 24px; color: var(--ha-text-3); }
 
-/* ---------- provider lanes (hub.html .lanes) ---------- */
-.hub-act .lanes {
-  margin-top: 2px;
-  padding-top: 6px;
-  border-top: 1px solid var(--ha-line);
-}
-
-.hub-act .lane {
-  position: relative;
-  height: 22px;
-}
-
-.hub-act .lane svg {
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 20px;
-  overflow: hidden;
-}
-
-.hub-act .lane .lane-base { stroke: var(--ha-line); }
-.hub-act .lane .lane-fill { fill: #8e8e96; fill-opacity: 0.55; }
-
-.hub-act .lane .nm {
-  position: absolute;
-  top: 2px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--ha-text-3);
-  white-space: nowrap;
-}
-
-/* ---------- tablet ---------- */
-@media (max-width: 1100px) {
-  /* The time keeps desktop's 128 px so a locked bar's mark and a two-digit-hour range fit (R1);
-     chat gives up those 8 px (its figure and label need about 165). */
-  .hub-act .lr { grid-template-columns: 128px 172px 180px minmax(0, 1fr); }
-  .hub-act .lr .te { display: none; }
-}
-
-/* ---------- narrow tablet and phone: the stacked card ---------- */
-/* The tablet row leaves viewers what is left after 128 + 172 + 180 px; its line (figure,
-   "viewers (sample)", "· N live in sample") needs about 326 px, so a card needs 866 px.
-   Narrower than that (and a few px of room for rounding), the card takes its phone form:
-   the header wraps its chips onto their own line and drops its note (both ran past the card
-   below about 812 px), and the readout stacks. It asks the card's own width, not the
-   window's, because a classic scrollbar takes about 15 px of the window. */
+/* ---------- narrow tablet and phone ---------- */
 @container hubact (max-width: 869px) {
-  .hub-act .rh {
-    flex-wrap: wrap;
-    row-gap: 2px;
-    padding-bottom: 2px;
-  }
-  .hub-act .rh h2 { order: 0; }
-  .hub-act .hub-act-info { order: 1; }
-  .hub-act .seg { order: 2; margin-left: auto; }
-  /* The chips are 14 px (the mockup's are 13 px), so on a card narrower than
-     their row (390 px phones with the page's 16 px gutters) they wrap rather
-     than run past the card. */
-  .hub-act .toggles { order: 3; flex-basis: 100%; flex-wrap: wrap; row-gap: 4px; }
-  .hub-act .rh .meta { display: none; }
-  .hub-act .lr .pt { display: none; }
-  .hub-act .lr [data-k="viewers"] .l2 { display: none; }
-  .hub-act .lr .lv { display: block; }
-  .hub-act .lr .lv::before { content: none; }
-  .hub-act .lr {
-    grid-template-columns: 1fr 1fr 1fr;
-    height: auto;
-    row-gap: 2px;
-    column-gap: 10px;
-    margin-bottom: 4px;
-  }
-  .hub-act .lr .tm {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-  .hub-act .lr .tm .l1 { height: auto; padding: 0; gap: 6px; }
-  .hub-act .lr .tm .l2 { display: inline; }
-  .hub-act .lr .slot:not(.tm) .l1 {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-    height: auto;
-  }
-  .hub-act .lr .fig { font-size: 22px; line-height: 26px; text-align: left; }
-  .hub-act .lr .l2 { white-space: normal; height: auto; }
+  .hub-act .rh { flex-wrap: wrap; row-gap: 6px; }
+  .hub-act .hk-line { margin-left: 0; }
+}
+@container hubact (max-width: 640px) {
+  /* Watching says how many channels and, at times, when: two lines, always kept, so the graph never moves */
+  .hub-act .hub-nums { min-height: 103px; }
+  .hub-act .hub-num[data-k="viewers"] .hn-s { height: 32px; white-space: normal; }
+  .hub-act .hn-c { display: none; }
+  .hub-act .hn-more { display: block; overflow: hidden; text-overflow: ellipsis; }
+}
+@container hubact (max-width: 540px) {
+  .hub-act .hub-nums { min-height: 91px; }
+  .hub-act .hub-num { padding-right: 8px; padding-bottom: 10px; }
+  .hub-act .hub-num[aria-pressed="true"]::after { right: 8px; }
+  .hub-act .hn-n { font-size: 12px; line-height: 18px; }
+  .hub-act .hn-v { font-size: 22px; line-height: 27px; }
+  /* the whole row for the line, so four choices fit a phone */
+  .hub-act .hub-line-tag { padding: 0 4px; border-radius: 5px; }
+  .hub-act .hk-line { width: 100%; }
+  .hub-act .hk-seg { flex: 1; }
+  .hub-act .hk-seg button { flex: 1; justify-content: center; padding: 0 6px; }
+  .hub-act .hub-nums-note { position: static; grid-column: 1 / -1; padding-bottom: 8px; }
+}
+
+/* forced colours: the squares and bars are the key to which site is which */
+@media (forced-colors: active) {
+  .hub-act .spc .hub-bar rect, .hub-act .hub-line-tag, .hub-act .hub-key i { forced-color-adjust: none; }
 }
 
 /* ---------- phone ---------- */
 @media (max-width: 719px) {
-  .hub-act .tg { padding: 0 8px; }
-  .hub-act .lane .nm {
-    left: 4px !important;
-    padding: 0 4px;
-    border-radius: 3px;
-    background: rgb(9 9 11 / 0.8);
-  }
   .hub-act .hub-act-state { min-height: 322px; }
 }
 
@@ -462,6 +314,14 @@
 
 /* The loading row sits over the skeleton bars, not in a full-height box. */
 .hub-act .hub-act-state--loading { min-height: 0; padding: 12px 0 0; }
+/* The box waits at the height the drawn chart, its axis, navigator and readout take, so the page under it stays put. */
+.hub-act > .hub-act-state--loading + .hub-act-skeleton { margin-bottom: 322px; }
+@container hubact (max-width: 869px) { .hub-act > .hub-act-state--loading + .hub-act-skeleton { margin-bottom: 342px; } }
+@container hubact (max-width: 719px) { .hub-act > .hub-act-state--loading + .hub-act-skeleton { margin-bottom: 312px; } }
+@container hubact (max-width: 540px) { .hub-act > .hub-act-state--loading + .hub-act-skeleton { margin-bottom: 321px; } }
+@container hubact (max-width: 400px) { .hub-act > .hub-act-state--loading + .hub-act-skeleton { margin-bottom: 401px; } }
+@container hubact (max-width: 380px) { .hub-act > .hub-act-state--loading + .hub-act-skeleton { margin-bottom: 421px; } }
+@container hubact (max-width: 300px) { .hub-act > .hub-act-state--loading + .hub-act-skeleton { margin-bottom: 439px; } }
 /* The (i) reads d3 tokens; the interim page has no .hub-d3 root, so give its wrapper the same values. */
 .hub-act .hub-act-info {
   --sp-text-1: var(--ha-text-1);
@@ -477,5 +337,16 @@
   padding-right: var(--spc-tick);
 }
 
-/* C1 (11-13): SpChart paints its own series on .spc; the Hub's emote line takes the session's green, as .ssc .spc does */
-.hub-act .spc { --sp-emotes: #34d399; }
+
+/* ---------- a picked bar: the bar is lit, so its frame stays quiet (L1); a dragged range keeps the full frame ---------- */
+.hub-act .spc { --spc-select: #ededef; }
+.hub-act .spc-trim[data-bars='1'] .spc-frame { border-color: transparent; background: rgb(255 255 255 / 0.05); }
+.hub-act .spc .spc-trim[data-bars='1'] .spc-grip { opacity: 0; transition: opacity 120ms; }
+.hub-act .spc-trim[data-bars='1']:has(.spc-grip:hover) .spc-grip,
+.hub-act .spc .spc-trim[data-bars='1'] .spc-grip:focus-visible,
+.hub-act .spc .spc-trim[data-drag] .spc-grip { opacity: 1; }
+/* a finger has no hover: thin edges show where to drag */
+@media (hover: none) {
+  .hub-act .spc .spc-trim[data-bars='1']:not([data-drag]) .spc-grip:not(:focus-visible) { opacity: 0.5; background-size: 1px 100%, 0 0; }
+}
+.hub-act .spc-navslot[data-trim] .hx-chart-navigator.spc-nav .hx-chart-navigator__track::after { background: rgb(255 255 255 / 0.28); }

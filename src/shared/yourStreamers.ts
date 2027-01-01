@@ -24,6 +24,12 @@ export interface StreamerRow {
   hidden?: true
   /** With Twitch connected: when the stream went live (epoch ms), from Twitch. */
   startedAt?: number
+  /** With Twitch connected: its profile picture on Twitch's image host. */
+  pic?: string
+  /** Its last half hour of chat per minute, oldest first, from its public StreamPulse chart. */
+  spark?: number[]
+  /** Its last minute of chat against the middle minute of its recent chart, when well above it. */
+  ratio?: number
 }
 
 /** Follows hidden from Your streamers on this device (★U1): logins, newest last. */

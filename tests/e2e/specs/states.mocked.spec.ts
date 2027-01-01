@@ -31,7 +31,7 @@ async function assertReplayStatusWithoutOutage(page: Page, statusCopy: string): 
   expect(text).not.toContain('StreamPulse isn’t answering')
   expect(text).not.toContain('stack running')
   expect(text).not.toContain('Loading Pulse')
-  const headerPill = page.locator('#streamclone-pulse-root header.pulse-personal-banner h2 + span')
+  const headerPill = page.locator('#streamclone-pulse-root header.pulse-personal-banner :is(h2, .pulse-brand-link) + span[aria-label]')
   await expect(headerPill).toBeVisible()
   await expect(headerPill).not.toHaveAttribute('aria-label', 'Unavailable')
   await expect(headerPill).not.toHaveAttribute('aria-label', 'Loading')
@@ -367,15 +367,16 @@ test.describe('extension mocked states', () => {
       return stored.autoUpdateEnabled
     }).toBe(false)
 
-    // Updates & help shows only the current release; All release notes opens the StreamPulse page.
+    // Updates & help shows only the current release; All release notes opens the site, and Also in the works the StreamPulse page.
     await settings.getByRole('tab', { name: 'Updates & help' }).click()
     await expect(settings.locator('[data-sw-row="whatsNew"]')).toHaveCount(1)
+    await expect(settings.getByRole('link', { name: /All release notes/ })).toHaveAttribute('href', 'https://streampulse.stream/changelog')
     const settingsHost = extension.context.waitForEvent('page')
-    await settings.getByRole('button', { name: /All release notes/ }).click()
+    await settings.getByRole('button', { name: /Also in the works/ }).click()
     const hostPage = await settingsHost
     await hostPage.waitForLoadState('domcontentloaded')
     await expect(hostPage).toHaveURL(new RegExp(`/options/index\\.html#updates$`))
-    // The page is the Settings window, open on Updates & help, where every release note works in place.
+    // The page is the Settings window, open on Updates & help, with no release list of its own.
     const hostTabs = hostPage.getByRole('tablist', { name: 'Settings sections' })
     const hostSection = (name: string) => hostPage.getByRole('tabpanel', { name, exact: true })
     await expect(hostPage.locator('.pulse-sw[data-sw-surface="page"]')).toBeVisible()
@@ -385,8 +386,7 @@ test.describe('extension mocked states', () => {
     await expect(hostPage.getByRole('navigation', { name: 'Settings sections' })).toBeVisible()
     await expect(hostTabs.locator('[aria-selected="true"]')).toHaveCount(1)
     await expect(hostTabs.getByRole('tab', { name: 'Updates & help', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(10)
-    await expect(hostPage.locator('.pulse-changelog-release .pulse-changelog-version')).toHaveText(['v0.3.3', 'v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
+    await expect(hostPage.locator('.pulse-changelog-release')).toHaveCount(0)
     // The installed version shows once, on the version card: none in the bar, none in What's new.
     await expect(hostPage.locator('[data-sw-row="version"]')).toHaveCount(1)
     await expect(hostPage.locator('[data-sw-row="version"] strong')).toHaveText(/^StreamPulse \d/)
@@ -516,7 +516,8 @@ test.describe('extension mocked states', () => {
     const settings = extension.page.locator('[data-overlay-settings-panel="true"]')
     await expect(settings).toBeVisible()
     // The window opens over Twitch, on Panel; the panel stays as it was behind it.
-    await settings.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
+    // An animation the page cancels (its element was drawn again) is over too.
+    await settings.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
     const settingsShell = extension.page.locator('#streamclone-pulse-root section[aria-label="StreamPulse overlay"]')
     await expect(settingsShell).toBeAttached()
     // No Supporter ad, and so no scripted motion to mask.
@@ -670,61 +671,17 @@ test.describe('extension mocked states', () => {
     await expect(host).toHaveURL(new RegExp(`/options/index\\.html#updates$`))
     await expect(section('Updates & help')).toBeVisible()
     await expect(workspace.getByRole('tabpanel')).toHaveCount(1)
-    const releases = workspace.locator('.pulse-changelog-release')
-    await expect(releases).toHaveCount(10)
-    await expect(releases.locator('.pulse-changelog-version')).toHaveText(['v0.3.3', 'v0.3.2', 'v0.3.1', 'v0.3.0', 'v0.2.8', 'v0.2.7', 'v0.2.6', 'v0.2.1', 'v0.1.1', 'v0.1.0'])
-    const latestRelease = releases.nth(0)
-    const olderRelease = releases.filter({ hasText: 'v0.2.8' })
-    // What's new leads with this version's three highlights, above every release note.
+    // What's new leads with this version's three highlights; every release note is on the site.
     const whatsNew = workspace.locator('[data-sw-row="whatsNew"]')
     await expect(whatsNew).toBeVisible()
     await expect(whatsNew.locator('li')).toHaveCount(3)
-    for (let index = 0; index < 10; index += 1) await expect(releases.nth(index)).toHaveAttribute('data-changelog-open', 'false')
-    expect((await whatsNew.boundingBox())!.y).toBeLessThan((await latestRelease.boundingBox())!.y)
-    // A release's notes unfold from its own row.
-    // New, Improved and Fixed fold; Changed and Known limitations stay open.
-    await latestRelease.locator('.pulse-changelog-toggle').click()
-    await expect(latestRelease).toHaveAttribute('data-changelog-open', 'true')
-    await expect(olderRelease).toHaveAttribute('data-changelog-open', 'false')
-    await expect(latestRelease.locator('details.pulse-changelog-category summary h3')).toHaveText(['New', 'Changed', 'Improved', 'Fixed', 'Known limitations'])
-    // The 0.3.1 release exercises all five categories, including a fixed item.
-    const fullRelease = releases.filter({ hasText: 'v0.3.1' })
-    await fullRelease.locator('.pulse-changelog-toggle').click()
-    const groups = fullRelease.locator('details.pulse-changelog-category')
-    await expect(groups.locator('summary h3')).toHaveText(['New', 'Changed', 'Improved', 'Fixed', 'Known limitations'])
-    expect(await groups.evaluateAll(details => details.map(group => (group as HTMLDetailsElement).open))).toEqual([false, true, false, false, true])
-    await expect(fullRelease.locator('[data-release-category="fixed"] .pulse-changelog-count')).toHaveText('1')
-    await fullRelease.locator('[data-release-category="fixed"] summary').click()
-    await expect(fullRelease.locator('[data-release-category="fixed"] li').first()).toBeVisible()
-    await fullRelease.locator('[data-release-category="fixed"] summary').click()
-    await expect(fullRelease.locator('[data-release-category="fixed"] li').first()).toBeHidden()
-    const olderToggle = olderRelease.getByRole('button')
-    await expect(olderToggle).toHaveAttribute('aria-expanded', 'false')
-    const olderReveal = olderRelease.locator('.pulse-changelog-reveal')
-    await expect(olderToggle).toHaveAttribute('aria-controls', await olderReveal.getAttribute('id') ?? '')
-    await expect(olderReveal).toHaveAttribute('aria-hidden', 'true')
-    await expect(olderReveal).toHaveCSS('visibility', 'hidden')
-    const revealTransition = await olderReveal.evaluate(element => getComputedStyle(element).transitionDuration)
-    expect(revealTransition).not.toBe('0s')
-    await olderToggle.click()
-    await expect(olderToggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(olderRelease).toHaveAttribute('data-changelog-open', 'true')
-    await expect(olderReveal).toHaveAttribute('aria-hidden', 'false')
-    await expect(olderReveal).toHaveCSS('visibility', 'visible')
-    const historicalGroups = olderRelease.locator('details.pulse-changelog-category')
-    await expect(historicalGroups.locator('summary h3')).toHaveText(['Fixed', 'Known limitations'])
-    expect(await historicalGroups.evaluateAll(details => details.map(group => (group as HTMLDetailsElement).open))).toEqual([false, true])
-    await olderToggle.click()
-    await expect(olderRelease).toHaveAttribute('data-changelog-open', 'false')
-    await host.emulateMedia({ reducedMotion: 'reduce' })
-    await expect.poll(async () => olderReveal.evaluate(element => Number.parseFloat(getComputedStyle(element).transitionDuration))).toBeLessThan(0.001)
-    await host.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect(workspace.locator('.pulse-changelog-release')).toHaveCount(0)
+    await expect(whatsNew.getByRole('link', { name: /^All release notes/ })).toHaveAttribute('href', 'https://streampulse.stream/changelog')
 
     // Soft, like the emote-picker set: the test still fails on any mismatch, but one
     // run records the actual PNG of all three settings-page captures, so a baseline
     // refresh never has to stop at the first stale one.
-    // Pin the scroll to the end first. Closing the older release's reveal shrinks
-    // the page, and two CI tries of one head stopped about 290 px apart.
+    // Pin the scroll to the end first.
     await workspace.locator('.pulse-sw-page').evaluate(element => { element.scrollTop = element.scrollHeight })
     await expect.soft(host.locator('.pulse-host')).toHaveScreenshot('full-settings-changelog-v028.png', {
       animations: 'disabled',
@@ -745,7 +702,7 @@ test.describe('extension mocked states', () => {
     // Wide pages keep the section list beside the section.
     expect(await sectionNav.evaluate(element => getComputedStyle(element).flexDirection)).toBe('column')
     // A browser with no account cannot tell whether sales are open, so the page carries no Supporter ad
-    // (and nothing moves on the page to mask): the Account & Supporter tab is the way in.
+    // (and nothing moves on the page to mask): the Supporter tab is the way in.
     const supporterAd = host.locator('[data-settings-host-banner="supporter"], .pulse-settings-supporter-row, .pulse-supporter-pile')
     await expect(supporterAd).toHaveCount(0)
     await expect.soft(host.locator('.pulse-host')).toHaveScreenshot('settings-host-page.png', {

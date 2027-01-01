@@ -8,7 +8,7 @@ Single checkout after [PR #25](https://github.com/Aron-Chu/streamclone-pulse/pul
 | Extension source + spec | `src/`, `docs/pulse-extension/` |
 | Reliability / public-release plan | [`docs/pulse-extension/reliability-public-release-plan.md`](pulse-extension/reliability-public-release-plan.md) |
 | Command Center portal | `streampulse-web/` on `master` (or feature branch) |
-| **Figma UI (PNG exports)** | `docs/pulse-extension/figma/` + `figma-handoff.md` |
+| **How it looks** | `docs/pulse-extension/ui-design-guide.md` (the Figma pictures beside it are from July 2026, history only) |
 | Shared TS packages (**Pulse-owned**, RPR-6) | this repo `packages/{pulse-core,pulse-charts,analytics-console}` |
 | BFF + health + bookmarks + recap | **streampulse-backend** `internal/analytics/` (Go only; packages dropped) |
 | Extension local BFF (dev opt-in) | `http://localhost:8081` — **streampulse-backend** compose |

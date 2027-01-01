@@ -42,6 +42,7 @@ import {
   isLocalStackBackendUrl,
 } from '../shared/storage.ts'
 
+import { languageChanges } from './overlayLanguage.ts'
 import { getWatchlist } from '../shared/watchlist.ts'
 
 import { isPulseRosterEligible } from '../ui/pulseEligibility.ts'
@@ -588,7 +589,10 @@ onVodPulseUpdate((message: VodPulseUpdateMessage) => {
   applyVodPulseMessage(message)
 })
 
+// Popout chat has an FX button but no React sidebar to start the language listener.
+const stopChatLanguage = /^\/(popout|embed)\//.test(location.pathname) ? languageChanges(() => {}) : undefined
 onContextInvalidated(() => {
+  stopChatLanguage?.()
   // The extension updated or reloaded under this tab. No poll can succeed
   // again, so stop them and let the panel ask for a reload instead of freezing.
   // Runs on every detection, so each step must be idempotent.

@@ -748,8 +748,7 @@
 /* The hub chart host is also `.hubx`. These overrides are compounded on
    `.hubx.figma-global-activity__hub-chart` so they beat hub.css's same-weight
    `.hubx …` rules whichever CSS chunk loads last. */
-.hubx.figma-global-activity__hub-chart .hx-plot-stack__row,
-.hubx.figma-global-activity__hub-chart .hx-provider-lane {
+.hubx.figma-global-activity__hub-chart .hx-plot-stack__row {
   gap: 0.35rem;
 }
 
@@ -894,6 +893,9 @@
   background: var(--fma-panel);
   font-size: 0.78rem;
 }
+/* First on the page: clear of the header it would otherwise sit under. */
+.figma-analytics__main > .hx-health-banner:first-child,
+.figma-analytics__main > .analytics-focus-target:first-child + .hx-health-banner { margin-top: 1rem; }
 
 .figma-analytics .hx-health-banner__row {
   display: flex;
@@ -925,11 +927,9 @@
   border-radius: 6px;
   background: transparent;
   color: var(--fma-muted);
-  font-family: var(--fma-mono);
+  font-family: inherit;
   font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
   padding: 0.2rem 0.4rem;
   cursor: pointer;
 }
@@ -2933,8 +2933,8 @@
   }
 }
 
-/* Phone navigation is in flow, so section anchors need only the page gutter. */
+/* The site header stays at the top of a phone, 56 px tall. */
 @media (max-width: 719px) {
   .figma-analytics__main > [id^="section-"],
-  .figma-analytics__main > section { scroll-margin-top: 16px; }
+  .figma-analytics__main > section { scroll-margin-top: 72px; }
 }

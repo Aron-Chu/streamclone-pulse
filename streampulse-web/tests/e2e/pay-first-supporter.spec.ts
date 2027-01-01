@@ -114,7 +114,8 @@ for (const width of [1440, 390]) {
 test('public Supporter describes a separate offered purchase after connection while sign-ups stay closed', async ({ page }) => {
   await page.goto('/supporter')
   await expect(page.getByRole('link', { name: 'Get the extension', exact: true })).toBeVisible()
-  await expect(page.getByTestId('supporter-availability')).toContainText('Start 14-day trial')
+  await expect(page.getByTestId('supporter-availability')).toContainText('In version 0.3.3 and earlier, choose Start 14-day trial')
+  await expect(page.getByTestId('supporter-availability')).toContainText('In newer versions, choose Use on Twitch')
   await expect(page.getByTestId('supporter-availability')).toContainText('No card or sign-in is required.')
   await expect(page.getByTestId('supporter-availability')).not.toContainText('Become a Supporter')
   await expect(page.getByTestId('prelaunch-notice')).toContainText('Supporter sign-ups aren’t open yet, so you can’t buy it today.')

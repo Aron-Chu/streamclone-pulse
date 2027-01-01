@@ -55,6 +55,10 @@ export type HubIntervalMomentsState =
     /** "10+" at the limit, else the count. */
     totalLabel: string
     bucketsTotal: number
+    /** Some buckets have not answered, so the rows are the other buckets' only: 'reading' while they are being read. */
+    missing?: 'reading' | 'failed'
+    /** With `missing`: the wait the server asked for before the next read. */
+    retryAfterMs?: number | null
   }
   | { status: 'empty'; bucketsTotal: number }
   | { status: 'unavailable'; reason: string | null; bucketsTotal: number }
@@ -84,17 +88,21 @@ interface Waiter {
   grant: () => void
   cancel: () => void
   signal?: AbortSignal
+  /** A picked bar: goes ahead of the bars someone only rested on. */
+  picked: boolean
 }
 
 let active = 0
 let peakActive = 0
 const waiting: Waiter[] = []
+/** Bucket calls in flight, so a second reader of the same bucket joins instead of queueing. */
+const reading = new Map<string, Promise<PublicHubMomentsResponse>>()
 
 function abortError(): DOMException {
   return new DOMException('Aborted', 'AbortError')
 }
 
-function acquireSlot(signal?: AbortSignal): Promise<void> {
+function acquireSlot(picked: boolean, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(abortError())
   if (active < HUB_INTERVAL_MAX_IN_FLIGHT) {
     active += 1
@@ -109,6 +117,7 @@ function acquireSlot(signal?: AbortSignal): Promise<void> {
     }
     const waiter: Waiter = {
       signal,
+      picked,
       grant: () => {
         signal?.removeEventListener('abort', onAbort)
         resolve()
@@ -116,7 +125,9 @@ function acquireSlot(signal?: AbortSignal): Promise<void> {
       cancel: onAbort,
     }
     signal?.addEventListener('abort', onAbort, { once: true })
-    waiting.push(waiter)
+    const firstRested = picked ? waiting.findIndex(other => !other.picked) : -1
+    if (firstRested < 0) waiting.push(waiter)
+    else waiting.splice(firstRested, 0, waiter)
   })
 }
 
@@ -133,12 +144,25 @@ function releaseSlot(): void {
 
 /**
  * One bucket through the limiter. The slot is held until the shared transport settles,
- * so an abandoned consumer never lets a third request start.
+ * so an abandoned consumer never lets a third request start. Resting on a bar and then
+ * picking it reads each bucket once: the pick joins a call in flight, and whoever queued
+ * for a bucket that has been read since takes it from the session cache.
  */
-async function fetchBucket(bucketT: number, activityWindow: HubApiWindow, signal?: AbortSignal): Promise<PublicHubMomentsResponse> {
-  await acquireSlot(signal)
+async function fetchBucket(bucketT: number, activityWindow: HubApiWindow, picked: boolean, signal?: AbortSignal): Promise<PublicHubMomentsResponse> {
+  const key = `${activityWindow}|${bucketT}`
+  const joined = reading.get(key)
+  if (joined) return joined
+  await acquireSlot(picked, signal)
   try {
-    return await requestHubBucketMoments({ bucketT, activityWindow, activityWindowMinutes: 0, includeAdjacent: false })
+    const known = reading.get(key) ?? readBucketMomentsResponse(bucketT, activityWindow)
+    if (known) return await known
+    const call = requestHubBucketMoments({ bucketT, activityWindow, activityWindowMinutes: 0, includeAdjacent: false })
+    reading.set(key, call)
+    try {
+      return await call
+    } finally {
+      if (reading.get(key) === call) reading.delete(key)
+    }
   } finally {
     releaseSlot()
   }
@@ -209,12 +233,13 @@ export function readHubIntervalMoments(request: HubIntervalRequest): HubInterval
 
 export interface LoadHubIntervalOptions {
   signal?: AbortSignal
-  /** Called with 'loading' progress as buckets answer (never after an abort). */
+  /** Called as buckets answer: 'loading' until one holds rows, then the rows so far (never after an abort). */
   onProgress?: (state: HubIntervalMomentsState) => void
 }
 
 /**
  * List the bar's moments: cached buckets are read, the rest are called (≤5, ≤2 in flight).
+ * A bucket that fails is asked once more, unless the server asked for a wait; the rows of the others are kept.
  * Rejects with an AbortError when `signal` aborts; queued calls are then dropped.
  */
 export async function loadHubIntervalMoments(
@@ -231,28 +256,46 @@ export async function loadHubIntervalMoments(
     .map(bucketT => readBucketMomentsResponse(bucketT, request.activityWindow))
   let read = responses.filter(Boolean).length
   const missing = plan.bucketTs.filter((_, index) => !responses[index])
-  if (missing.length) onProgress?.({ status: 'loading', bucketsRead: read, bucketsTotal: total })
+  /** The rows of the buckets that answered, or null when they hold none. */
+  const rowsSoFar = (mark: 'reading' | 'failed', retryAfterMs: number | null): HubIntervalMomentsState | null => {
+    const got = settle(responses.filter((response): response is PublicHubMomentsResponse => response != null), total)
+    return got.status === 'ready' ? { ...got, atLimit: true, totalLabel: `${got.total}+`, missing: mark, retryAfterMs } : null
+  }
+  const report = () => onProgress?.(rowsSoFar('reading', null) ?? { status: 'loading', bucketsRead: read, bucketsTotal: total })
+  if (missing.length) report()
 
   let failure: unknown = null
-  await Promise.all(missing.map(async (bucketT) => {
-    try {
-      const response = await fetchBucket(bucketT, request.activityWindow, signal)
-      responses[plan.bucketTs.indexOf(bucketT)] = response
-      read += 1
-      if (!signal?.aborted) onProgress?.({ status: 'loading', bucketsRead: read, bucketsTotal: total })
-    } catch (error) {
-      if (failure == null) failure = error
-    }
-  }))
+  const readAll = async (list: readonly number[]) => {
+    failure = null
+    await Promise.all(list.map(async (bucketT) => {
+      try {
+        const response = await fetchBucket(bucketT, request.activityWindow, true, signal)
+        responses[plan.bucketTs.indexOf(bucketT)] = response
+        read += 1
+        // A cold bucket can take seconds, so the first rows don't wait for the last bucket.
+        if (!signal?.aborted && read < total) report()
+      } catch (error) {
+        if (failure == null) failure = error
+      }
+    }))
+    if (signal?.aborted) throw abortError()
+  }
 
-  if (signal?.aborted) throw abortError()
+  await readAll(missing)
+  if (failure != null && waitOf(failure) == null) {
+    await readAll(plan.bucketTs.filter((_, index) => !responses[index]))
+  }
   if (failure != null) {
-    const retryAfterMs = typeof (failure as { retryAfterMs?: unknown }).retryAfterMs === 'number'
-      ? (failure as { retryAfterMs: number }).retryAfterMs
-      : null
-    return { status: 'error', error: failure, retryAfterMs, bucketsRead: read, bucketsTotal: total }
+    const retryAfterMs = waitOf(failure)
+    return rowsSoFar('failed', retryAfterMs) ?? { status: 'error', error: failure, retryAfterMs, bucketsRead: read, bucketsTotal: total }
   }
   return settle(responses as PublicHubMomentsResponse[], total)
+}
+
+/** The wait a refused read asked for, in ms; null when it asked for none. */
+function waitOf(failure: unknown): number | null {
+  const wait = (failure as { retryAfterMs?: unknown } | null)?.retryAfterMs
+  return typeof wait === 'number' ? wait : null
 }
 
 /**
@@ -264,7 +307,7 @@ export function prefetchHubIntervalMoments(request: HubIntervalRequest, signal?:
   if (plan.kind === 'zoom-in' || signal?.aborted) return 0
   const missing = plan.bucketTs.filter(bucketT => !readBucketMomentsResponse(bucketT, request.activityWindow))
   for (const bucketT of missing) {
-    void fetchBucket(bucketT, request.activityWindow, signal).catch(() => {
+    void fetchBucket(bucketT, request.activityWindow, false, signal).catch(() => {
       /* best effort: the click path reports errors */
     })
   }
@@ -284,6 +327,7 @@ export function hubIntervalInFlightForTests(): { active: number; peak: number; q
 /** Test-only: drops queued waiters and zeroes the counters. */
 export function resetHubIntervalMomentsForTests(): void {
   for (const waiter of waiting.splice(0)) waiter.cancel()
+  reading.clear()
   active = 0
   peakActive = 0
 }

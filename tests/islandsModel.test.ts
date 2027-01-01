@@ -12,6 +12,7 @@ import {
   risingEmotes,
   streamCalendar,
   usualOf,
+  usualStart,
   usualTone,
   willItLast,
 } from '../src/ui/islands/islandsModel.ts'
@@ -195,6 +196,15 @@ describe('Stream calendar (★I6)', () => {
     expect(calendar.usualDays).toEqual([])
     expect(calendar.nextLikely).toBeNull()
     expect(calendar.usualStartMinutes).toBeNull()
+  })
+
+  it('reads starts either side of midnight as midnight, not noon', () => {
+    const streams = [at(2026, 11, 1, 23, 50), at(2026, 10, 24, 0, 10), at(2026, 11, 8, 0, 5), at(2026, 11, 3, 23, 55)]
+      .map(start => ({ startedAt: start.toISOString(), minutes: 60 }))
+    expect(streamCalendar(streams, now).usualStartMinutes).toBe(0)
+    expect(usualStart([23 * 60 + 50, 10])).toBe(0)
+    expect(usualStart([18 * 60, 19 * 60, 23 * 60])).toBe(19 * 60)
+    expect(usualStart([])).toBeNull()
   })
 
   it('counts hours a day, opens the longest stream, and finds the usual days', () => {

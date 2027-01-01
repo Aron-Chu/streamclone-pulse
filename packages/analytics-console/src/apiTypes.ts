@@ -36,6 +36,25 @@ export interface AnalyticsStream {
   vodId?: string;
 }
 
+/**
+ * GET /v1/portal/analytics/channels/{login}/usual?exclude={streamId}
+ * What this channel's chat usually does, from its earlier recorded streams. Every number is left out when
+ * state is not_enough; a slot is left out once fewer than the minimum number of streams ran that long.
+ */
+export interface ChannelUsual {
+  channel: string;
+  state: "ready" | "not_enough";
+  windowDays: number;
+  /** Earlier streams that qualified. */
+  streams: number;
+  /** Median of those streams' own messages per recorded minute. */
+  chatPerMinute?: number;
+  slotMinutes?: number;
+  /** Mean messages per recorded minute at that far into the stream, slot 0 first, no holes. */
+  slots?: { chatPerMinute: number; streams: number }[];
+  updatedAt: number;
+}
+
 export interface ChannelEmote {
   name: string;
   emote_id: string;
@@ -150,6 +169,8 @@ export interface AnalyticsStreamDetail {
   coverageStartOffsetSeconds?: number;
   /** Hosted portal: detail loaded but /minutes fetch failed or returned empty. */
   minutesUnavailable?: boolean;
+  /** The /minutes read itself failed (an error or a timeout), so nothing is known about the stream's minutes. */
+  minutesReadFailed?: boolean;
   /** Independent quality / coverage / VOD / corpus facts from the BFF. */
   availability?: SessionAvailability;
   /** Backend-authored per-metric freshness watermarks; omitted until the BFF emits them. */
@@ -265,6 +286,8 @@ export interface PulseRecapMoment {
   peakObservation?: PeakObservationFact;
   /** "opening" / "closing" for hello / goodbye spam, ranked last (pulse-core streamEdges). */
   streamEdge?: string;
+  /** Viewers' "Real moment?" answers: how many said yes, of how many. Absent until the recap carries them; never inferred. */
+  rating?: { real: number; total: number };
 }
 
 export interface PulseStreamRecap {

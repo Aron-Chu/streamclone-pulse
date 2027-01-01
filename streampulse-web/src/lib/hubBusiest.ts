@@ -89,6 +89,8 @@ export interface HubBusiestRow {
   platform?: 'kick'
   /** Kick only: the window may be missing messages (board pick 3A). */
   partlyCounted?: boolean
+  /** Kick only: the channel's live picture, when the server sent one. Twitch's is made from the login. */
+  picture?: string
 }
 
 export interface HubBusiestSet {
@@ -112,8 +114,10 @@ export interface HubBusiestSet {
 export const HUB_BUSIEST_COUNT = 12
 
 /** A Kick row's marks; a Twitch row gets none, so its row is as before. */
-const rowPlatform = (c: HubLiveChannel): Pick<HubBusiestRow, 'platform' | 'partlyCounted'> =>
-  c.platform === 'kick' ? { platform: 'kick', ...(c.partlyCounted ? { partlyCounted: true } : {}) } : {}
+const rowPlatform = (c: HubLiveChannel): Pick<HubBusiestRow, 'platform' | 'partlyCounted' | 'picture'> =>
+  c.platform === 'kick'
+    ? { platform: 'kick', ...(c.partlyCounted ? { partlyCounted: true } : {}), ...(c.livePictureUrl ? { picture: c.livePictureUrl } : {}) }
+    : {}
 
 /** The 5-minute window most channels with a full one report (the later one on a tie), in unix ms; NaN with none. */
 export function sharedChatWindow(live: readonly HubLiveChannel[]): readonly [number, number] {

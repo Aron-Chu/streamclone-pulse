@@ -19,6 +19,7 @@ import type {
   PulseStreamRecap,
   SyncStatus,
 } from '@streampulse/analytics-console'
+import type { ChannelUsual } from '@streampulse/analytics-console/apiTypes'
 import { apiClient, getBackendUrl } from './apiClient'
 import { lookupTwitchProfile } from './channelLookup'
 import { SLOW_READ_TIMEOUT_MS } from './portalTimeouts'
@@ -1043,6 +1044,7 @@ function portalDetailToAnalytics(
     viewerSource: detail.viewerSource,
     coverageStartOffsetSeconds: minutes?.coverageStartOffsetSeconds,
     minutesUnavailable,
+    ...(opts?.includeMinutes && opts.minutesFetchFailed ? { minutesReadFailed: true } : {}),
     availability: detail.availability
       ? {
           version: detail.availability.version,
@@ -1087,6 +1089,20 @@ async function recoverHostedLiveStreamAfterCanonicalRemap(
   } catch {
     return undefined
   }
+}
+
+const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
+
+/** The usual reply, or null when any number in it could not be right: a wrong baseline is worse than none. */
+export function parseChannelUsual(value: unknown, login: string): ChannelUsual | null {
+  if (!value || typeof value !== 'object') return null
+  const usual = value as Partial<ChannelUsual>
+  if (usual.state !== 'ready' || typeof usual.channel !== 'string' || usual.channel.toLowerCase() !== login.toLowerCase()) return null
+  if (!positive(usual.windowDays) || !positive(usual.streams) || !positive(usual.chatPerMinute)) return null
+  if (!Number.isInteger(usual.slotMinutes) || !positive(usual.slotMinutes) || !Array.isArray(usual.slots)) return null
+  // A slot may be a measured 0: every one of those streams was read there and nobody typed.
+  if (!usual.slots.every(slot => slot && positive(slot.streams) && (slot.chatPerMinute === 0 || positive(slot.chatPerMinute)))) return null
+  return usual as ChannelUsual
 }
 
 export const portalAnalyticsApi: AnalyticsApi = {
@@ -1384,6 +1400,17 @@ export const portalAnalyticsApi: AnalyticsApi = {
       method: 'POST',
       gated: true,
     }).then((res) => res.data)
+  },
+
+  async getChannelUsual(login: string, excludeStreamId: string): Promise<ChannelUsual | null> {
+    try {
+      const { data } = await apiClient<unknown>(
+        portalPath(`/channels/${encodeURIComponent(login)}/usual?exclude=${encodeURIComponent(excludeStreamId)}`),
+      )
+      return parseChannelUsual(data, login)
+    } catch {
+      return null
+    }
   },
 
   async getStreamGameSegments(streamId: string): Promise<GameSegment[]> {

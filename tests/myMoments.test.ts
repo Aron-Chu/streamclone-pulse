@@ -48,4 +48,18 @@ describe('My Moments trust and capture', () => {
     const legacy = {preferences:{captureHistory:true,retentionDays:7},epoch:3,history:[],notes:{a:'b'}} as unknown as PersonalData
     expect(prunePersonalData(legacy,0)).toMatchObject({epoch:3,notes:{a:'b'},bookmarks:[]})
   })
+
+  it('prunes pending identifiers with expired watches and leaves current history and notes intact', () => {
+    const data = { ...emptyPersonalData(), notes: { saved: 'keep this' }, preferences: { captureHistory: true, retentionDays: 7 as const },
+      accountSync: { enabled: true, available: true, revision: 4, pending: ['old:orphan:1'] } }
+    const now = 10 * 86_400_000
+    const first = recordWatched(data, { ...reference, id: 'first', offsetSeconds: 11, note: '' }, 0, now - 7 * 86_400_000)
+    const both = recordWatched(first, { ...reference, id: 'next', offsetSeconds: 22, note: '' }, 0, now - 500)
+    expect(both.accountSync?.pending).toHaveLength(2)
+    const kept = prunePersonalData(both, now)
+    expect(kept.history.map(m => m.id)).toEqual(['next'])
+    expect(kept.accountSync?.pending).toEqual([both.accountSync?.pending[1]])
+    expect(kept.notes).toBe(data.notes)
+    expect(prunePersonalData(kept, now)).toBe(kept)
+  })
 })

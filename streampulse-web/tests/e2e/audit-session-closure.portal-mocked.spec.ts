@@ -11,7 +11,10 @@ import {
   PORTAL_STARTED_AT,
   PORTAL_STREAM_ID,
 } from './helpers/portalAcceptanceHarness'
+import { switchOn } from './helpers/momentWatchMock'
 
+// Session layout v2 (session review board, key 3): four totals; the viewer figures live in the chart's legend.
+const sessionV2 = switchOn('VITE_PUBLIC_SESSION_LAYOUT')
 const LATE_LEGACY_ENDED_AT = '2026-07-26T11:59:00.000Z'
 const LAST_MEASURED_AT = '2026-07-25T23:57:27.000Z'
 const OFFLINE_DETECTED_AT = '2026-07-26T00:02:27.000Z'
@@ -27,13 +30,15 @@ async function assertPopulatedSession(page: Page) {
   const expectedCards = [
     ['Latest viewers', '11.8K'],
     ['Average viewers', '10.9K'],
-    ['Peak viewers', '11.8K'],
+    // The stream record peaks at 55.0K, above these minutes: the v2 tile says which peak it shows; the default keeps its label.
+    [sessionV2 ? 'Peak while tracked' : 'Peak viewers', '11.8K'],
     ['Chat messages', '39.5K'],
     ['Emote uses', '25.4K'],
     ['Time tracked', '2h 30m'],
   ] as const
+  const shown = sessionV2 ? expectedCards.filter(([label]) => !/^(Latest|Average) viewers$/.test(label)) : expectedCards
 
-  for (const [label, value] of expectedCards) {
+  for (const [label, value] of shown) {
     const card = page.locator('.sc-stat-card').filter({ hasText: label })
     await expect(card, `${label} remains populated`).toHaveCount(1)
     await expect(card).toContainText(value)
@@ -240,8 +245,8 @@ test.describe('portal session closure acceptance (mocked)', () => {
     // "Started" item (its title, plus a visually hidden status for screen readers).
     const lifecycle = page.locator('[data-session-meta] [data-session-lifecycle-row]')
     await expect(lifecycle).toHaveCount(1)
-    await expect(lifecycle).toHaveAttribute('title', /Session lifecycle unknown/)
-    await expect(lifecycle.getByRole('status')).toHaveText(/Session lifecycle unknown/)
+    await expect(lifecycle).toHaveAttribute('title', /Not known if this stream has ended/)
+    await expect(lifecycle.getByRole('status')).toHaveText(/Not known if this stream has ended/)
     await expect(page.getByText(/11h 31m|Ended Jul|exact end time/i)).toHaveCount(0)
 
     await assertPopulatedSession(page)
@@ -252,31 +257,43 @@ test.describe('portal session closure acceptance (mocked)', () => {
     const data = page.locator('[data-session-meta] button[data-data-quality]')
     await expect(data).toHaveCount(1)
     const qualityLabel = await data.getAttribute('data-quality-label')
-    expect(qualityLabel).toMatch(/^(Good|Limited|Partial|No data)$/)
-    await expect(data).toHaveText(`Data: ${qualityLabel}`)
+    expect(qualityLabel).toBe('Good')
+    await expect(data).toHaveText('Data: 99.5% measured')
     await data.click()
-    await expect(page.getByRole('tab', { name: 'Status' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('tab', { name: 'Status' })).toBeFocused()
-    const facts = page.locator('#session-panel-status [data-data-quality-facts]')
+    // Session layout v2: the facts open in a box under the button, and the tabs are Moments, Top rated and Emotes.
+    const lastTab = sessionV2 ? 'Emotes' : 'Status'
+    const secondTab = sessionV2 ? 'Top rated' : 'Emotes'
+    const factsHome = sessionV2 ? '[data-session-data-pop]' : '#session-panel-status'
+    if (sessionV2) await expect(page.locator(factsHome)).toBeFocused()
+    else {
+      await expect(page.getByRole('tab', { name: lastTab })).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByRole('tab', { name: lastTab })).toBeFocused()
+    }
+    const facts = page.locator(`${factsHome} [data-data-quality-facts]`)
     await expect(facts).toBeVisible()
     const fact = (term: string) => facts.locator('div').filter({ has: page.locator('dt', { hasText: term }) }).locator('dd')
-    await expect(fact('Data quality')).toHaveText(qualityLabel!)
+    await expect(fact('Data quality')).toHaveText('99.5% measured')
     await expect(fact('Chat coverage')).toHaveText('99.5% of stream minutes')
     await expect(fact('Viewer samples')).toContainText('600')
     await expect(fact('VOD')).toHaveText('unavailable')
-    await expect(page.locator('#session-panel-status [data-broadcast-end-window]')).toHaveCount(0)
+    await expect(page.locator(`${factsHome} [data-broadcast-end-window]`)).toHaveCount(0)
+    if (sessionV2) {
+      await page.keyboard.press('Escape')
+      await expect(page.locator(factsHome)).toHaveCount(0)
+      await expect(data).toBeFocused()
+    }
 
     const tabs = page.getByRole('tab')
     await expect(tabs).toHaveCount(3)
     await tabs.nth(0).focus()
     await page.keyboard.press('ArrowRight')
-    await expect(page.getByRole('tab', { name: 'Emotes' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: secondTab })).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('End')
-    await expect(page.getByRole('tab', { name: 'Status' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: lastTab })).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('Home')
     await expect(page.getByRole('tab', { name: 'Moments' })).toHaveAttribute('aria-selected', 'true')
     await page.keyboard.press('ArrowLeft')
-    await expect(page.getByRole('tab', { name: 'Status' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: lastTab })).toHaveAttribute('aria-selected', 'true')
 
     const dataAlternative = page.locator('[data-chart-data-alternative]')
     await dataAlternative.locator('summary').click()
@@ -316,10 +333,20 @@ test.describe('portal session closure acceptance (mocked)', () => {
       await restoredDataAlternative.locator('summary').click()
     }
     await expect(restoredDataAlternative.getByRole('button', { name: 'Earlier minutes' })).toBeVisible()
-    const restoredPinnedRow = restoredDataAlternative.locator('[data-chart-selected-data-row]')
-    await expect(restoredPinnedRow).toHaveCount(1)
-    await expect(restoredPinnedRow).toContainText('(pinned)')
-    await expect(restoredPinnedRow.locator('th, td')).toHaveCount(4)
+    if (sessionV2) {
+      // v2 opens the table on the pick's page (AnalyticsChart pickTablePage), so the pinned minute is its own
+      // row there, marked current, and no extra "(pinned)" row is added.
+      await expect(restoredDataAlternative.locator('[data-chart-selected-data-row]')).toHaveCount(0)
+      const currentRow = restoredDataAlternative.locator('tbody tr[aria-current="true"]')
+      await expect(currentRow).toHaveCount(1)
+      await expect(currentRow.locator('th')).toHaveText(/^0:02:00/)
+      await expect(currentRow.locator('th, td')).toHaveCount(4)
+    } else {
+      const restoredPinnedRow = restoredDataAlternative.locator('[data-chart-selected-data-row]')
+      await expect(restoredPinnedRow).toHaveCount(1)
+      await expect(restoredPinnedRow).toContainText('(pinned)')
+      await expect(restoredPinnedRow.locator('th, td')).toHaveCount(4)
+    }
 
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport)

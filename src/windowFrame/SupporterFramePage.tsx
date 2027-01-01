@@ -6,9 +6,9 @@ import { ButtonIcon } from '../ui/ButtonIcon.tsx'
 import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_PARENT_ORIGIN } from './frameProtocol.ts'
 
 /**
- * Supporter in the Settings window over Twitch (board supporter-door ★2A):
- * our own page, framed in the window's first tab, so the card and Your look
- * run as on the StreamPulse page. Signing in opens Twitch's own window and
+ * Supporter and Account in the Settings window over Twitch (board supporter-door
+ * ★2A): our own page, framed in the window's first and last tabs, so they run
+ * as on the StreamPulse page. Signing in opens Twitch's own window and
  * checkout opens Stripe's page, both from the worker. Because it sits inside a
  * Twitch tab, the worker lets it do only that (windowFrameRules.ts,
  * supporterFrameMayRun); sign out, account data, devices and Seen in chat
@@ -17,6 +17,9 @@ import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_PARENT_ORIGIN } from './frameProtocol.
 export function SupporterFrame() {
   usePageLanguage()
   const [note, setNote] = useState<string | null>(null)
+  // Supporter and Account are tabs of their own; the window frames this page once for each.
+  // Beside the panel, Supporter's address names the window too (panelTryOn.ts).
+  const view = location.hash === '#account' ? 'account' : 'looks'
 
   // Escape closes the window around the frame, unless something here used it.
   useEffect(() => {
@@ -31,7 +34,7 @@ export function SupporterFrame() {
   async function openPage() {
     setNote(null)
     try {
-      const result = await chrome.runtime.sendMessage({ type: 'OPEN_SETTINGS_HOST', section: 'supporter' }) as { type?: unknown; ok?: unknown } | undefined
+      const result = await chrome.runtime.sendMessage({ type: 'OPEN_SETTINGS_HOST', section: view === 'account' ? 'account' : 'supporter' }) as { type?: unknown; ok?: unknown } | undefined
       if (result?.type === 'OPEN_SETTINGS_HOST' && result.ok) return
     } catch { /* said below */ }
     setNote('Couldn’t open the StreamPulse page. Try again.')
@@ -40,7 +43,7 @@ export function SupporterFrame() {
   return (
     <div className="pulse-wf">
       <main className="pulse-sw-page">
-        <SupporterAccountSection framed={{ openPage: () => void openPage() }} />
+        <SupporterAccountSection view={view} framed={{ openPage: () => void openPage() }} />
       </main>
       <p className="pulse-mm-status" role="status">{note}</p>
     </div>

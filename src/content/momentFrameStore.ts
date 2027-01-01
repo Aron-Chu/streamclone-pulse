@@ -11,6 +11,8 @@ export interface MomentFrameStoreOptions {
   windowMs: number
   /** Most frames kept for spans; the oldest captures go first. */
   maxKept: number
+  /** Past the window, the last frame of each watched minute stays, up to this many minutes. */
+  maxMinutes?: number
   /** A new capture this close to a kept frame is skipped. */
   minGapSeconds: number
   revoke: (url: string) => void
@@ -32,7 +34,10 @@ export function nearestFrameIndex(frames: readonly StoredFrame[], offset: number
  * Captures roll off after `windowMs` so a long watch costs a few hundred KB,
  * except frames inside a kept span (ranked moments), which stay until the
  * stream changes or `maxKept` pushes them out. Moments surface a minute or two
- * after they happen, so the window must outlast that delay.
+ * after they happen, so the window must outlast that delay. Any minute of the
+ * chart can be picked, so past the window one frame of each watched minute
+ * stays too (`maxMinutes`): a channel that saves no recording has no other
+ * picture of it.
  *
  * A span stays held after it stops being kept: the backend re-scores a live
  * stream on every poll, and moments tied near the bottom of its ranked lists
@@ -113,11 +118,19 @@ export class MomentFrameStore {
   private prune(): boolean {
     const cutoff = this.options.now() - this.options.windowMs
     const dropped = new Set<StoredFrame>()
+    const minutes = new Map<number, StoredFrame>()
     const kept = this.frames.filter(frame => {
       if (this.kept(frame)) return true
-      if (frame.at < cutoff) dropped.add(frame)
+      if (frame.at < cutoff) {
+        const minute = Math.floor(frame.offset / 60)
+        const other = minutes.get(minute)
+        if (other) dropped.add(other)
+        minutes.set(minute, frame)
+      }
       return false
     })
+    const rolled = [...minutes.values()].sort((a, b) => b.at - a.at)
+    for (const frame of rolled.slice(this.options.maxMinutes ?? 0)) dropped.add(frame)
     // Over the cap, frames of moments no longer ranked go first, then the oldest captures.
     const rank = (frame: StoredFrame): number => Number(this.ranked(frame))
     for (const frame of [...kept].sort((a, b) => rank(a) - rank(b) || a.at - b.at).slice(0, Math.max(0, kept.length - this.options.maxKept))) {

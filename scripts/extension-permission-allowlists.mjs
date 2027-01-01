@@ -4,17 +4,22 @@ import ts from 'typescript'
  * Exact per-target permission allowlists for extension packaging validation.
  *
  * Twitch host grant: `https://*.twitch.tv/*` is retained so MV3
- * chrome.scripting.executeScript can target Twitch channel/VOD pages
- * (www, m, clips, and related subdomains). That wildcard also covers
- * gql.twitch.tv for extension-origin network access, but StreamPulse does
+ * chrome.scripting.executeScript can target Twitch channel/VOD pages and the
+ * worker can reach id.twitch.tv and api.twitch.tv for Your Twitch follows. It
+ * also covers gql.twitch.tv for extension-origin network access, but StreamPulse does
  * not declare a separate `https://gql.twitch.tv/*` entry and does not fetch
  * GQL from the extension origin — discovery runs in page MAIN world
  * (see src/background/twitchPageInject.ts) using the page network context.
  *
- * Narrowing to `https://www.twitch.tv/*` alone would drop content-script /
- * scripting coverage for non-www Twitch hosts used by channel and mobile
- * surfaces; keep the wildcard until product confirms www-only injection.
+ * The host grant is wider than the page script: see CONTENT_SCRIPT_MATCHES.
  */
+/**
+ * Where the page script is loaded: exactly the hosts isSupportedTwitchUrl
+ * (src/shared/twitchUrl.ts) accepts. On every other Twitch host it did nothing,
+ * so it is not loaded there at all, above all on the id.twitch.tv sign-in page.
+ */
+export const CONTENT_SCRIPT_MATCHES = Object.freeze(['https://www.twitch.tv/*', 'https://twitch.tv/*'])
+
 /**
  * `identity`: Your Twitch follows (board widget-ideas ★T1) opens Twitch's own
  * sign-in window with identity.launchWebAuthFlow, asking only for

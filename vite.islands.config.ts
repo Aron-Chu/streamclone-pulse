@@ -3,7 +3,7 @@ import { ISLANDS_SHARED_MODULES, ISLANDS_SHARED_PACKAGES } from './src/shared/is
 import { hostedChunkConfig } from './vite.shared.ts'
 
 /**
- * content/islands.js: the Add sheet's extras (★I2-I6: Versus usual, Chat
+ * content/islands.js: Following above the chart, and the Add sheet's extras (★I2-I6: Versus usual, Chat
  * range, Will it last?, Rising emotes, Stream calendar), built on their own so
  * they never count against the Twitch content script's size budget. The worker
  * injects it into a Twitch tab with chrome.scripting the first time one of

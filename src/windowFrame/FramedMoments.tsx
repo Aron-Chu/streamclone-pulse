@@ -11,6 +11,7 @@ import { prefersReducedMotion } from '../ui/motion/useReducedMotion.ts'
 import { Card, minuteKey, openPanelMomentReplay, PastRow, spots, type Minute } from '../ui/myMomentsCards.tsx'
 import type { MyMomentsSnapshot } from '../shared/myMoments.ts'
 import type { SettingsHostTarget } from '../shared/messages.ts'
+import { TWITCH_SIGNIN_ENABLED } from '../shared/twitchSignIn.ts'
 import { WINDOW_FRAME_REFUSED } from '../background/windowFrameRules.ts'
 import { createMyMomentsRepository, useMomentMinutes, useSavedPictures } from '../options/myMomentsData.ts'
 import { WINDOW_FRAME_CLOSE, WINDOW_FRAME_PARENT_ORIGIN, type FrameView } from './frameProtocol.ts'
@@ -49,6 +50,8 @@ export function FramedMoments({ view }: { view: FrameView }) {
   const [note, setNote] = useState<Note | null>(null)
   const [editing, setEditing] = useState<{ row: Row; text: string; error: string | null } | null>(null)
   const [ends, setEnds] = useState([false, false])
+  /** What takes focus with the next draw: `undo`, or a row's ···. */
+  const [focusOn, setFocusOn] = useState('')
   const page = useRef<HTMLElement>(null)
   const strip = useRef<HTMLUListElement>(null)
   // An answer for an older load, or one that lands after a change, is dropped.
@@ -191,6 +194,13 @@ export function FramedMoments({ view }: { view: FrameView }) {
 
   // Focus goes into a ··· menu as it opens, and into the note as it opens.
   useEffect(() => { if (menu) document.querySelector<HTMLElement>('.pulse-mm-menu button')?.focus({ preventScroll: true }) }, [menu?.key])
+  useEffect(() => {
+    if (!focusOn) return
+    const to = focusOn === 'undo' ? document.querySelector<HTMLElement>('.pulse-mm-status button')
+      : [...document.querySelectorAll<HTMLElement>('[data-more-for]')].find(el => el.dataset.moreFor === focusOn)
+    to?.focus({ preventScroll: true })
+    setFocusOn('')
+  }, [focusOn])
   useEffect(() => { if (editing) document.getElementById('pulse-wf-note-text')?.focus({ preventScroll: true }) }, [editing?.row.id])
 
   function slide(direction: number) {
@@ -226,11 +236,9 @@ export function FramedMoments({ view }: { view: FrameView }) {
   }
 
   /** Focus to a row's ··· (`key`: s or h, then the moment's id), once it is drawn. */
-  function focusMore(key: string) {
-    requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>('[data-more-for]')].find(el => el.dataset.moreFor === key)?.focus({ preventScroll: true }))
-  }
+  const focusMore = (key: string) => setFocusOn(key)
   /** Focus to Undo, once it is drawn: the row and its ··· are gone. */
-  const focusUndo = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.pulse-mm-status button')?.focus({ preventScroll: true }))
+  const focusUndo = () => setFocusOn('undo')
 
   async function copy(row: Row) {
     try { await copyFrameText(videoUrl(row)!); setNote({ text: 'Link copied.' }) } catch { setNote({ text: 'Couldn’t copy the link.' }) }
@@ -320,7 +328,7 @@ export function FramedMoments({ view }: { view: FrameView }) {
             : saved.length ? <ul ref={strip} className="pulse-mm-strip" data-more={ends[1] || undefined} onKeyDown={onStripKey}>
               {saved.map(row => <Card key={row.id} row={row} minute={minuteFor(row)} shot={shotFor(row)} more={more} channel={all} onOpen={openPanelMomentReplay} />)}</ul>
               : <div className="pulse-mm-note"><p>{all ? 'Nothing saved yet.' : 'Nothing saved on this channel yet.'}</p>
-                <p className="pulse-mm-hint">Press the bookmark on a moment and it shows here.</p></div>}
+                <p className="pulse-mm-hint">Press Save on a moment and it shows here.</p></div>}
           {deviceOnly ? <p className="pulse-mm-hint">{moments(deviceOnly)} saved on this browser only {deviceOnly === 1 ? 'is' : 'are'} on the StreamPulse page.</p> : null}
           {editing ? <div className="pulse-wf-note">
             <label htmlFor="pulse-wf-note-text">Note · {editing.row.title}</label>
@@ -338,11 +346,11 @@ export function FramedMoments({ view }: { view: FrameView }) {
             {watched.length ? <ul className="pulse-mm-past">{watched.flatMap((row, index) => [
               days[index] ? <li key={`day-${days[index]!.key}`} className="pulse-mm-day"><h5>{days[index]!.label}</h5></li> : null,
               <PastRow key={row.id} row={row} minute={minuteFor(row)} shot={shotFor(row)} more={more} channel={all} onOpen={openPanelMomentReplay} />,
-            ])}</ul> : <div className="pulse-mm-note"><p>{prefs?.captureHistory === false ? 'History is paused.' : all ? 'Nothing watched yet.' : 'Nothing watched on this channel yet.'}</p></div>}
+            ])}</ul> : <div className="pulse-mm-note"><p>{prefs?.captureHistory === false ? 'History is off.' : all ? 'Nothing watched yet.' : 'Nothing watched on this channel yet.'}</p></div>}
           </>}
           {prefs ? <div className="pulse-mm-keep"><div className="pulse-sw-card">
             {prefs.captureHistory ? null : <div className="pulse-sw-row">
-              <span>Watched history<span className="pulse-sw-hint">History is paused; the StreamPulse page turns it back on.</span></span>
+              <span>Watched history<span className="pulse-sw-hint">History is off. The StreamPulse page turns it on.</span></span>
               <button type="button" className="pulse-secondary-btn" data-history-on="" onClick={() => void openPage('moments-history')}>Open page<ButtonIcon to="away" /></button>
             </div>}
             <div className="pulse-sw-row">
@@ -350,7 +358,7 @@ export function FramedMoments({ view }: { view: FrameView }) {
               <fieldset className="pulse-sw-three" disabled={!prefs.captureHistory}><ChoicePicker kind="density" groupLabel="Keep history for" options={KEEP} value={String(prefs.retentionDays) as Keep} onChange={keep} /></fieldset>
             </div>
             <div className="pulse-sw-row">
-              <span>Clear history<span className="pulse-sw-hint">On the StreamPulse page, with sync and backup.</span></span>
+              <span>Clear history<span className="pulse-sw-hint">On the StreamPulse page, with {TWITCH_SIGNIN_ENABLED ? 'sync and backup' : 'backup'}.</span></span>
               <button type="button" className="pulse-secondary-btn" onClick={() => void openPage('moments-storage')}>Clear history<ButtonIcon to="away" /></button>
             </div>
           </div></div> : null}

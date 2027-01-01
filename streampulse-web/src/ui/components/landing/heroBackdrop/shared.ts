@@ -28,10 +28,12 @@ export interface Part {
    * it needs every frame while it is on screen.
    */
   idle?(now: number): boolean
+  /** Milliseconds until the next scripted change while idle. No deadline means wait for input. */
+  wakeIn?(now: number): number
   dispose(): void
 }
 
-export const NO_PART: Part = { tick() {}, pointer: () => false, search() {}, moment() {}, dispose() {} }
+export const NO_PART: Part = { idle: () => true, tick() {}, pointer: () => false, search() {}, moment() {}, dispose() {} }
 
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 

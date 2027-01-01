@@ -19,6 +19,9 @@
 
 import type { SettingsWindow } from '../ui/settingsWindow/SettingsWindow.tsx'
 
+/** The toolbar popup asked the panel to open its Settings window: where, and when (Date.now()). */
+export interface SettingsAsk { section: 'pulse' | 'moments' | 'supporter'; at: number }
+
 /** Packages the script takes whole from the host: package → host key. */
 export const SETTINGS_WINDOW_SHARED_PACKAGES = {
   react: 'react',
@@ -33,6 +36,7 @@ export const SETTINGS_WINDOW_SHARED_MODULES = {
   'src/ui/uiText.ts': { t: 't', uiLanguage: 'uiLanguage' },
   'src/content/bridge.ts': { sendBackgroundMessage: 'send' },
   'src/ui/FeedbackButton.tsx': { FeedbackButton: 'feedback' },
+  'src/ui/PulseThemedSelect.tsx': { PulseThemedSelect: 'select' },
   'src/shared/extensionAnalytics.ts': { EXTENSION_ANALYTICS_INGEST_ENABLED: 'analyticsIngest' },
   'src/shared/diagnosticsConsent.ts': { EXTENSION_DIAGNOSTICS_INGEST_ENABLED: 'diagnosticsIngest' },
 } as const
@@ -44,6 +48,7 @@ export interface SettingsWindowHost {
   jsx: typeof import('react/jsx-runtime')
   send: typeof import('../content/bridge.ts').sendBackgroundMessage
   feedback: typeof import('../ui/FeedbackButton.tsx').FeedbackButton
+  select: typeof import('../ui/PulseThemedSelect.tsx').PulseThemedSelect
   analyticsIngest: boolean
   diagnosticsIngest: boolean
 }

@@ -1,14 +1,19 @@
-import { lazy, Suspense, useEffect, useRef, type ReactElement } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { jumpToStreamList } from './broadcastListJump'
 import { analyticsReturnPath, broadcastTimelineHref } from '../../lib/momentsNavigation'
 import { fromHubMoment } from '../../lib/discoveryMoments'
 import { handOverMoment, momentPageHref, momentPageWarmth } from '../../lib/momentPageFlag'
 import { isMomentStreamId, loadMomentStream } from '../../lib/momentReads'
 import { suggestChannelLink } from '../../lib/suggestChannel'
+import { sessionLayoutEnabled } from '../../lib/sessionLayoutFlag'
+import { channelUsualEnabled } from '../../lib/channelUsualFlag'
+import { sessionPageTitle } from '../../lib/pageMetadata'
 import { SaveMomentButton } from '../../ui/components/moments/SaveMomentButton'
 import type { AnalyticsConsole } from '@streampulse/analytics-console'
 // Same cascade position as when the console module imported it: before portal styles.
 import '@streampulse/analytics-console/session-signal-tape.css'
+import { ClosestChannels } from '../../ui/components/analytics/ClosestChannels'
 import { HubBackendSourceBanner } from '../../ui/components/analytics/HubBackendSourceBanner'
 import { ChannelHubStatusShell } from '../../ui/components/analytics/ChannelHubStatusShell'
 import { settleThemeFade, useAnalyticsMotionEnabled } from '../../ui/motion/motionEnabled'
@@ -25,6 +30,7 @@ import '@streampulse/pulse-charts/pulse-chart-motion.css'
 import '../../ui/components/analytics/analytics-compact.css'
 // The session chart part (SpChart, its d3 navigator and the toolbar, pins and band).
 import '../../ui/charts/sp-chart.css'
+import '../../ui/charts/stream-widgets.css'
 import '../../ui/charts/sp-navigator.css'
 import '../../ui/charts/sp-session-chart.css'
 // The top-three moment cards are the Moments page's card (★ C1): its picture, line and chips.
@@ -33,6 +39,12 @@ import '../../ui/components/moments/moment-stream-cards.css'
 import '../../ui/charts/sp-session-page.css'
 import '../../ui/charts/sp-session-rows.css'
 import '../../ui/charts/sp-session-strip.css'
+// Session layout v2 (VITE_PUBLIC_SESSION_LAYOUT): its rules all hang off classes only that layout renders.
+import '../../ui/charts/sp-session-layout.css'
+import '../../ui/charts/sp-session-streams-v2.css'
+import '../../ui/charts/sp-session-pick-v2.css'
+import '../../ui/charts/sp-session-card-v2.css'
+import '../../ui/charts/sp-session-player-v2.css'
 
 type ConsoleProps = Omit<NonNullable<Parameters<typeof AnalyticsConsole>[0]>, 'enableSyncActions'>
 let consoleLoad: Promise<{ default: (props: ConsoleProps) => ReactElement }> | null = null
@@ -111,13 +123,13 @@ function LiveDataGate({ streamId, children }: { streamId: string; children: Reac
  */
 function RecapCheck({ streamId, children }: { streamId: string | null; children: ReactElement }) {
   if (!streamId) return children
-  return <Suspense fallback={<AnalyticsRouteFallback />}><LiveDataGate streamId={streamId}>{children}</LiveDataGate></Suspense>
+  return <Suspense fallback={<AnalyticsRouteFallback variant="part" />}><LiveDataGate streamId={streamId}>{children}</LiveDataGate></Suspense>
 }
 
 /**
  * Streamclone analytics console (default channel view) inside the portal shell. On a reviewed recap
  * whose live data has expired it shows the expired notice without loading the console. A reviewed
- * recap's summary sits under the site header and the back link. A channel page with a reviewed summary
+ * recap's summary sits right under the site header, and the back link under it. A channel page with a reviewed summary
  * is a stats page: it shows the summary alone, without the console, whose channel route would move it
  * to the latest stream.
  */
@@ -131,17 +143,42 @@ export default function ConsoleChannelView() {
   const reviewedRecapShown = useReviewedRecapShown()
   const recapCheck = reviewedRecapShown && isMomentStreamId(streamId) ? streamId : null
   const displayChannel = login.trim() || 'channel'
-  // Without a return path (e.g. a shared link) go to this creator's broadcasts,
-  // not global History, which may not be available on this server.
-  const fallbackReturn = streamId && login.trim()
-    ? { to: `/analytics/${encodeURIComponent(login.trim())}`, label: `All ${displayChannel} broadcasts` }
-    : { to: '/analytics', label: 'Analytics hub' }
-  const returnLabel = !returnTo ? fallbackReturn.label
-    : returnView === 'saved' ? 'Saved moments' : returnView === 'history' ? 'Broadcast history' : 'Latest moments'
+  const returnLabel = !returnTo ? 'Hub'
+    : returnView === 'saved' ? 'Saved moments' : returnView === 'history' ? 'Stream history' : 'Latest moments'
+  // A stream opened without a return path (e.g. a shared link): from 1280 px its list is beside the chart, so the link
+  // is the way back to the Hub. Below that the list is under the chart, so "All streams" jumps to it and rings this
+  // stream (14 Dec, call 5A), since /analytics/<login> only opens the latest stream again. Its address stays for a new
+  // tab, and opens when the page has no list to show.
+  const navigate = useNavigate()
+  const jumpToList = !returnTo && Boolean(streamId && login.trim())
+  const fallbackTo = `/analytics/${encodeURIComponent(login.trim())}`
+  const onAllBroadcasts = useCallback((event: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !consoleRef.current) return
+    if (jumpToStreamList(consoleRef.current, { motion: motionEnabled, onMiss: () => navigate(fallbackTo) })) event.preventDefault()
+  }, [motionEnabled, navigate, fallbackTo])
 
   useEffect(() => {
     settleThemeFade(consoleRef.current, motionEnabled)
   }, [motionEnabled, login])
+
+  // Session layout v2: the tab names the stream's date once the console has read it ("zackrawrr, Dec 9 stream —
+  // StreamPulse"). PageMetadata titles the page first in the same commit; this route's effect runs after it. A
+  // reviewed recap keeps its own title; robots and canonical are untouched.
+  const sessionLayout = sessionLayoutEnabled()
+  const { pathname, search } = useLocation()
+  // The console resolves date and numeric aliases. Associate its answer with
+  // the route that requested it so a previous session cannot title a new one.
+  const [sessionStream, setSessionStream] = useState<{ path: string; startedAt: string } | null>(null)
+  const onSessionStream = useCallback((stream: { login?: string; startedAt?: string } | null) => {
+    const matches = !stream?.login || stream.login.toLowerCase() === login.toLowerCase()
+    setSessionStream(matches && stream?.startedAt ? { path: pathname, startedAt: stream.startedAt } : null)
+  }, [login, pathname])
+  const sessionStartedAt = sessionStream?.path === pathname ? sessionStream.startedAt : null
+  useEffect(() => {
+    if (!sessionLayout || !streamId || !sessionStartedAt) return
+    const title = sessionPageTitle(pathname, sessionStartedAt)
+    if (title) document.title = title
+  }, [sessionLayout, streamId, sessionStartedAt, pathname, search])
 
   if (reviewedRecapShown && !streamId) {
     return (
@@ -159,12 +196,21 @@ export default function ConsoleChannelView() {
       mainClassName="figma-analytics__main hub-sec--console"
     >
       <HubBackendSourceBanner />
-      <nav className="broadcast-return" aria-label="Broadcast navigation">
-        <Link to={returnTo || fallbackReturn.to} state={returnTo ? { momentsReturn: true } : undefined}>← {returnLabel}</Link>
-        {/* d3-v2 session-original: the session page shows only the back link here. */}
-        {streamId ? null : <span>{displayChannel} · Broadcasts</span>}
-      </nav>
+      {/* The recap opens the page, as it was served; the way back leads the stream's own chart below it. */}
       {reviewedRecapShown ? <PlacedReviewedRecapSummary /> : null}
+      <nav className="broadcast-return" aria-label="Stream navigation">
+        {jumpToList ? (
+          // one of the two shows at a time (analytics-console.css, 1280 px)
+          <>
+            <Link className="broadcast-return-hub" to="/analytics">← {returnLabel}</Link>
+            <Link className="broadcast-return-list" to={fallbackTo} onClick={onAllBroadcasts} data-broadcast-jump="">All streams<span className="broadcast-return-down" aria-hidden="true">↓</span></Link>
+          </>
+        ) : (
+          <Link to={returnTo || '/analytics'} state={returnTo ? { momentsReturn: true } : undefined}>← {returnLabel}</Link>
+        )}
+        {/* d3-v2 session-original: the session page shows only the back link here. */}
+        {streamId ? null : <span>{displayChannel} · Streams</span>}
+      </nav>
       <div ref={consoleRef} className="sc-analytics-console">
         <RecapCheck streamId={recapCheck}><LazyAnalyticsConsole
           mode="public"
@@ -176,6 +222,10 @@ export default function ConsoleChannelView() {
           layer2LoadMode="staged"
           buildSessionPath={(channel, id) => broadcastTimelineHref(channel, id, returnTo || undefined)}
           suggestChannel={suggestChannelLink()}
+          renderClosestChannels={(name) => <ClosestChannels login={name} />}
+          sessionLayout={sessionLayout ? 'v2' : undefined}
+          showChannelUsual={channelUsualEnabled()}
+          onSessionStream={sessionLayout ? onSessionStream : undefined}
           renderSelectedMomentActions={selection => {
             const moment = fromHubMoment({ ...selection, label: selection.label || 'Saved stream minute' })
             // The Moment's page for the selected bar's own minute (its minuteTs), when the build has the page.

@@ -1,4 +1,6 @@
 import { t } from '../ui/uiText.ts'
+import { PulseThemedSelect } from '../ui/PulseThemedSelect.tsx'
+import { themedSelectCss } from '../ui/themedSelectCss.ts'
 import { usePageLanguage } from '../ui/usePageLanguage.ts'
 import { copyFrameText } from './copyFrameText.ts'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -43,6 +45,7 @@ const kinds = { bug: 'Report a bug', idea: 'Suggest a feature', other: 'Other' }
 export function FeedbackForm({ initial }: { initial: FeedbackArea }) {
   usePageLanguage()
   const [kind, setKind] = useState<FeedbackBody['category']>(initial === 'general' ? 'idea' : 'bug')
+  const [area, setArea] = useState<FeedbackArea>(initial)
   const [contact, setContact] = useState(false)
   const [copyNote, setCopyNote] = useState('')
   const [sent, setSent] = useState(false)
@@ -150,7 +153,9 @@ export function FeedbackForm({ initial }: { initial: FeedbackArea }) {
           <input type="hidden" name="kind" value={kind} />
           <div className="choice" role="group" aria-label={t('Feedback type')}>{(Object.keys(kinds) as Array<keyof typeof kinds>).map(k =>
             <button type="button" name="category" key={k} aria-pressed={k === kind} onClick={() => { setKind(k); setDiscard(false); setError(''); setCopyNote('') }}>{t(kinds[k])}</button>)}</div>
-          <label>{t('Area')}<select name="area" defaultValue={initial}>{Object.entries(FEEDBACK_AREAS).map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}</select></label>
+          <div>{t('Area')}<input type="hidden" name="area" value={area} />
+            <PulseThemedSelect fullWidth translateOptions ariaLabel={t('Area')} value={area} disabled={busy} onChange={next => { setArea(next); setDiscard(false); setError(''); setCopyNote('') }}
+              options={(Object.keys(FEEDBACK_AREAS) as FeedbackArea[]).map(id => ({ value: id, label: FEEDBACK_AREAS[id] }))} /></div>
           <label>{t(kind === 'bug' ? 'What went wrong?' : kind === 'idea' ? 'What would you change?' : 'Your message')}
             <textarea required name="message" rows={4} maxLength={4000} placeholder={t(kind === 'bug' ? 'What did you try, and what happened instead?' : 'Tell us what would help you.')} /></label>
           {NATIVE_FEEDBACK_ENABLED ? <>
@@ -181,49 +186,53 @@ export function FeedbackForm({ initial }: { initial: FeedbackArea }) {
 }
 
 const css = `
-html,body,#root{height:100%;overflow:auto;background:#101014;color-scheme:dark}
+html,body,#root{height:100%;overflow:auto;scrollbar-width:none;background:#101011;color-scheme:dark}
 .fb,.fb *{box-sizing:border-box}
 .fb{width:min(100%,448px);min-height:100%;margin:auto;padding:18px 24px 12px;font:14px/1.4 Inter,system-ui,sans-serif;color:#f7f6fa}
 .fb header,.fb footer,.fb .choice,.fb .check{display:flex;align-items:center;gap:9px}
-.fb .handoff{margin:0 0 12px;color:#dddbe6}
+.fb .handoff{margin:0 0 12px;color:#ddddde}
 .fb .destination{font-size:13px;overflow-wrap:anywhere}
 .fb .options{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px}
 .fb .consent{font-size:13px}
-.fb footer .copy{background:#32323b}
-.fb footer a.primary{font-size:13px;font-weight:600;text-decoration:none;min-height:36px;padding:8px 12px;border-radius:8px}
-.fb header{justify-content:space-between;color:#c6adff;font-weight:650;font-size:13px}
+.fb footer .copy{background:#333334}
+.fb footer a.primary{font-size:13px;font-weight:600;text-decoration:none;min-height:36px;padding:8px 18px;border-radius:99px}
+.fb header{justify-content:space-between;color:#c2c2c3;font-weight:650;font-size:13px}
 .fb h1{font-size:22px;letter-spacing:-.6px;line-height:1.2;margin:2px 0 18px}
 .fb fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:13px}
-.fb button,.fb select,.fb textarea,.fb input{font:inherit;color:inherit}
-.fb select,.fb textarea,.fb input[type=email]{display:block;margin-top:5px;border:1px solid #414149;width:100%;background:#1b1b22;padding:8px 10px;border-radius:8px}
+.fb button,.fb textarea,.fb input{font:inherit;color:inherit}
+.fb textarea,.fb input[type=email]{display:block;margin-top:5px;border:0;width:100%;background:#222224;padding:10px 14px;border-radius:14px}
 .fb textarea{resize:vertical;min-height:85px}
-.fb button{background:none;border:0;border-radius:8px;font-size:13px;font-weight:600;min-height:36px;padding:7px 12px;cursor:pointer}
-.fb .x{font:22px/1 system-ui;width:36px;padding:0;color:#c1c1ce}
-.fb .choice{padding:3px;background:#212127;border-radius:10px;gap:2px}
-.fb .choice button{flex:auto;min-width:0;overflow-wrap:anywhere;padding:6px 3px;color:#c1c1ce;font-size:12px}
-.fb button[aria-pressed=true]{background:#42325c;color:#f2eaff}
-.fb button:hover{background-color:#32323b}
-.fb :focus-visible{outline:2px solid #caacff;outline-offset:2px}
+.fb button{background:none;border:0;border-radius:99px;font-size:13px;font-weight:600;min-height:36px;padding:7px 12px;cursor:pointer}
+.fb .x{font:22px/1 system-ui;width:36px;padding:0;color:#c2c2c3}
+.fb .choice{padding:3px;background:#222224;border-radius:99px;gap:2px}
+.fb .choice button{flex:auto;min-width:0;overflow-wrap:anywhere;padding:6px 3px;color:#c2c2c3;font-size:12px}
+.fb button[aria-pressed=true]{background:#47474a;color:#fff}
+.fb button:hover{background-color:#333334}
+.fb :focus-visible{outline:2px solid #fff;outline-offset:2px}
 .fb button:disabled{cursor:wait}
 .fb .check{align-items:start;cursor:pointer}
-.fb input[type=checkbox]{margin:2px 0 0;width:16px;height:16px;flex-shrink:0;accent-color:#be9aff}
-.fb small,.fb p,.fb [role=alert]{display:block;font-size:12px;color:#b2b1be;margin:2px 0 0}
+.fb input[type=checkbox]{margin:2px 0 0;width:16px;height:16px;flex-shrink:0;accent-color:#fff}
+.fb small,.fb p,.fb [role=alert]{display:block;font-size:12px;color:#b3b3b4;margin:2px 0 0}
 .fb [role=alert],.fb .warn{color:#ffa89b}
-.fb a{color:#ccafff;white-space:nowrap}
+.fb a{color:#fff;white-space:nowrap}
 .fb .contact{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .fb .contact input[type=email]{flex:1 1 190px;min-width:0;margin:0}
 .fb form:has([role=alert]) fieldset{gap:9px}
 .fb form:has([role=alert]) textarea{height:85px}
-.fb .actions{position:sticky;bottom:0;background:#101014;padding:10px 0;margin-top:7px}
+.fb .actions{position:sticky;bottom:0;background:#101011;padding:10px 0;margin-top:7px}
 .fb .actions [role=alert]{margin:0 0 10px}
 .fb footer{justify-content:flex-end;flex-wrap:wrap;gap:6px}
-.fb .actions [role=status]{margin:0 0 8px;color:#dddbe6}
+.fb .actions [role=status]{margin:0 0 8px;color:#ddddde}
 .fb fieldset{scroll-margin-bottom:110px}
 .fb input,.fb textarea{scroll-margin-bottom:130px}
-.fb .primary{background:#be9aff;color:#191125;padding-inline:16px}
-.fb .primary:hover{background:#ceb4ff}
+.fb .primary{background:#fff;color:#0b0b0c;padding-inline:18px}
+.fb .primary:hover{background:#dcdcde}
+.fb .pulse-themed-select{margin-top:5px}
+.fb .pulse-themed-select-trigger{background:#222224;border-radius:14px;font-size:14px;font-weight:500;min-height:40px;padding:0 14px}
 .fb .success{text-align:center;padding:20% 0}
 .fb .success h1{margin:15px 0 6px}
 .fb .success button{margin-top:25px}
+${themedSelectCss}
+@keyframes pulse-select-menu-enter{from{opacity:0;transform:translateY(-3px) scale(.98)}}
 @media(prefers-reduced-motion:no-preference){.fb .success svg{animation:confirm .2s ease-out}@keyframes confirm{from{opacity:0;transform:translateY(4px)}}}
 `

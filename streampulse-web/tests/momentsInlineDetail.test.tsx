@@ -345,7 +345,7 @@ describe('the feed notice sits in the results slot', () => {
   it('keeps the heading and count above listed moments when a refresh fails', () => {
     Object.assign(hub, { error: 'The hub took too long to respond.' })
     renderMoments()
-    expect(headings()).toEqual(['Moments 2 shown', 'Couldn’t load moments.'])
+    expect(headings()).toEqual(['Moments 2 shown', 'Couldn’t refresh these moments.'])
     expect(rows()).toHaveLength(2)
   })
 
@@ -463,7 +463,7 @@ describe('the open moment stays where it opened', () => {
     expect(openDetail()).toBe(detail)
     expect(detail.querySelector('.moments-measurement dd')!.textContent).toBe('200')
     expect(rows()).toHaveLength(1)
-    expect(screen.queryByText('Keep reactions worth returning to')).toBeNull()
+    expect(screen.queryByText('Nothing saved yet.')).toBeNull()
   })
 
   it('keeps a standalone card in place when its moment is saved into the open list', async () => {
@@ -839,5 +839,52 @@ describe('crossing the phone breakpoint with a moment open (D1, round 6)', () =>
     act(() => save().blur())
     flip(true)
     expect(document.activeElement).toBe(document.body)
+  })
+})
+
+describe('a long Latest list', () => {
+  const many = (count: number) => ({ generatedAt: new Date().toISOString(), livePulseMoments: Array.from({ length: count }, (_, i) => row(`maker${i}`, `m${i}`, 600 + i, 'Chat spike', 'Just Chatting', i)) })
+  const before = hub.data
+  afterEach(() => { hub.data = before })
+  const more = () => screen.queryByRole('button', { name: /^Show \d+ more streams?$/ })
+
+  it('starts with 12 streams, then shows the rest 12 at a time and moves focus to the first new one', async () => {
+    hub.data = many(30)
+    renderMoments()
+    expect(rows()).toHaveLength(12)
+    expect(document.querySelector('.moments-results > h2')!.textContent).toBe('Moments 12 shown')
+    fireEvent.click(more()!)
+    expect(rows()).toHaveLength(24)
+    await waitFor(() => expect(document.activeElement).toBe(primary(12)))
+    expect(more()!.textContent).toBe('Show 6 more streams')
+    fireEvent.click(more()!)
+    expect(rows()).toHaveLength(30)
+    expect(more()).toBeNull()
+    expect(document.querySelector('.moments-results > h2')!.textContent).toBe('Moments 30 shown')
+  })
+
+  it('gives one count, the cards on screen, and names a single stream left as one', async () => {
+    hub.data = many(13)
+    // A stream's second moment waits in its card, so it isn't on screen and isn't counted.
+    hub.data.livePulseMoments.push(row('maker0', 'm0', 900, 'Chat spike', 'Just Chatting', 0))
+    // Its own address: the page remembers how far the plain one was opened.
+    renderMoments('/analytics/moments?view=recent&sort=category')
+    expect(rows()).toHaveLength(12)
+    expect(document.querySelector('.moments-results > h2')!.textContent).toBe('Moments 12 shown')
+    expect(document.querySelector('.moments-results > [role="status"]')!.textContent).toBe('12 moments shown.')
+    expect(document.querySelector('.moments-cover-all')!.textContent).toBe('All games')
+    expect(screen.queryByText(/of \d+ streams/)).toBeNull()
+    expect(more()!.textContent).toBe('Show 1 more stream')
+  })
+
+  it('lists far enough to hold a linked moment, and searches every stream', async () => {
+    hub.data = many(30)
+    const linked = renderMoments('/analytics/moments?view=recent&login=maker20&stream=m20&offset=620')
+    await waitFor(() => expect(openDetail()).not.toBeNull())
+    expect(rows()).toHaveLength(24)
+    expect(primary(20).getAttribute('aria-expanded')).toBe('true')
+    linked.unmount()
+    renderMoments('/analytics/moments?view=recent&q=maker29')
+    expect(rows()).toHaveLength(1)
   })
 })

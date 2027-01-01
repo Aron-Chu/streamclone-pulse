@@ -8,7 +8,6 @@ import { HubV5Busiest } from '../src/ui/components/hub/v5/HubV5Busiest'
 import { HubV5Channels } from '../src/ui/components/hub/v5/HubV5Channels'
 import { HubV5Rack } from '../src/ui/components/hub/v5/HubV5Rack'
 import {
-  BUSIEST_PICTURE_LINE,
   HUB_TREND_COVERS,
   busiestAria,
   busiestTip,
@@ -111,9 +110,8 @@ describe('the lists on the recent average (HUB-1 candidate, 10-30)', () => {
   it('labels the tip and the tile names a recent average, with 35 minutes only as an upper bound', () => {
     const set = rankBusiest(live, 12, 'avg_35')
     const tip = busiestTip(set, 'stale')
-    expect(tip.split('\n')[0]).toBe('The 5-minute counts did not load, so this ranks channels by recent average chat per minute: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less; ties go to more viewers.')
-    expect(tip).not.toMatch(/last full 5-minute window|Live means|over the last 35 minutes/)
-    expect(tip.split('\n').at(-1)).toBe(BUSIEST_PICTURE_LINE)
+    expect(tip).toBe('Ranked by each channel’s average chat per minute, over up to the last 35 minutes. The 5-minute counts aren’t in right now.')
+    expect(tip).not.toMatch(/last 5 full minutes|“Live”|over the last 35 minutes/)
     expect(busiestAria(set.rows[2]!, set.rows.length)).toBe('xQc, 244 chat messages per minute, recent average, Grand Theft Auto V, rank 3 of 6. Profile picture.')
     expect(busiestAria(set.rows[0]!, set.rows.length)).not.toMatch(FIXED_35)
   })
@@ -123,17 +121,13 @@ describe('the lists on the recent average (HUB-1 candidate, 10-30)', () => {
     expect(games.basis).toBe('avg_35')
     expect(games.all.map((g) => g.name)).toEqual(['Just Chatting', 'QSMP', 'Grand Theft Auto V', 'SILENT HILL: townfall'])
     expect(games.counted).toBe(6)
-    expect(whereChatIsTip(games)).toContain('The 5-minute counts did not load, so this is each game’s share of recent average chat messages per minute (each channel’s average over up to the last 35 minutes, minutes with data only, so it can cover much less), across the 6 synced channels with a chat average among the 500 biggest live channels we track')
-    expect(whereChatIsTip(games)).not.toMatch(/5 closed minutes|over the last 35 minutes/)
-    // the tip's "other games" are the ones past the rows on screen, as in the rack's footer (11-29)
-    expect(whereChatIsTip(games, 2)).toContain('The other 2 games share')
-    expect(whereChatIsTip(games)).not.toContain('The other')
+    expect(whereChatIsTip(games)).toBe('Each game’s share of chat in the biggest live channels we track, averaged over up to the last 35 minutes. It isn’t a share of all of Twitch.')
     expect(gameAria(games.all[0]!, false, games.basis)).toBe('Just Chatting: 37.1% of chat (recent average), 2 channels. Show these channels in Channels')
     expect(gameAria(games.all[0]!, false)).toBe('Just Chatting: 37.1% of chat, 2 channels. Show these channels in Channels')
     expect(whereChatIs(live, 10, '7d').all).toEqual([])
   })
 
-  it('fills Chat/min with the average and dashes vs avg', () => {
+  it('fills Chat/min with the average and dashes vs usual', () => {
     expect(channelChat(row('xqc'), 'avg_35')).toBe(243.91)
     expect(channelChat(row('hazlanz'), 'avg_35')).toBeNull()
     expect(channelChat(row('xqc'))).toBeNull()
@@ -142,16 +136,10 @@ describe('the lists on the recent average (HUB-1 candidate, 10-30)', () => {
     expect(byChat.slice(0, 3).map((c) => c.login)).toEqual(['yuyuta0702', 'aldo_geo', 'xqc'])
     const oneGame = channelRows(live, { q: '', game: 'Just Chatting', sort: 'viewers', dir: -1, basis: 'avg_35' })
     expect(oneGame.map((c) => c.login)).toEqual(['yuyuta0702', 'summit1g'])
-    expect(channelsTip(live.length, 1000, 'avg_35')).toBe(
-      `Live channels shown here (${live.length}). The 5-minute counts did not load, so Chat/min and Emotes/min are each channel’s recent average: up to the last 35 minutes, counting only minutes with data and the current unfinished minute, so it can cover much less. vs avg has nothing to compare. `
-        + `${HUB_TREND_COVERS} `
-        + 'A dash means not measured: viewers-only channels have no chat count. Click a channel to open its stream page, or the arrow beside it for its last 30 minutes.',
-    )
-    // C1: what Activity change covers, said in full before anyone reads it as a five-minute change (the audit, 29 Nov)
-    expect(HUB_TREND_COVERS).toMatch(/chat messages plus emote uses/)
-    expect(HUB_TREND_COVERS).toMatch(/fewer when there are fewer minutes/)
-    expect(HUB_TREND_COVERS).toMatch(/0% when there are under 4 minutes/)
-    expect(HUB_TREND_COVERS).toMatch(/100% when activity starts from nothing/)
+    expect(channelsTip('avg_35')).toBe('Chat and emotes here are averages over up to the last 35 minutes. A dash means not measured.')
+    // C1: what Activity change covers, in the column's own words
+    expect(HUB_TREND_COVERS).toMatch(/compares chat and emotes in the last 5 minutes with the 5 minutes before/)
+    expect(HUB_TREND_COVERS).toMatch(/0% until it has 4 minutes/)
   })
 })
 

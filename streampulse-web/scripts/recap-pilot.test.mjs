@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
-import { preparePilot, readBuildPilot, validatePilot, metadataForPage, writeRuntimeManifests, recapIndex, renderRecapSummary, renderRecapDocument, recapStructuredData, recapRedirects, sitemapWithRecaps, replayUrl, recapHeading, otherRecaps, selectCrosslink, placePinLevels, PIN_PLOT_WIDTHS, avatarInitials, shortDuration } from './recap-pilot.mjs'
+import { preparePilot, readBuildPilot, validatePilot, metadataForPage, writeRuntimeManifests, recapIndex, readRecapPictures, renderRecapSummary, renderRecapDocument, recapStructuredData, recapRedirects, sitemapWithRecaps, replayUrl, recapHeading, otherRecaps, selectCrosslink, avatarInitials, shortDuration } from './recap-pilot.mjs'
 
 import { fixture } from './fixtures/recap-pilot.mjs'
 const now = new Date('2026-10-31T18:00:00Z')
@@ -21,7 +22,7 @@ test('a reviewed channel sample links its measured broadcast and respects the wi
   assert.equal(page.path, '/analytics/fixturechan')
   assert.match(renderRecapSummary(page), /href="\/analytics\/fixturechan\/123"/)
   assert.match(renderRecapSummary(page), /4,200/)
-  assert.match(renderRecapSummary(page), /12:01 to 14:00 UTC/)
+  assert.match(renderRecapSummary(page), /We missed the first minute\./)
   assert.doesNotMatch(renderRecapSummary(page), /Recorded duration/)
   assert.throws(() => validate({ ...input, channelSample: { ...sample, messages: 8000 } }), /measurements disagree/)
   assert.throws(() => validate({ ...input, channelSample: { ...sample, firstMinuteOffsetSeconds: 220 } }), /outside measured window/)
@@ -33,7 +34,7 @@ test('a reviewed channel sample links its measured broadcast and respects the wi
   const archived = validatePilot({ schemaVersion: 1, pages: [input] }, { now: new Date(input.review.expiresAt) })[0]
   assert.equal(archived.archived, true)
   assert.match(renderRecapSummary(archived), /4,200/)
-  assert.doesNotMatch(renderRecapSummary(archived), /Explore this broadcast/)
+  assert.doesNotMatch(renderRecapSummary(archived), /See every minute/)
 })
 
 test('uses canonical draft OR alternatives and honest partial coverage', () => {
@@ -68,8 +69,8 @@ test('after its review window a page stays up as a dated archive, without live l
   assert.equal(pages[0].replay, null)
   assert.equal(metadataForPage(pages[0]).robots, 'index,follow')
   const html = renderRecapSummary(pages[0])
-  assert.match(html, /<\/h1><p class="muted recap-archived">Archived snapshot · Reviewed <time datetime="[^"]+">[A-Z][a-z]{2} \d{1,2}, \d{4}<\/time><\/p>/)
-  assert.doesNotMatch(html, /twitch\.tv\/videos|This summary is a reviewed snapshot/)
+  assert.match(html, /<\/h1><p class="recap-archived">Archived snapshot · Reviewed <time datetime="[^"]+">[A-Z][a-z]{2} \d{1,2}, \d{4}<\/time><\/p>/)
+  assert.doesNotMatch(html, /twitch\.tv\/videos/)
   assert.doesNotMatch(renderRecapSummary(pages[1]), /Archived snapshot/)
 })
 
@@ -160,26 +161,28 @@ test('maps verified replay offsets and keeps useful expired archives without rep
   const expired = validate(fixture({ replay: { ...fixture().replay, expiresAt: '2026-10-31T17:30:00Z' } }))
   assert.equal(expired.replay, null)
   assert.equal(metadataForPage(expired).robots, 'index,follow')
-  assert.match(renderRecapSummary(expired), /No verified Twitch replay is currently available for this stream, so the times above have no replay links\./)
+  assert.match(renderRecapSummary(expired), /This recap keeps totals, not every minute\. This recap has no replay link\.</)
   assert.doesNotMatch(renderRecapSummary(expired), /twitch.tv\/videos/)
 })
 
-test('writes coverage, reaction rows and counts in plain words for readers', () => {
+test('writes coverage, the top three and counts in plain words for readers', () => {
   const page = validate(fixture({
-    moments: [{ offsetSeconds: 2979, score: 61, chatCount: 1679, emoteCount: 862 }, { offsetSeconds: 1159, score: 46, chatCount: 1 }, { offsetSeconds: 300, score: 9 }],
+    moments: [{ offsetSeconds: 2979, score: 61, chatCount: 1679, emoteCount: 862 }, { offsetSeconds: 1159, score: 46, chatCount: 1 }, { offsetSeconds: 300, score: 9 }, { offsetSeconds: 600, score: 3 }],
     topEmotes: [{ code: 'KEKW', count: 3602 }, { code: 'hasL', count: 1 }],
   }))
   const html = renderRecapSummary(page)
-  // The coverage state is in the description's words, never printed as a raw label.
-  assert.doesNotMatch(html, /<h2>Coverage<\/h2><p>(partial|complete):/)
-  assert.match(html, new RegExp(`<h2>Coverage</h2><p>${page.coverage.description.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</p>`))
-  assert.doesNotMatch(html, /reaction recorded|watch the reaction|— score /)
-  // A row with a verified replay links its time; the others show the time alone.
-  assert.match(html, /<li id="moment-2979">(<a [^>]*>Watch 0:49:39 on Twitch<\/a>|0:49:39) — 1,679 chat messages and 862 emote uses in that minute\. Reaction score 61 of 100\.<\/li>/)
-  assert.match(html, /<li id="moment-1159">(<a [^>]*>Watch 0:19:19 on Twitch<\/a>|0:19:19) — 1 chat message in that minute\. Reaction score 46 of 100\.<\/li>/)
-  assert.match(html, /<li id="moment-300">(<a [^>]*>Watch 0:05:00 on Twitch<\/a>|0:05:00) — Reaction score 9 of 100\.<\/li>/)
-  assert.match(html, /<li>KEKW: 3,602 uses<\/li><li>hasL: 1 use<\/li>/)
-  // The page data names each reaction by its counts, never by a bare score.
+  assert.ok(html.includes(page.coverage.description))
+  // No score, and no raw coverage state: a reader has no use for either.
+  assert.doesNotMatch(html, /score|partial:|complete:/)
+  assert.match(html, /Chat reacted hardest at <b>0:49:39<\/b><\/p><p>1,679 messages and 862 emotes, all in one minute\.<\/p>/)
+  assert.match(html, /<p><b>0:19:19<\/b><span>1 message<\/span><\/p>/)
+  assert.match(html, /<p><b>0:05:00<\/b><span><\/span><\/p>/)
+  // Every play link goes to that moment's own second of the replay, 5 seconds before our clock.
+  assert.deepEqual([...html.matchAll(/href="https:\/\/www\.twitch\.tv\/videos\/456\?t=(\d+)s"[^>]* data-recap-play="([\d:]+)"/g)].map(match => match.slice(1)),
+    [['2974', '0:49:39'], ['1154', '0:19:19'], ['295', '0:05:00']])
+  assert.match(html, /<b>KEKW<\/b><span>3,602<span class="sr-only"> uses<\/span><\/span>/)
+  assert.match(html, /<b>hasL<\/b><span>1<span class="sr-only"> use<\/span><\/span>/)
+  // The page data names the three it shows by their counts, never by a bare score.
   const names = JSON.parse(recapStructuredData(page)).mainEntity.itemListElement.map(item => item.name)
   assert.deepEqual(names, ['Reaction at 0:49:39: 1,679 chat messages and 862 emote uses', 'Reaction at 0:19:19: 1 chat message', 'Reaction at 0:05:00'])
 })
@@ -219,12 +222,16 @@ test('one heading without the brand, a breadcrumb back to /recaps and links to t
   const html = renderRecapSummary(page, [page, otherChannel, sameChannel])
   assert.deepEqual([...html.matchAll(/<h1>([^<]*)<\/h1>/g)].map(m => m[1]), ['Fixture Channel reaction recap'])
   assert.doesNotMatch(html, /<h[1-6]>\s*<\/h[1-6]>/)
-  assert.match(html, /<nav[^>]*aria-label="Breadcrumb"><a href="\/">Home<\/a>.*<a href="\/recaps">Recaps<\/a>.*<span aria-current="page">Fixture Channel reaction recap<\/span><\/nav><h1>/)
+  assert.match(html, /<nav[^>]*aria-label="Breadcrumb"><a href="\/">Home<\/a>.*<a href="\/recaps">Recaps<\/a><\/nav>/)
   // This channel's other recap comes first, then other channels; never the page itself.
   assert.deepEqual(otherRecaps(page, [page, otherChannel, sameChannel]).map(other => other.path), ['/analytics/fixturechan/124', '/analytics/otherchan/125'])
-  assert.match(html, /<h2>More recaps<\/h2><ul><li><a href="\/analytics\/fixturechan\/124">Fixture Channel second recap<\/a><\/li><li><a href="\/analytics\/otherchan\/125">Other recap<\/a><\/li><\/ul>/)
+  const more = html.slice(html.indexOf('>More recaps</h2>'))
+  assert.deepEqual([...more.matchAll(/<li><a href="(\/analytics\/[^"]+)">/g)].map(match => match[1]), ['/analytics/fixturechan/124', '/analytics/otherchan/125'])
+  assert.match(more, /<b>Other<span class="sr-only"> Twitch chat recap<\/span><\/b>/)
   assert.doesNotMatch(renderRecapSummary(page, [page]), /More recaps/)
-  const crumbs = JSON.parse(recapStructuredData(page)).breadcrumb.itemListElement
+  const breadcrumb = JSON.parse(recapStructuredData(page)).breadcrumb
+  assert.equal(breadcrumb.name, 'Fixture Channel reaction recap')
+  const crumbs = breadcrumb.itemListElement
   assert.deepEqual(crumbs.map(crumb => [crumb.position, crumb.name, crumb.item]), [[1, 'Home', 'https://streampulse.stream/'], [2, 'Recaps', 'https://streampulse.stream/recaps'], [3, 'Fixture Channel reaction recap', 'https://streampulse.stream/analytics/fixturechan/123']])
 })
 
@@ -292,7 +299,7 @@ test('the production manifest has no synthetic review candidates', () => {
 test('recap dates read as a plain UTC day, with the exact time kept in the tag', () => {
   const page = validate(fixture({ startedAt: '2026-10-30T23:30:00Z' }))
   const html = renderRecapSummary(page)
-  assert.match(html, /Stream started <time datetime="2026-10-30T23:30:00Z">Oct 30, 2026<\/time>\./)
+  assert.match(html, /<p><time datetime="2026-10-30T23:30:00Z" data-local-day="year">Oct 30, 2026<\/time>, 2h 0m live\.<\/p>/)
   assert.match(html, /Reviewed <time datetime="[^"]+">[A-Z][a-z]{2} \d{1,2}, \d{4}<\/time>\./)
   // No raw ISO stamp is left in the text a reader sees.
   assert.doesNotMatch(html.replace(/datetime="[^"]*"/g, ''), /\d{4}-\d{2}-\d{2}T/)
@@ -324,19 +331,15 @@ test('validates and renders optional channel profile enhancements (avatar, activ
   const channelPage = validate(input)
   const sameChannelRecap = validate(fixture({ streamId: '999', title: 'Fixture Channel Oct recap — StreamPulse', description: 'Same channel recap.', summary: 'Different summary for same channel recap.', review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/streams/999/recap' } }))
   const html = renderRecapSummary(channelPage, [channelPage, sameChannelRecap])
-  assert.match(html, /class="recap-avatar"/)
-  assert.match(html, /<svg class="recap-activity__svg"/)
+  // A picture that does not load leaves the initials under it.
+  assert.match(html, /<span class="recap-show__face" aria-hidden="true"><span>FC<\/span><img src="https:\/\/static-cdn\.jtvnw\.net\/jtv_user_pictures\/abc123-profile_image-150x150\.png" alt=""/)
+  assert.match(html, /<path class="recap-show__line"/)
   assert.doesNotMatch(html, /<svg[^>]*>[\s\S]*?<text\b/)
-  assert.match(html, /20\.0%/)
-  assert.match(html, /out of 5,000 total measured emote uses/)
-  assert.match(html, /FFZ/)
-  assert.match(html, /Leading emotes in that minute: KEKW \(40\)/)
-  assert.match(html, /Recent tracked broadcasts/)
-  const later = { ...sameChannelRecap, startedAt: '2026-11-01T12:00:00Z' }
-  assert.match(renderRecapSummary(channelPage, [channelPage, later]), /Later reviewed broadcast recap/)
-  assert.match(html, /Earlier reviewed broadcast recap: <a href="\/analytics\/fixturechan\/999">Fixture Channel Oct recap<\/a>/)
-  // Same-channel crosslink must not be duplicated under More recaps.
-  assert.doesNotMatch(html, /<h2>More recaps<\/h2>/)
+  assert.match(html, /5,000 emotes counted in 70 minutes\./)
+  assert.match(html, /<p>40 KEKW, all in one minute\.<\/p>/)
+  // Its only recorded stream is this one, so there are no others to list.
+  assert.doesNotMatch(html, /Other Fixture Channel streams/)
+  assert.match(html, /<li><a href="\/analytics\/fixturechan\/999">/)
   const ld = JSON.parse(recapStructuredData(channelPage))
   assert.equal(ld.about['@type'], 'Person')
   assert.equal(ld.about.sameAs, 'https://www.twitch.tv/fixturechan')
@@ -357,72 +360,93 @@ test('validates and renders optional channel profile enhancements (avatar, activ
   assert.doesNotMatch(renderRecapSummary(archived), /href="\/analytics\/fixturechan\/123"/)
 })
 
-test('chart pins stand on their true minute and labels that would touch move up a level, at every chart width', () => {
-  const labelCenter = (pct, width) => Math.min(width - 14, Math.max(14, (pct / 100) * width))
-  const cases = [
-    [{ rank: 1, pct: 12 }, { rank: 2, pct: 16 }, { rank: 3, pct: 70 }],
-    [{ rank: 1, pct: 0 }, { rank: 2, pct: 1 }, { rank: 3, pct: 2 }],
-    [{ rank: 1, pct: 100 }, { rank: 2, pct: 99 }, { rank: 3, pct: 50 }],
-    [{ rank: 1, pct: 30 }, { rank: 2, pct: 52 }, { rank: 3, pct: 74 }],
-  ]
-  for (const items of cases) {
-    for (const width of [PIN_PLOT_WIDTHS.narrow, PIN_PLOT_WIDTHS.wide]) {
-      const levels = placePinLevels(items, width)
-      assert.equal(levels.size, items.length)
-      for (const a of items) for (const b of items) {
-        if (a.rank >= b.rank || levels.get(a.rank) !== levels.get(b.rank)) continue
-        // 28px labels with a 6px gap: two labels on one level never touch.
-        assert.ok(Math.abs(labelCenter(a.pct, width) - labelCenter(b.pct, width)) >= 34, `${JSON.stringify(items)} at ${width}px`)
-      }
-    }
+test('the chart: each reaction sits on its true minute, and only a pin that would cover a stronger one is left out', () => {
+  const { streamId, ...base } = fixture()
+  const moment = (offsetSeconds, score) => ({ offsetSeconds, score, topEmotes: [{ code: 'KEKW', count: 9 }] })
+  const chart = (moments, pictures) => {
+    const page = validate({ ...base, kind: 'channel', moments,
+      channelSample: { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80, activityBins: [20, 35, 50, 80, 40, 30, 60, 75, 45, 25, 55, 70] },
+      review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' } })
+    const html = renderRecapSummary(page, [page], {}, pictures)
+    return html.slice(html.indexOf('recap-show__whole'), html.indexOf('</section>', html.indexOf('recap-show__whole')))
   }
-  // Labels far apart share the bottom level; a close pair stacks.
-  assert.deepEqual([...placePinLevels(cases[0], PIN_PLOT_WIDTHS.narrow)].sort(), [[1, 0], [2, 1], [3, 0]])
-  assert.deepEqual([...placePinLevels(cases[3], PIN_PLOT_WIDTHS.wide).values()], [0, 0, 0])
-  // A pair far enough apart at the wide width still stacks at the narrow one.
-  const pair = [{ rank: 1, pct: 40 }, { rank: 2, pct: 50 }]
-  assert.equal(placePinLevels(pair, PIN_PLOT_WIDTHS.wide).get(2), 0)
-  assert.equal(placePinLevels(pair, PIN_PLOT_WIDTHS.narrow).get(2), 1)
+  const pictures = { emotes: { fixturechan: { KEKW: 'https://cdn.7tv.app/emote/01FIXTURE/4x.webp' } } }
+  const spread = chart([moment(660, 90), moment(3630, 80), moment(6600, 70)], pictures)
+  assert.deepEqual([...spread.matchAll(/class="recap-show__dot[^"]*" style="left:([\d.]+)%/g)].map(match => match[1]), ['8.4', '50', '91.6'])
+  assert.deepEqual([...spread.matchAll(/<a class="recap-show__pin[^"]*" href="#moment-(\d+)" aria-label="Go to the reaction at ([\d:]+)"/g)].map(match => match.slice(1)),
+    [['660', '0:11:00'], ['3630', '1:00:30'], ['6600', '1:50:00']])
+  // Every pin has a place to go.
+  const close = chart([moment(3630, 90), moment(3700, 80), moment(4400, 70)], pictures)
+  assert.equal(close.match(/recap-show__dot/g).length, 3 + 1)
+  assert.deepEqual([...close.matchAll(/href="#moment-(\d+)"/g)].map(match => match[1]), ['3630', '4400'])
+  assert.match(close, /recap-show__pin recap-show__pin--wide" href="#moment-4400"/)
+  // With no pictures the pins are times.
+  assert.match(chart([moment(660, 90), moment(3630, 80), moment(6600, 70)], {}), /recap-show__chart--times[\s\S]*<span>0:11:00<\/span>/)
 })
 
-test('the channel chart, its table and the top reaction read well on a phone', () => {
+test('a recap never denies the minutes or the replay its stream page can have, and its cards open there', () => {
+  const { streamId, replay, ...base } = fixture()
+  const page = validate({ ...base, kind: 'channel',
+    channelSample: { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80 },
+    moments: [660, 3630, 6600].map((offsetSeconds, index) => ({ offsetSeconds, score: 90 - index, chatCount: 50, emoteCount: 5 })),
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' } })
+  const html = renderRecapSummary(page)
+  assert.match(html, /See every minute/)
+  assert.doesNotMatch(html, /not every minute|don’t have a replay/)
+  assert.match(html, /This recap has no replay link\. If we have one, it’s on the stream page\./)
+  assert.deepEqual([...html.matchAll(/recap-show__open" href="([^"]+)" aria-label="([^"]+)"/g)].map(match => match.slice(1)), [
+    ['/analytics/fixturechan/123#t=3630', 'Open the stream at 1:00:30'],
+    ['/analytics/fixturechan/123#t=6600', 'Open the stream at 1:50:00'],
+  ])
+  // An archived recap may have outlived its stream page: no link, and words that stay true.
+  const archived = renderRecapSummary({ ...page, archived: true })
+  assert.doesNotMatch(archived, /recap-show__open|on the stream page/)
+  assert.match(archived, /This recap keeps totals, not every minute\. This recap has no replay link\.</)
+})
+
+test('a date in a recap heading follows the same day as the line under it', () => {
+  const page = validate(fixture({ title: 'Fixture Channel Twitch chat recap, Oct 30, 2026 — StreamPulse', startedAt: '2026-10-30T23:30:00Z' }))
+  assert.match(renderRecapSummary(page), /<h1>Fixture Channel Twitch chat recap, <time datetime="2026-10-30T23:30:00Z" data-local-day="year">Oct 30, 2026<\/time><\/h1>/)
+})
+
+test('a channel recap that names no stream links no timeline', () => {
   const { streamId, ...base } = fixture()
-  const page = validate({
-    ...base,
-    kind: 'channel',
-    avatarUrl: 'https://static-cdn.jtvnw.net/jtv_user_pictures/abc123-profile_image-300x300.png',
-    channelSample: { streamId, firstMinuteOffsetSeconds: 60, messages: 4200, peakPerMinute: 80, activityBins: [20, 35, 50, 80, 40, 30, 60, 75, 45, 25, 55, 70] },
-    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' },
-  })
-  const html = renderRecapSummary(page, [page])
-  // Pins keep the moment's true position; the old evenly-spread markers are gone.
-  const pins = [...html.matchAll(/class="recap-chart__pin" style="--x:([\d.]+)%;--level:(\d+);--level-wide:(\d+)"/g)]
-  assert.equal(pins.length, 3)
-  assert.doesNotMatch(html, /recap-chart__marker/)
-  assert.match(html, /<div class="recap-chart__pins" aria-hidden="true" style="--levels:\d+;--levels-wide:\d+">/)
-  // Every pin has a real link in a row of its own, with a spoken name.
-  const jumps = [...html.matchAll(/<a class="recap-chart__jump" href="#moment-(\d+)" aria-label="Jump to reaction #(\d) at [^"]+ \(score \d+ of 100\)">/g)]
-  assert.deepEqual(jumps.map(match => match[2]), ['1', '2', '3'])
-  for (const [, offset] of jumps) assert.match(html, new RegExp(`id="moment-${offset}"`))
-  // The table has three columns: stream time with the UTC clock under it, the peak rate and which top-3 reaction falls there.
-  // The rate may wrap before "/min" on a phone, never inside a word.
-  assert.match(html, /<th scope="col">Stream time · UTC<\/th><th scope="col">Peak rate<\/th><th scope="col">Top 3<\/th>/)
-  assert.match(html, /<span class="recap-chart__cell-main">\d+:\d\d–\d+:\d\d<\/span><span class="recap-chart__cell-sub">\d\d:\d\d–\d\d:\d\d<\/span><\/td><td class="sc-tnum">[\d,]+<wbr>\/min<\/td>/)
-  // The replay button comes straight after the #1 reaction's time, before its counts and emotes.
-  const spotlight = html.match(/<section class="recap-spotlight"[\s\S]*?<\/section>/)[0]
-  const order = ['recap-spotlight__clock', 'recap-actions--primary', 'recap-spotlight__stats'].map(name => spotlight.indexOf(name))
-  assert.ok(order.every(index => index > 0) && order[0] < order[1] && order[1] < order[2], order.join(','))
-  assert.match(spotlight, /Watch on Twitch at /)
-  // The creator picture sits over initials, so a picture that does not load leaves the initials.
-  assert.match(html, /<span class="recap-avatar" aria-hidden="true"><span class="recap-avatar__initials">FC<\/span><img src="https:\/\/static-cdn\.jtvnw\.net\/[^"]+" alt="" width="48" height="48"/)
-  // The 48 px hero asks for Twitch's 150x150 rendition, not the 300x300 file the data names.
-  assert.match(html, /<img src="https:\/\/static-cdn\.jtvnw\.net\/jtv_user_pictures\/abc123-profile_image-150x150\.png"/)
+  const page = validate({ ...base, kind: 'channel', broadcastStats: { messages: 4000, peakPerMinute: 90 },
+    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' } })
+  for (const html of [renderRecapSummary(page), renderRecapSummary({ ...page, replay: null })]) {
+    assert.match(html, /The whole stream/)
+    assert.doesNotMatch(html, /See every minute|undefined/)
+  }
+})
+
+test('initials read a creator name the way the account page does', () => {
   assert.equal(avatarInitials('KaiCenat'), 'KA')
   assert.equal(avatarInitials('caseoh_'), 'CA')
   assert.equal(avatarInitials('Pirate Software'), 'PS')
   assert.equal(avatarInitials('xqc'), 'XQ')
   assert.equal(avatarInitials('x'), 'X')
   assert.equal(avatarInitials(''), '·')
+})
+
+test('pictures: a replay frame only with its replay, an emote only from its own channel, and no emote claimed for a minute that kept none', () => {
+  const page = validate(fixture({ topEmotes: [{ code: 'LUL', count: 40 }, { code: 'KEKW', count: 9 }] }))
+  const url = 'https://cdn.7tv.app/emote/01FIXTURE/4x.webp'
+  const pictures = { emotes: { fixturechan: { LUL: url } }, faces: {}, frames: { 456: { 100: { sheet: 'https://example.cloudfront.net/sheet-0.jpg', tile: 7 } } } }
+  const html = renderRecapSummary(page, [page], {}, pictures)
+  assert.match(html, /recap-show__frame" style="background-image:url\('https:\/\/example\.cloudfront\.net\/sheet-0\.jpg'\);background-position:50\.00% 11\.11%"/)
+  assert.equal(html.match(/recap-show__frame"/g).length, 1)
+  assert.match(html, /<p>Most used all stream<\/p>/)
+  // An emote with no picture is still named and counted.
+  assert.match(html, /<li style="--scale:[\d.]+"><b>KEKW<\/b><span>9</)
+  // Gone with the replay: the frame, the play buttons and every link to the video.
+  const later = renderRecapSummary({ ...page, replay: null }, [page], {}, pictures)
+  assert.doesNotMatch(later, /recap-show__frame"|data-recap-play|twitch\.tv\/videos/)
+  assert.match(later, /recap-show__hero--still/)
+  assert.match(later, /href="https:\/\/www\.twitch\.tv\/fixturechan"[^>]*>Open on Twitch/)
+  // Another channel's picture is never borrowed, and a page with no pictures at all still says everything.
+  const bare = renderRecapSummary(page, [page], {}, { emotes: { other: { LUL: url } } })
+  assert.doesNotMatch(bare, /<img/)
+  assert.match(bare, /<b>LUL<\/b>/)
 })
 
 test('durations follow one convention: lengths round to the nearest minute, everywhere they are written', () => {
@@ -437,10 +461,11 @@ test('durations follow one convention: lengths round to the nearest minute, ever
     const page = channel(login)
     assert.match(page.coverage.description, new RegExp(`\\(${shortDuration(page.replay.durationSeconds)} Twitch archive\\)`), login)
   }
-  // So do the Spanish (HasanAbi) and Portuguese (Kai Cenat) guides.
-  const guide = name => readFileSync(new URL(`../src/routes/public/localized/${name}.tsx`, import.meta.url), 'utf8')
-  assert.ok(guide('es').includes(`archivo de ${shortDuration(channel('hasanabi').replay.durationSeconds)})`))
-  assert.ok(guide('pt-br').includes(`arquivo de ${shortDuration(channel('kaicenat').replay.durationSeconds)})`))
+  // The translated guides share the English example now, which names no archive length: none may bring one back unchecked.
+  for (const name of ['es', 'pt-br', 'ja', 'zh-tw']) {
+    const guide = readFileSync(new URL(`../src/routes/public/localized/${name}.tsx`, import.meta.url), 'utf8')
+    assert.doesNotMatch(guide, /\d+\s?h \d+\s?m\b/, name)
+  }
 })
 
 test('a profile states only what it checked: unchecked lengths, absent per-moment emotes and ambiguous units stay off the page', () => {
@@ -456,19 +481,16 @@ test('a profile states only what it checked: unchecked lengths, absent per-momen
     review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/channels/fixturechan/live' },
   })
   const html = renderRecapSummary(page)
-  assert.match(html, />Oct 30, 2026<\/time> · 2h 0m<\/a>/)
-  assert.match(html, />Oct 28, 2026<\/time><\/a>/)
+  assert.match(html, /<time datetime="2026-10-30T12:00:00Z" data-local-day="year">Oct 30, 2026<\/time>, 2h 0m live\. 4,200 messages\./)
+  // The other stream is listed by its day and messages only.
+  assert.match(html, /<h2 id="recap-others">Other Fixture Channel streams that week<\/h2><ul><li><a href="\/analytics\/fixturechan\/122"><time datetime="2026-10-28T12:00:00Z" data-local-day="day">Oct 28<\/time><\/a><span><\/span><span>9,000 messages<\/span><\/li><\/ul>/)
   assert.doesNotMatch(html, /23h 57m/)
-  assert.match(html, /not checked minute by minute/)
-  assert.match(html, />80\/min</)
-  assert.doesNotMatch(html, /\d\/m</)
-  // The per-moment emote note appears only where per-moment emotes are shown.
-  assert.doesNotMatch(html, /Per-moment leading emotes/)
-  const withMomentEmotes = validate({ ...fixture(), moments: fixture().moments.map((m, i) => i === 0 ? { ...m, topEmotes: [{ code: 'KEKW', count: 40 }] } : m) })
-  assert.match(renderRecapSummary(withMomentEmotes), /Per-moment leading emotes/)
+  // With no checked length, the page says how much chat it counted instead.
+  const unchecked = renderRecapSummary({ ...page, channelSample: { ...page.channelSample, recentStreams: undefined } })
+  assert.match(unchecked, /, 1h 10m of chat counted\./)
 })
 
-test('selectCrosslink picks newest opposite-kind recap deterministically and deduplicates More recaps', () => {
+test('selectCrosslink picks newest opposite-kind recap deterministically, and More recaps lists each once', () => {
   const { streamId, ...base } = fixture()
   const channelPage = validate({
     ...base,
@@ -489,18 +511,9 @@ test('selectCrosslink picks newest opposite-kind recap deterministically and ded
   const pages = [channelPage, olderRecap, newerRecap]
   assert.equal(selectCrosslink(channelPage, pages)?.path, '/analytics/fixturechan/802')
   assert.equal(selectCrosslink(olderRecap, pages)?.path, '/analytics/fixturechan')
+  // The page itself lists each of the creator's other recaps once.
   const html = renderRecapSummary(channelPage, pages)
-  assert.match(html, /Earlier reviewed broadcast recap: <a href="\/analytics\/fixturechan\/802">/)
-  // Older recap remains in More recaps; newer recap (already crosslinked) is not repeated.
-  assert.match(html, /<h2>More recaps<\/h2><ul><li><a href="\/analytics\/fixturechan\/801">/)
-  // A profile whose sample is older than the creator's newest reviewed recap calls that recap later, not earlier.
-  const laterRecap = validate(fixture({
-    streamId: '803', startedAt: '2026-10-31T00:00:00Z',
-    title: 'Fixture Channel Oct 31 recap — StreamPulse', description: 'Later recap.', summary: 'Later recap summary.',
-    review: { ...base.review, sourceUrl: 'https://api.streampulse.stream/v1/portal/analytics/streams/803/recap' },
-  }))
-  assert.match(renderRecapSummary(channelPage, [...pages, laterRecap]), /Later reviewed broadcast recap: <a href="\/analytics\/fixturechan\/803">/)
-  assert.doesNotMatch(html, /More recaps[\s\S]*\/analytics\/fixturechan\/802/)
+  for (const path of ['/analytics/fixturechan/801', '/analytics/fixturechan/802']) assert.equal(html.split(`href="${path}"`).length, 2, path)
 })
 
 // Clock tests run on a synthetic schedule whose dates never move, so they read the same in any year.
@@ -566,7 +579,7 @@ test('on a fixed synthetic clock each page changes state on its own dates and no
       assert.equal(/twitch\.tv\/videos\//.test(html), Boolean(page.replay), `${page.path} replay links at T0+${hours}h`)
       assert.equal(/twitch\.tv\/videos\//.test(recapStructuredData(page)), Boolean(page.replay))
       assert.equal(/Archived snapshot/.test(html), page.archived)
-      if (page.archived) assert.doesNotMatch(html, /Explore this broadcast/)
+      if (page.archived) assert.doesNotMatch(html, /See every minute/)
     }
   }
 })
@@ -638,7 +651,7 @@ test('the production manifest changes state on its own dates, whenever this test
       assert.equal(metadataForPage(archived).robots, 'index,follow')
       const html = renderRecapSummary(archived)
       assert.match(html, /Archived snapshot/)
-      assert.doesNotMatch(html, /twitch\.tv\/videos\/|Explore this broadcast|class="recap-recent__link"/)
+      assert.doesNotMatch(html, /twitch\.tv\/videos\/|See every minute/)
     }
   }
 })
@@ -711,4 +724,47 @@ test('the recap claim reader takes whole figures and sees a conflicting claim', 
     { totals: [101856], peaks: [1703, 1284] })
   assert.deepEqual(chatClaims('That minute had 511 messages, the minute after the measured chat peak of 1,284 messages.'),
     { totals: [], peaks: [1284] })
+})
+
+test('a /recaps cover is an emote its top minute used, with the picture we checked for it', () => {
+  const page = fixture({ broadcastStats: { messages: 4000, peakPerMinute: 90 }, summary: RECAP_WORDS })
+  page.moments = page.moments.map((moment, index) => index ? moment : { ...moment, score: 99, topEmotes: [{ code: 'TopMinute', count: 9 }] })
+  const pictured = pictures => recapIndex(validatePilot({ schemaVersion: 1, pages: [page] }, { now }), pictures)[0]
+  assert.equal(pictured({}).cover, undefined)
+  const url = 'https://cdn.7tv.app/emote/01FIXTURE/4x.webp'
+  assert.deepEqual(pictured({ emotes: { fixturechan: { TopMinute: url } } }).cover, { code: 'TopMinute', imageUrl: url, of: 'minute' })
+  // Another channel's picture is never borrowed: two channels can use one code for different emotes.
+  assert.equal(pictured({ emotes: { someoneelse: { TopMinute: url } } }).cover, undefined)
+})
+
+test('a recap card shows the stream only while there is a recording to take it from', () => {
+  const top = { sheet: 'https://example.cloudfront.net/a_1/storyboards/456-high-0.jpg', tile: 7 }
+  const card = (overrides, pictures) => recapIndex(validatePilot({ schemaVersion: 1, pages: [fixture({ broadcastStats, summary: RECAP_WORDS, ...overrides })] }, { now }), pictures)[0]
+  const offset = card({}, {}).moments[0].offsetSeconds
+  const frames = { 456: { [offset]: top } }
+  assert.deepEqual(card({}, { frames }).frame, top)
+  // No checked replay: nothing to show, unless the stream's own recording is named. That adds a picture, never a link.
+  assert.equal(card({ replay: undefined }, { frames }).frame, undefined)
+  const named = card({ replay: undefined }, { frames, recordings: { [fixture().streamId]: '456' } })
+  assert.deepEqual([named.frame, named.replay], [top, undefined])
+  assert.equal(card({}, {}).frame, undefined)
+})
+
+test('every recording named for a card belongs to a recap that shows it', () => {
+  const pictures = readRecapPictures(fileURLToPath(new URL('..', import.meta.url)))
+  const pages = validatePilot(JSON.parse(readFileSync(new URL('../content/recap-pilot.json', import.meta.url), 'utf8')), { now: new Date() })
+  const index = recapIndex(pages, pictures)
+  for (const vodId of Object.values(pictures.recordings)) assert.ok(index.some(entry => entry.frame?.sheet.includes(`/${vodId}-`)), vodId)
+})
+
+test('every kept emote picture is the emote service\'s own', () => {
+  const pictures = readRecapPictures(fileURLToPath(new URL('..', import.meta.url)))
+  assert.ok(Object.keys(pictures.emotes).length && Object.keys(pictures.faces).length)
+  // Every moment we can play has its picture, so a recap with a replay never opens on an empty stage.
+  const manifest = JSON.parse(readFileSync(new URL('../content/recap-pilot.json', import.meta.url), 'utf8'))
+  for (const page of manifest.pages.filter(page => page.replay?.state === 'available')) {
+    for (const moment of [...page.moments].sort((a, b) => b.score - a.score).slice(0, 3)) {
+      assert.ok(pictures.frames[page.replay.vodId]?.[moment.offsetSeconds], `${page.login} at ${moment.offsetSeconds}`)
+    }
+  }
 })

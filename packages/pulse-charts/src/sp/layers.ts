@@ -44,7 +44,7 @@ export function createSpFrame(): SpFrameControl {
   return f
 }
 
-export type SpLayerSlot = 'scaled' | 'svg' | 'html'
+export type SpLayerSlot = 'bars' | 'scaled' | 'svg' | 'html'
 export type SpLayerBase = Omit<SpLayerContext, 'box'>
 
 /** Containers for the layers of some panels in one slot. */
@@ -57,7 +57,7 @@ export const layerNodes = (
   (base && layers ? layers : []).flatMap(l => {
     const box = base!.layout[l.panel]
     const html = l.surface === 'html'
-    if (!box || !panels.includes(l.panel) || slot !== (html ? 'html' : l.mode === 'scaled' ? 'scaled' : 'svg')) return []
+    if (!box || !panels.includes(l.panel) || slot !== (l.bars ? 'bars' : html ? 'html' : l.mode === 'scaled' ? 'scaled' : 'svg')) return []
     return createElement(
       html ? 'div' : 'g',
       {

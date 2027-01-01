@@ -11,6 +11,7 @@ export type JumpMomentAction =
   | { kind: 'seek-live-dvr'; offsetSeconds: number; liveCurrentOffset: number }
   | { kind: 'open-analytics'; offsetSeconds: number }
   | { kind: 'live-outside-buffer'; offsetSeconds: number }
+  | { kind: 'vod-unlinked'; offsetSeconds: number }
 
 export function resolveJumpMomentAction(input: {
   context: { kind: string; vodId?: string | null }
@@ -47,6 +48,9 @@ export function resolveJumpMomentAction(input: {
   if (context.kind === 'vod' && vodId && context.vodId === vodId) {
     return { kind: 'seek-vod', offsetSeconds: vodOffset }
   }
+  // Without proof that this page is the stream's replay its player must not move, and a
+  // Jump inside a VOD never opens a tab: the note says so and offers the Hub.
+  if (context.kind === 'vod') return { kind: 'vod-unlinked', offsetSeconds }
 
   const isLive = payloadMode === 'live_dvr' || (effectiveIsLive ?? Boolean(payloadIsLive))
 
@@ -57,8 +61,6 @@ export function resolveJumpMomentAction(input: {
   }
 
   if (isLive) {
-    // A canonical VOD route without an exact validated VOD must not seek an
-    // arbitrary player as though it were the live channel DVR.
     if (context.kind !== 'channel') return { kind: 'open-analytics', offsetSeconds }
     if (Number.isFinite(liveCurrentOffset)) {
       return {

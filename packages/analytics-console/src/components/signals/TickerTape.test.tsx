@@ -122,4 +122,19 @@ describe('TickerTape', () => {
     )
     expect(screen.getByRole('status').textContent).toBe('')
   })
+
+  it('is a keyboard stop only while it overflows', () => {
+    const { rerender } = render(
+      <TickerTape itemIds={['one']} overflowing autoScroll="overflow">
+        <span>One</span>
+      </TickerTape>,
+    )
+    expect(screen.getByTestId('ticker-scroller').getAttribute('tabindex')).toBe('0')
+    rerender(
+      <TickerTape itemIds={['one']} overflowing={false} autoScroll="overflow">
+        <span>One</span>
+      </TickerTape>,
+    )
+    expect(screen.getByTestId('ticker-scroller').hasAttribute('tabindex')).toBe(false)
+  })
 })

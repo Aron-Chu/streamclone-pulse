@@ -3,15 +3,14 @@
  * Moments page (src/windowFrame/) agree on. The window picks the view in the
  * frame's address when it opens it; the frame posts one thing back, a bare
  * close, when Escape is pressed inside it. Nothing private crosses, and the
- * frame reads no message.
+ * frame reads no message. A look being tried goes through the extension's own
+ * storage on this device, never through Twitch's page (panelTryOn.ts).
  */
 
 /** The framed page, as web_accessible_resources lists it. */
 export const WINDOW_FRAME_DOCUMENT = 'window-frame/index.html'
-/** The framed Supporter page (board supporter-door ★2A): the same rules, no view in its address. */
+/** The framed Supporter page (board supporter-door ★2A): the same rules; its address says Account, or which window it sits in beside the panel (panelTryOn.ts). */
 export const WINDOW_FRAME_SUPPORTER_DOCUMENT = 'window-frame/supporter.html'
-/** The framed In chat page (board widgets-clip round 2, ★7A): the same rules, no view in its address. */
-export const WINDOW_FRAME_IN_CHAT_DOCUMENT = 'window-frame/in-chat.html'
 /** The frame's only message to the tab around it: close the window. */
 export const WINDOW_FRAME_CLOSE = 'streampulse-window-frame-close'
 /** The only page the window sits on (the manifest's match for the frame). */

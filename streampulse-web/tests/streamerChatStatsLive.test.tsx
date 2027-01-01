@@ -6,11 +6,11 @@ import { prerenderPublicPage } from '../src/prerender'
 
 afterEach(cleanup)
 
-// The curated 20, in the list's own order (alphabetical by name).
-const TWENTY = ['adinross', 'zackrawrr', 'auronplay', 'caedrel', 'caseoh_', 'cinna', 'hasanabi', 'ibai', 'ishowspeed', 'jasontheween',
+// The curated names, in the list's own order (alphabetical by name).
+const LISTED = ['zackrawrr', 'auronplay', 'caedrel', 'caseoh_', 'cinna', 'hasanabi', 'ibai', 'ishowspeed', 'jasontheween',
   'jynxzi', 'kaicenat', 'lacy', 'marlon', 'ohnepixel', 'pokimane', 'rubius', 'stableronaldo', 'theburntpeanut', 'xqc']
 
-// Made-up Hub rows: three of the 20 live (one by a different letter case), and two channels that are not in the list.
+// Made-up Hub rows: three listed names live (one by a different letter case), and two channels that are not in the list.
 const LIVE: StreamerChatStatsLive[] = [
   { login: 'caedrel', category: 'League of Legends', viewers: 21_400 },
   { login: 'fakechan01', category: 'Just Chatting', viewers: 90_000 },
@@ -31,13 +31,13 @@ describe('the front page streamer list marks who is live (front accuracy board N
     expect(container.querySelector('.streamer-chat-stats__ldot')).toBeNull()
     expect(container.querySelector('.streamer-chat-stats__cnt')).toBeNull()
     expect(container.textContent).not.toMatch(/live now|watching/i)
-    expect(listLogins(container)).toEqual(TWENTY)
+    expect(listLogins(container)).toEqual(LISTED)
   })
 
   it('marks the live ones in place, with a dot and the count at the end of the line, and adds no rows or headings', () => {
     const { container } = render(<MemoryRouter><StreamerChatStats live={LIVE} /></MemoryRouter>)
-    expect(listLogins(container)).toEqual(TWENTY)
-    expect(container.querySelectorAll('.streamer-chat-stats__list li')).toHaveLength(20)
+    expect(listLogins(container)).toEqual(LISTED)
+    expect(container.querySelectorAll('.streamer-chat-stats__list li')).toHaveLength(LISTED.length)
     // no Live now cards, no Live now or All streamers heading
     expect(container.querySelectorAll('ul')).toHaveLength(1)
     expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Twitch chat stats by streamer'])
@@ -53,10 +53,10 @@ describe('the front page streamer list marks who is live (front accuracy board N
       expect(li.querySelector('.streamer-chat-stats__ldot')!.getAttribute('aria-hidden')).toBe('true')
       expect(li.querySelector('.streamer-chat-stats__cnt')!.getAttribute('aria-hidden')).toBe('true')
     }
-    // nothing outside the 20, no category, and no "3 of 20", "3 live" or "offline"
+    // nothing outside the list, no category, and no "3 of 19", "3 live" or "offline"
     expect(container.textContent).not.toContain('fakechan')
     expect(container.textContent).not.toContain('Just Chatting')
-    expect(container.textContent).not.toMatch(/\d+\s*(of|\/)\s*20|offline|not live|\d+ live/i)
+    expect(container.textContent).not.toMatch(/\d+\s*(of|\/)\s*\d+|offline|not live|\d+ live/i)
   })
 
   it('gives a live link a name with its count, and leaves the others as they were', () => {
@@ -68,7 +68,7 @@ describe('the front page streamer list marks who is live (front accuracy board N
     expect(within(list).getByRole('link', { name: /^Asmongold/ })).toBeTruthy()
   })
 
-  it('marks nothing when none of the 20 are live, or there is no Hub answer', () => {
+  it('marks nothing when none of the listed names are live, or there is no Hub answer', () => {
     const { container, rerender } = render(<MemoryRouter><StreamerChatStats live={[{ login: 'fakechan01', viewers: 5 }]} /></MemoryRouter>)
     expect(container.querySelector('.streamer-chat-stats__ldot')).toBeNull()
     expect(container.querySelector('.streamer-chat-stats__cnt')).toBeNull()
@@ -77,12 +77,12 @@ describe('the front page streamer list marks who is live (front accuracy board N
     rerender(<MemoryRouter><StreamerChatStats live={null} /></MemoryRouter>)
     expect(container.querySelector('.streamer-chat-stats__ldot')).toBeNull()
     expect(container.textContent).not.toMatch(/live now|watching/i)
-    expect(listLogins(container)).toEqual(TWENTY)
+    expect(listLogins(container)).toEqual(LISTED)
   })
 
-  it('prerenders the front page with all 20 links and no live marks', () => {
+  it('prerenders the front page with every listed link and no live marks', () => {
     const html = prerenderPublicPage('/')
-    for (const login of TWENTY) expect(html).toContain(`href="/analytics/${login}"`)
+    for (const login of LISTED) expect(html).toContain(`href="/analytics/${login}"`)
     expect(html).not.toContain('Live now')
     expect(html).not.toContain('streamer-chat-stats__ldot')
     expect(html).not.toContain('streamer-chat-stats__cnt')

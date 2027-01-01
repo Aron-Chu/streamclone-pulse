@@ -58,7 +58,7 @@ export function ChannelAvatar({ channel, size = 20 }: { channel: NativeClipChann
   const src = twitchProfileImageRendition(channel.profileImageUrl, 70)
   const [failed, setFailed] = useState<string | null>(null)
   if (src && failed !== src) {
-    return <img className="nc-avatar" src={src} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setFailed(src)} />
+    return <img className="nc-avatar" loading="lazy" src={src} alt="" width={size} height={size} decoding="async" onError={() => setFailed(src)} />
   }
   return (
     <span className="nc-avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.48, background: `hsl(${hash(channel.login) % 360} 40% 32%)` }}>
@@ -77,7 +77,7 @@ export function GameArt({ game, size = 'm', corner = false }: { game: Pick<Nativ
   const src = game.boxArtUrl && failed !== game.boxArtUrl ? game.boxArtUrl : ''
   return (
     <span className="nc-art" data-size={size} data-corner={corner || undefined} aria-hidden="true" title={corner ? game.name : undefined}>
-      {src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} /> : size === 'xs' ? null : game.name.slice(0, 2)}
+      {src ? <img loading="lazy" src={src} alt="" decoding="async" onError={() => setFailed(src)} /> : size === 'xs' ? null : game.name.slice(0, 2)}
     </span>
   )
 }
@@ -88,7 +88,7 @@ export function ClipThumb({ clip, art = 'm', badges = true }: { clip: NativeClip
   const image = clip.available && clip.thumbnailUrl && failed !== clip.thumbnailUrl ? clip.thumbnailUrl : ''
   return (
     <span className="nc-thumb" style={image ? undefined : frameStyle(clip)} data-unavailable={!clip.available || undefined}>
-      {image ? <img src={image} alt="" loading="lazy" decoding="async" onError={() => setFailed(image)} /> : null}
+      {image ? <img loading="lazy" src={image} alt="" decoding="async" onError={() => setFailed(image)} /> : null}
       {!clip.available ? <span className="nc-thumb-gone">No longer on Twitch</span> : null}
       {art && clip.game ? <GameArt game={clip.game} size={art} corner /> : null}
       {badges && clip.available && isNewClip(clip) ? <span className="nc-thumb-badge nc-thumb-new">New</span> : null}

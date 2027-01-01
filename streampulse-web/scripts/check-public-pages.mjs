@@ -2,66 +2,43 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import { loadEnv } from 'vite'
 import { ACCOUNT_HOME_RULES, ACCOUNT_SETTINGS_ALIASES, accountMomentsOn } from './account-redirects.mjs'
+import { dataPageMetadata, emotePagePaths, readDataPages } from './data-pages.mjs'
+import { readEmoteSnapshot } from './emote-snapshot.mjs'
+import { EMOTES_ALIAS_RULES, EMOTES_PAGE_RULES, emotesPageListed, emotesPageOn } from './emotes-page-build.mjs'
 import { policyResults } from './audit-ai-crawl.mjs'
-import { readBuildPilot, metadataForPage } from './recap-pilot.mjs'
+import { STATIC_PAGES } from './public-page-list.mjs'
+import { SEARCH_ORDER, waitingForSearch } from './search-schedule.mjs'
+import { builtPageBlockers, strayDocuments } from './published-pages.mjs'
+import { readBuildPilot, metadataForPage, recapFile } from './recap-pilot.mjs'
 import { textContainsHostedApiOrigin } from '../../scripts/lib/hosted-api-origin.mjs'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const dist = join(root, '..', 'dist')
 
 const pilotPages = readBuildPilot(join(root, '..'))
-const expected = [
-  // The builder's old address shows the guide it moved into and points search there.
-  ['tools/twitch-vod-timestamp-link.html', 'Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
-  ['guides/find-twitch-moments.html', 'How to Find the Best Moments in a Twitch VOD | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/find-twitch-moments'],
-  ['guides/twitch-vod-timestamps.html', 'Twitch VOD Timestamps: Create and Share Exact Stream Links | StreamPulse', 'index,follow', 'https://streampulse.stream/guides/twitch-vod-timestamps'],
-  ['recaps.html', 'Twitch Chat Recaps — StreamPulse', 'index,follow', 'https://streampulse.stream/recaps'],
-  ['index.html', 'StreamPulse: Twitch Chat Stats & Top Moments', 'index,follow', 'https://streampulse.stream/'],
-  ['analytics-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-fallback'],
-  ['analytics-console-fallback/index.html', 'StreamPulse Analytics', 'noindex,nofollow', 'https://streampulse.stream/analytics-console-fallback'],
-  ['analytics.html', 'Twitch Chat Analytics: Live Stats & Top Emotes | StreamPulse', 'index,follow', 'https://streampulse.stream/analytics'],
-  ['help.html', 'Help — StreamPulse', 'index,follow', 'https://streampulse.stream/help'],
-  // The old help pages open a section of Help and point search there.
-  ['docs.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
-  ['status.html', 'Service Status — StreamPulse', 'index,follow', 'https://streampulse.stream/status'],
-  ['privacy.html', 'Privacy Policy — StreamPulse', 'index,follow', 'https://streampulse.stream/privacy'],
-  ['terms.html', 'Terms of Use — StreamPulse', 'index,follow', 'https://streampulse.stream/terms'],
-  ['refunds.html', 'Cancellation and Refunds — StreamPulse', 'index,follow', 'https://streampulse.stream/refunds'],
-  ['withdraw.html', 'Withdraw from your contract — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/withdraw'],
-  ['supporter.html', 'Pulse Supporter — StreamPulse', 'index,follow', 'https://streampulse.stream/supporter'],
-  ['supporter/thanks.html', 'Return to your extension — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/supporter/thanks'],
-  // The document Pages serves at /account/restore (public/_redirects): the account card, which has no page heading.
-  ['account-fallback/restore/index.html', 'Restore Supporter — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/account/restore'],
-  ['support.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
-  ['feedback.html', 'Help — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/help'],
-  ['discord.html', 'Discord — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/discord'],
-  ['changelog.html', 'Release Notes — StreamPulse', 'index,follow', 'https://streampulse.stream/changelog'],
-  ['brainchat.html', 'BrainChat — StreamPulse', 'noindex,nofollow', 'https://streampulse.stream/brainchat'],
-  // The home page and the two guides in each other language (src/lib/localizedPageMetadata.ts).
-  ['es.html', 'StreamPulse: estadísticas del chat de Twitch y mejores momentos', 'index,follow', 'https://streampulse.stream/es'],
-  ['es/guides/twitch-vod-timestamps.html', 'Enlaces de VOD de Twitch con marca de tiempo: generador y guía — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/twitch-vod-timestamps'],
-  ['es/guides/find-twitch-moments.html', 'Cómo encontrar los mejores momentos de un VOD de Twitch — StreamPulse', 'index,follow', 'https://streampulse.stream/es/guides/find-twitch-moments'],
-  ['pt-br.html', 'StreamPulse: estatísticas do chat da Twitch e melhores momentos', 'index,follow', 'https://streampulse.stream/pt-br'],
-  ['pt-br/guides/twitch-vod-timestamps.html', 'Link de VOD da Twitch com tempo marcado: gerador e guia — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/twitch-vod-timestamps'],
-  ['pt-br/guides/find-twitch-moments.html', 'Como encontrar os melhores momentos de um VOD da Twitch — StreamPulse', 'index,follow', 'https://streampulse.stream/pt-br/guides/find-twitch-moments'],
-  ['ja.html', 'StreamPulse：Twitchチャット統計と盛り上がりシーン', 'index,follow', 'https://streampulse.stream/ja'],
-  ['ja/guides/twitch-vod-timestamps.html', 'Twitchアーカイブの時間指定リンク作成ツールとガイド — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/twitch-vod-timestamps'],
-  ['ja/guides/find-twitch-moments.html', 'Twitchでチャットが盛り上がったシーンを見つけて保存する — StreamPulse', 'index,follow', 'https://streampulse.stream/ja/guides/find-twitch-moments'],
-  ['zh-tw.html', 'StreamPulse：Twitch 聊天室統計與精彩時刻', 'index,follow', 'https://streampulse.stream/zh-tw'],
-  ['zh-tw/guides/twitch-vod-timestamps.html', 'Twitch VOD 時間戳連結產生器與教學 — StreamPulse', 'index,follow', 'https://streampulse.stream/zh-tw/guides/twitch-vod-timestamps'],
-  ['zh-tw/guides/find-twitch-moments.html', '找出並收藏 Twitch 聊天室反應熱烈的時刻 — StreamPulse', 'index,follow', 'https://streampulse.stream/zh-tw/guides/find-twitch-moments'],
-  // The 404 is not a page of its own, so it names no canonical URL.
-  ['404.html', 'Page not found — StreamPulse', 'noindex,nofollow', null],
-]
+// A new page is out of search until its day; the list says how each ends up.
+const waiting = waitingForSearch().map(path => `https://streampulse.stream${path}`)
+const expected = STATIC_PAGES.map(([file, title, robots, canonical]) => [file, title, waiting.includes(canonical) ? 'noindex,nofollow' : robots, canonical])
+
+// The Emotes page, only in a build with its switch on (the env the build read).
+const emotesPage = emotesPageOn(loadEnv('production', join(root, '..'), ['VITE_']))
+// Unlisted at first (EMOTES_PAGE_LISTED in scripts/emotes-page-build.mjs).
+if (emotesPage) expected.push(['analytics/emotes.html', 'Most Used Twitch Emotes Right Now, Counted From Chat — StreamPulse', emotesPageListed(readEmoteSnapshot(join(root, '..'))) ? 'index,follow' : 'noindex,nofollow', 'https://streampulse.stream/analytics/emotes'])
+
+for (const page of readDataPages(join(root, '..'))) {
+  const { title, robots, canonicalPath } = dataPageMetadata(page)
+  expected.push([`${page.path.slice(1)}.html`, title, robots, `https://streampulse.stream${canonicalPath}`])
+}
 
 for (const page of pilotPages) {
   const metadata = metadataForPage(page)
-  expected.push([`_recap-pages/${page.login}${page.kind === 'stream' ? `/${page.streamId}` : ''}/index.html`, metadata.title, metadata.robots, `https://streampulse.stream${page.path}`])
+  expected.push([recapFile(page), metadata.title, metadata.robots, `https://streampulse.stream${page.path}`])
 }
 
-const SHARE_IMAGE = 'https://streampulse.stream/og-default.png?v=chorus'
+import { cardName } from './og/route-card.mjs'
 
 function decodeHtml(value) {
   return value?.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')
@@ -77,6 +54,12 @@ function metaContent(html, attribute, key) {
 /** Link previews: every page names the shared 1200x630 card and its own title/description. */
 function linkPreviewFailures(relativePath, html, title, canonical) {
   const out = []
+  const asset = canonical ? cardName(new URL(canonical).pathname) : null
+  const SHARE_IMAGE = 'https://streampulse.stream/' + (asset || 'og-default.png?v=chorus')
+  if (asset) {
+    const png = readFileSync(join(dist, asset))
+    if (png.toString('ascii', 1, 4) !== 'PNG' || png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) out.push(asset + ': invalid preview image')
+  }
   const description = metaContent(html, 'name', 'description')
   if (!description) out.push(`${relativePath}: missing description`)
   const expectTag = (attribute, key, value) => {
@@ -103,7 +86,8 @@ function linkPreviewFailures(relativePath, html, title, canonical) {
   return out
 }
 
-const failures = []
+const failures = builtPageBlockers(join(root, '..'), { recaps: pilotPages, emotePages: emotePagePaths(readDataPages(join(root, '..'))) })
+for (const file of strayDocuments(join(root, '..'), new Set(expected.map(([file]) => file)))) failures.push(`${file}: a document no page in this build owns`)
 const sharePath = join(dist, 'og-default.png')
 if (!existsSync(sharePath)) failures.push('og-default.png: missing link-preview image')
 else {
@@ -132,7 +116,7 @@ for (const [relativePath, title, robots, canonical] of expected) {
       if (!html.includes(`href="https://${host}/`)) failures.push(`${relativePath}: missing ${host} install link`)
     }
     const explanation = /<p class="streamer-chat-stats__intro">([\s\S]*?)<\/p>/.exec(html)?.[1]
-    if (!explanation?.includes('Twitch and 7TV emotes') || !explanation.includes('Each use counts')) failures.push(`${relativePath}: missing channel emote explanation`)
+    if (!explanation?.includes('which emotes chat used most') || !explanation.includes('Each use counts')) failures.push(`${relativePath}: missing channel emote explanation`)
   }
   if (relativePath === 'index.html' && !html.includes('select Pulse beside Chat')) failures.push('Missing live chat workflow')
   if (relativePath === 'guides/find-twitch-moments.html' && !html.includes('shortlist reactions')) failures.push('Missing editor workflow')
@@ -142,7 +126,7 @@ for (const [relativePath, title, robots, canonical] of expected) {
   if (canonical ? !html.includes(`<link rel="canonical" href="${canonical}" />`) : /<link\s+rel="canonical"/i.test(html)) failures.push(`${relativePath}: incorrect canonical URL`)
   // A prerendered page's trailing-slash twin redirects to it (scripts/prerender.mjs slashRedirects),
   // or, where the edge 301s the page itself elsewhere (an old help address), to the same place.
-  const page = /^(?!_recap-pages\/|analytics-fallback\/|analytics-console-fallback\/|account-fallback\/)(.+?)(?:\/index)?\.html$/.exec(relativePath)?.[1]
+  const page = /^(?!_recap-pages\/|analytics-fallback\/|analytics-console-fallback\/|analytics-moments-fallback\/|account-fallback\/)(.+?)(?:\/index)?\.html$/.exec(relativePath)?.[1]
   const folder = page === 'index' || page === '404' ? undefined : page
   if (folder && existsSync(join(dist, '_redirects'))) {
     const rules = readFileSync(join(dist, '_redirects'), 'utf8').split(/\r?\n/)
@@ -182,7 +166,26 @@ for (const [relativePath] of expected) {
   if (translatedFiles.has(relativePath) || !existsSync(join(dist, relativePath))) continue
   const html = readFileSync(join(dist, relativePath), 'utf8')
   if (!html.includes('<html lang="en">')) failures.push(`${relativePath}: <html lang> is not en`)
-  if (/hreflang\s*=/i.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
+  // A link in the body may name its destination language without declaring a translation of this page.
+  if (/<link\b[^>]*\shreflang\s*=/i.test(html)) failures.push(`${relativePath}: hreflang on a page with no other language`)
+}
+
+// /analytics/emotes: the page's own document and rewrite with its switch on; the alias to the Hub, and no page, with it off.
+{
+  const rules = existsSync(join(dist, '_redirects')) ? readFileSync(join(dist, '_redirects'), 'utf8').split(/\r?\n/) : []
+  const wanted = emotesPage ? EMOTES_PAGE_RULES : EMOTES_ALIAS_RULES
+  const unwanted = emotesPage ? EMOTES_ALIAS_RULES : EMOTES_PAGE_RULES
+  for (const rule of wanted) if (!rules.includes(rule)) failures.push(`_redirects: missing ${rule}`)
+  for (const rule of unwanted) if (rules.includes(rule)) failures.push(`_redirects: ${rule} does not belong in this build`)
+  const served = join(dist, 'analytics-emotes', 'index.html')
+  const preview = join(dist, 'analytics', 'emotes.html')
+  if (emotesPage) {
+    if (!existsSync(served)) failures.push('analytics-emotes/index.html: missing')
+    else if (existsSync(preview) && readFileSync(served, 'utf8') !== readFileSync(preview, 'utf8')) failures.push('analytics-emotes/index.html: differs from analytics/emotes.html')
+  } else {
+    for (const file of [served, preview]) if (existsSync(file)) failures.push(`${file.slice(dist.length + 1)}: the Emotes page was written with its switch off`)
+    if (existsSync(join(dist, 'sitemap.xml')) && readFileSync(join(dist, 'sitemap.xml'), 'utf8').includes('/analytics/emotes')) failures.push('sitemap.xml: lists the Emotes page with its switch off')
+  }
 }
 
 for (const relativePath of ['robots.txt', 'sitemap.xml', '_headers', '_redirects']) {
@@ -196,6 +199,9 @@ if (existsSync(join(dist, 'sitemap.xml'))) {
   for (const [, loc] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
     if (!indexable.has(loc)) failures.push(`sitemap.xml: ${loc} is not an indexable page`)
   }
+  for (const url of SEARCH_ORDER.map(path => `https://streampulse.stream${path}`)) {
+    if (!waiting.includes(url) && !sitemap.includes(`<loc>${url}</loc>`)) failures.push(`sitemap.xml: ${url} is open to search but not listed`)
+  }
   // A <lastmod> is a W3C date no later than today; pages that state no date carry none (scripts/sitemap-lastmod.mjs).
   for (const [, lastmod] of sitemap.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)) {
     const valid = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/.test(lastmod) && Date.parse(lastmod) <= Date.now() + 86_400_000
@@ -205,9 +211,17 @@ if (existsSync(join(dist, 'sitemap.xml'))) {
 
 // The home page names the product, who makes it and the site, for search results.
 if (existsSync(join(dist, 'index.html'))) {
-  const types = [...readFileSync(join(dist, 'index.html'), 'utf8').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+  const entities = [...readFileSync(join(dist, 'index.html'), 'utf8').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .flatMap(([, json]) => { const data = JSON.parse(json); return data['@graph'] ?? [data] })
-    .map(item => item['@type'])
+  const types = entities.map(item => item['@type'])
+  const app = entities.find(item => item['@type'] === 'SoftwareApplication')
+  const site = entities.find(item => item['@type'] === 'WebSite')
+  const organization = entities.find(item => item['@type'] === 'Organization')
+  const publisher = organization?.['@id']
+  if (organization?.logo !== 'https://streampulse.stream/apple-touch-icon.png?v=chorus' || !existsSync(join(dist, 'apple-touch-icon.png'))) failures.push('index.html: missing or incorrect organization logo')
+  if (!publisher || app?.publisher?.['@id'] !== publisher || site?.publisher?.['@id'] !== publisher) failures.push('index.html: missing publisher link')
+  if (!app?.['@id'] || !app.installUrl || !app.sameAs?.includes(app.installUrl) || !app.isAccessibleForFree) failures.push('index.html: check extension identity, store and free access')
+  if (!Array.isArray(site?.inLanguage) || site.inLanguage.includes('x-default') || !['en', 'es', 'pt-BR', 'ja', 'zh-TW'].every(lang => site.inLanguage.includes(lang))) failures.push('index.html: missing or invalid site languages')
   for (const type of ['SoftwareApplication', 'Organization', 'WebSite']) {
     if (!types.includes(type)) failures.push(`index.html: missing ${type} structured data`)
   }
@@ -248,19 +262,18 @@ if (existsSync(join(dist, '_redirects'))) {
   for (const rule of [
     '/install /help#install 302',
     '/install/ /help#install 302',
-    '/extension /install 302',
-    '/extension/ /install 302',
+    '/extension /help#install 302',
+    '/extension/ /help#install 302',
     '/analytics/streams /analytics 301',
     '/analytics/hub /analytics 301',
     '/atlas /analytics 301',
     '/docs/getting-started /help#install 301',
     '/docs/coverage /help#coverage 301',
-    '/docs/api /help#api 301',
     '/analytics/clips/:clipId /analytics-fallback/ 200',
     '/analytics/newsroom/:storyId /analytics-fallback/ 200',
     '/analytics/:login/:streamId /analytics-console-fallback/ 200',
     '/s/:login /analytics-console-fallback/ 200',
-    '/analytics/moments /analytics-fallback/ 200',
+    '/analytics/moments /analytics-moments-fallback/ 200',
     '/account/sign-in /account-fallback/sign-in/ 200',
   ]) {
     if (!redirects.includes(rule)) failures.push(`_redirects: missing ${rule}`)
@@ -288,6 +301,13 @@ if (!existsSync(budgetPath)) {
   const MAX_ENTRY_GZIP_BYTES = 107_228
   if (typeof budget.entryJavaScriptGzipBytes !== 'number' || budget.entryJavaScriptGzipBytes > MAX_ENTRY_GZIP_BYTES) {
     failures.push(`public-entry-budget.json: shared entry JS gzip (${budget.entryJavaScriptGzipBytes} B) exceeds ${MAX_ENTRY_GZIP_BYTES} B budget`)
+  }
+  // One big shared script runs as one long task and holds back the first screen of the pages that open on a
+  // placeholder (Moments). React itself is the largest by nature, at about 46,000 B.
+  const MAX_ONE_ENTRY_SCRIPT_GZIP_BYTES = 60_000
+  for (const file of budget.staticJavaScript ?? []) {
+    const size = gzipSync(readFileSync(join(dist, file))).length
+    if (size > MAX_ONE_ENTRY_SCRIPT_GZIP_BYTES) failures.push(`${file}: ${size} B gzip in one shared entry script exceeds ${MAX_ONE_ENTRY_SCRIPT_GZIP_BYTES} B`)
   }
 }
 

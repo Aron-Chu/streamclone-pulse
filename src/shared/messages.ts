@@ -12,6 +12,7 @@ export type MessageType =
   | 'AFTERGLOW_SCRIPT'
   | 'WALLPAPER_SCRIPT'
   | 'WALLPAPER_CITY_SCRIPT'
+  | 'WALLPAPER_SCENES_SCRIPT'
   | 'SUPPORTER_CHAT_BADGE'
   | 'SUPPORTER_TWITCH_LINK'
   | 'CHAT_BADGES'
@@ -26,9 +27,13 @@ export type MessageType =
   | 'ISLANDS_SCRIPT'
   | 'STREAMERS_SCRIPT'
   | 'TOP_MORE_SCRIPT'
-  | 'CLIP_PRESS_SCRIPT'
   | 'CLIP_REPLAY'
   | 'AWAY_CARD_SCRIPT'
+  | 'CHAT_PAGE_SCRIPT'
+  | 'GLASS_SCRIPT'
+  | 'LIVE_CARDS_SCRIPT'
+  | 'THEATRE_CHAT_SCRIPT'
+  | 'MOTION_SCRIPT'
   | 'TWITCH_FOLLOWS'
   | 'GAME_LIVE'
   | 'SUPPORTER_BILLING'
@@ -204,11 +209,11 @@ export interface CheckForUpdateMessage {
   type: 'CHECK_FOR_UPDATE'
 }
 
-export type SettingsHostSection = 'moments' | 'pulse' | 'supporter' | 'privacy' | 'updates' | 'help' | 'developer'
+export type SettingsHostSection = 'moments' | 'pulse' | 'supporter' | 'account' | 'privacy' | 'updates' | 'help' | 'developer'
 /**
  * A section, or a place inside one: `pulse-background` opens Pulse with
  * Background & motion expanded; `moments-history`, My Moments on History;
- * `moments-storage`, Privacy & data with My Moments history lit.
+ * `moments-storage`, My Moments with its history storage lit.
  */
 export type SettingsHostTarget = SettingsHostSection | 'wallpapers' | 'pulse-background' | 'moments-history' | 'moments-storage'
 
@@ -342,6 +347,8 @@ export type BackgroundRequest =
   | { type: 'WALLPAPER_SCRIPT' }
   /** content/wallpaper.js asks for Emote City's drawing in its own frame. */
   | { type: 'WALLPAPER_CITY_SCRIPT' }
+  /** ...and for the redrawn wallpapers' drawings. */
+  | { type: 'WALLPAPER_SCENES_SCRIPT' }
   /** Explicit opt-in/out controls are restricted to extension pages. */
   | { type: 'SUPPORTER_CHAT_BADGE'; action: 'status' | 'on' | 'off' }
   | { type: 'SUPPORTER_CHAT_BADGE'; action: 'style'; wave: SupporterPaintStyle['wave'] }
@@ -368,11 +375,14 @@ export type BackgroundRequest =
   | { type: 'STREAMERS_SCRIPT' }
   /** Injects the top's smaller widgets (Also in this game, Chant now, While you were away, Next moment) into the sender's own Twitch tab. */
   | { type: 'TOP_MORE_SCRIPT' }
-  /** Injects the press of Twitch's own Clip control (the bar's Clip button) into the sender's own Twitch tab. */
-  | { type: 'CLIP_PRESS_SCRIPT' }
   | { type: 'CLIP_REPLAY'; login: string; vodId: string; seconds: number }
   /** Injects the Chat tab's While you were away card into the sender's own Twitch tab. */
   | { type: 'AWAY_CARD_SCRIPT' }
+  | { type: 'CHAT_PAGE_SCRIPT' }
+  | { type: 'GLASS_SCRIPT' }
+  | { type: 'LIVE_CARDS_SCRIPT' }
+  | { type: 'THEATRE_CHAT_SCRIPT' }
+  | { type: 'MOTION_SCRIPT' }
   /** Your Twitch follows (★T1): its state, Twitch's own sign-in window, or Disconnect. Exact shapes only; no URL or token ever comes from a tab. */
   | { type: 'TWITCH_FOLLOWS'; action: 'status' | 'connect' | 'disconnect' }
   /** Also live in this game (★N2): the hub's top 250 in `category`, busiest first, without `login` (the tab's own channel). */
@@ -912,8 +922,9 @@ export type BackgroundResponse =
   | { type: 'AFTERGLOW_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'WALLPAPER_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'WALLPAPER_CITY_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'WALLPAPER_SCENES_SCRIPT'; ok: boolean; buildNote?: string }
   | import('./chatBadges.ts').ChatBadgesReply
-  | { type: 'SUPPORTER_CHAT_BADGE'; ok: boolean; listReceived: boolean; keysPinned?: boolean; nameEffects?: boolean; effect?: number; own?: 'on' | 'off'; login?: string; error?: import('./chatBadges.ts').ChatBadgeActionError }
+  | { type: 'SUPPORTER_CHAT_BADGE'; ok: boolean; listReceived: boolean; keysPinned?: boolean; nameEffects?: boolean; own?: 'on' | 'off'; login?: string; error?: import('./chatBadges.ts').ChatBadgeActionError }
   | { type: 'SUPPORTER_TWITCH_LINK'; ok: boolean; login?: string; error?: import('./chatBadges.ts').TwitchLinkError }
   | { type: 'MOMENT_FRAMES_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'MOMENT_PICTURE'; wants?: import('./momentFramesContract.ts').MomentPictureWant[]; ok?: boolean; vod?: import('./vodPictures.ts').VodPictures | null; frame?: import('../background/vodFrameInject.ts').VodFrame | { error: string } | null }
@@ -927,8 +938,12 @@ export type BackgroundResponse =
   | { type: 'STREAMERS_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'TOP_MORE_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'CLIP_REPLAY'; ok: boolean }
-  | { type: 'CLIP_PRESS_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'AWAY_CARD_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'CHAT_PAGE_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'GLASS_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'LIVE_CARDS_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'THEATRE_CHAT_SCRIPT'; ok: boolean; buildNote?: string }
+  | { type: 'MOTION_SCRIPT'; ok: boolean; buildNote?: string }
   | { type: 'DEVICE_AUTH'; status: DeviceAuthStatus }
   | { type: 'PULSE_DEBUG_LOG'; entries: import('./pulseDebug.ts').PulseDebugEntry[] }
   /** `device`: saved without an account; these rows never leave this browser. */

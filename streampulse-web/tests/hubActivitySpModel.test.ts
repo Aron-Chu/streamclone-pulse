@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { HubActivityPoint } from '../src/lib/publicHub'
-import { bucketMinutes as clientBucketMinutes } from '../src/lib/hubActivitySummary'
+import { bucketMinutes as clientBucketMinutes, summarizeActivity } from '../src/lib/hubActivitySummary'
 import {
-  barTopEmotes,
   barViewerChannels,
   buildHubActivitySpModel,
+  hubActivityGrid,
   hubBucketMinutes,
   pointSpacingMinutes,
-  sortedTopEmotes,
 } from '../src/ui/components/hub/hubActivitySpModel'
+
+it('counts the same hourly intervals as the chart for a week of served data', () => {
+  const points = series(168, 60)
+  const minutes = 7 * 1440
+  const grid = hubActivityGrid(points, minutes, { bucketMinutes: 60 })
+  expect(summarizeActivity(points, minutes, 100, undefined, grid)).toMatchObject({
+    pointCount: 168, expectedBuckets: 168, missingBuckets: 0, bucketMinutes: 60,
+  })
+})
 
 const MIN = 60_000
 /** A clock-aligned bucket end (18:00 UTC is on every 6- and 10-minute grid). */
@@ -100,14 +108,13 @@ describe('buildHubActivitySpModel', () => {
     expect(Number.isNaN(model.data.chat[6]!)).toBe(true)
   })
 
-  it('takes peaks as the max over the served points and sorts a bucket\'s top emotes busiest first', () => {
+  it('takes peaks as the max over the served points', () => {
     const points = series(20, 6, (index) => (index === 12
-      ? { chat: 9_000 * 6, topEmotes: [{ name: 'KEKW', count: 40 }, { name: 'OMEGALUL', count: 3_327 }] }
+      ? { chat: 9_000 * 6 }
       : {}))
     const model = buildHubActivitySpModel(points, 120, { bucketMinutes: 6 })!
     expect(model.peakChat).toMatchObject({ value: 9_000, index: 12, t: points[12]!.t })
     expect(model.peakViewers).toMatchObject({ value: points[19]!.viewers, index: 19, live: 80 })
-    expect(sortedTopEmotes(points[12]).map((emote) => emote.name)).toEqual(['OMEGALUL', 'KEKW'])
   })
 
   it('splits emotes into 7TV and other (emotes − 7TV) per minute', () => {
@@ -131,15 +138,11 @@ describe('buildHubActivitySpModel', () => {
     expect(seventv.sevenTvLowerBound).toBe(true)
   })
 
-  it('sums top emotes and averages live channels over a bar', () => {
+  it('averages live channels over a bar', () => {
     const points = series(4, 6, (index) => ({
-      topEmotes: [{ name: 'KEKW', count: 10 + index }, { name: index % 2 ? 'LUL' : 'Pog', count: 5 }],
       viewerContributors: 70 + index * 2,
     }))
     const model = buildHubActivitySpModel(points, 24, { bucketMinutes: 6 })!
-    const top = barTopEmotes(model, 0, 4, 3)
-    expect(top[0]).toMatchObject({ name: 'KEKW', count: 10 + 11 + 12 + 13 })
-    expect(top.map((emote) => emote.count)).toEqual([46, 10, 10])
     expect(barViewerChannels(model, 0, 4)).toEqual({ live: 73, roster: 100, members: 4 })
   })
 
@@ -165,17 +168,6 @@ describe('buildHubActivitySpModel', () => {
     expect(model.data.emotes[9]).toBe(0)
     expect(model.latest!.index).toBe(9)
     expect(model.latest!.chat).toBe(0)
-  })
-
-  it('keeps a 7TV and a BTTV emote with the same name apart over a bar', () => {
-    const points = series(2, 6, (index) => ({
-      topEmotes: [index === 0 ? { name: 'Hehe', provider: '7tv', count: 30 } : { name: 'Hehe', provider: 'bttv', count: 20 }],
-    }))
-    const model = buildHubActivitySpModel(points, 12, { bucketMinutes: 6 })!
-    expect(barTopEmotes(model, 0, 2, 3)).toEqual([
-      { name: 'Hehe', provider: '7tv', count: 30 },
-      { name: 'Hehe', provider: 'bttv', count: 20 },
-    ])
   })
 
   it('returns null without a closed served bucket', () => {

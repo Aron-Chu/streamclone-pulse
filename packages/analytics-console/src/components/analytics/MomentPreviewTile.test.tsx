@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MomentPreviewTile,
   PREVIEW_PLAYER_LOADS_COPY,
-  PREVIEW_RECORDING_COPY,
   PREVIEW_UNAVAILABLE_COPY,
   previewMissLine,
   previewNoteLines,
@@ -38,7 +37,7 @@ describe('MomentPreviewTile', () => {
     expect(container.querySelector('.mpl-fr')).toBeNull()
     expect(container.querySelector('.mpl-pic')).toBeNull()
     expect(container.querySelector('img')).toBeNull()
-    expect(container.querySelector('.mpl-note')?.textContent).toBe(PREVIEW_RECORDING_COPY)
+    expect(container.querySelector('.mpl-note')).toBeNull()
   })
 
   it("an ended VOD's box says frames aren't available, and box art only with a cover beside it (fix, 10-30, PIC-3)", () => {
@@ -76,9 +75,8 @@ describe('MomentPreviewTile', () => {
 })
 
 describe('previewNoteLines', () => {
-  it("gives the moment player both lines when there is no frame", () => {
+  it("says why an ended stream's picture is missing, and nothing while it records", () => {
     expect(previewNoteLines({ frame: null, subject: 'moment', recording: true, canPlay: true })).toEqual([
-      { text: PREVIEW_RECORDING_COPY, quiet: false },
       { text: PREVIEW_PLAYER_LOADS_COPY, quiet: true },
     ])
     expect(previewNoteLines({ frame: null, subject: 'moment', recording: false, canPlay: false })).toEqual([
@@ -87,14 +85,13 @@ describe('previewNoteLines', () => {
   })
 
   it("says the reel's line, from the page's recording flag (fix, 10-30, PIC-3)", () => {
-    expect(PREVIEW_RECORDING_COPY).toBe('No preview frames while live.')
-    expect(previewMissLine({ recording: true, hasArt: true })).toBe(PREVIEW_RECORDING_COPY)
+    expect(previewMissLine({ recording: true, hasArt: true })).toBeNull()
     expect(previewMissLine({ recording: false, hasArt: false })).toBe("Preview frames aren't available right now.")
     expect(previewMissLine({ hasArt: true })).toBe("Preview frames aren't available right now. Pictures are the game's box art.")
     for (const recording of [true, false]) {
       for (const hasArt of [true, false]) {
         const line = previewMissLine({ recording, hasArt })
-        expect(line).not.toMatch(/for this stream|when the VOD finishes|No preview frame for/)
+        expect(line ?? '').not.toMatch(/for this stream|when the VOD finishes|No preview frame for/)
       }
     }
   })

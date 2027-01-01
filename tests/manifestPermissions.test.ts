@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { ALLOWED_PERMISSIONS, permissionAllowlistForTarget } from '../scripts/extension-permission-allowlists.mjs'
+import { ALLOWED_PERMISSIONS, CONTENT_SCRIPT_MATCHES, permissionAllowlistForTarget } from '../scripts/extension-permission-allowlists.mjs'
 import { TWITCH_SIGNIN_ENABLED } from '../src/shared/twitchSignIn.ts'
+import { isSupportedTwitchUrl } from '../src/shared/twitchUrl.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -39,16 +40,16 @@ const EXPECTED_OPTIONAL_HOST_PERMISSIONS = [
   'http://localhost:8081/*',
   'http://127.0.0.1:8081/*',
 ]
-const EXPECTED_CONTENT_SCRIPT_MATCHES = ['https://*.twitch.tv/*']
+const EXPECTED_CONTENT_SCRIPT_MATCHES = ['https://www.twitch.tv/*', 'https://twitch.tv/*']
 const EXPECTED_WEB_ACCESSIBLE_RESOURCES = [{
   resources: ['content/shadow.css'],
   matches: EXPECTED_CONTENT_SCRIPT_MATCHES,
 }]
-// Chromium builds also frame My Moments, Supporter and In chat in the panel's Settings window:
+// Chromium builds also frame My Moments and Supporter in the panel's Settings window:
 // only on www.twitch.tv, and only at the per-session address a content script knows.
 // Firefox keeps the StreamPulse page button (not checked there yet).
 const EXPECTED_CHROMIUM_WEB_ACCESSIBLE_RESOURCES = [...EXPECTED_WEB_ACCESSIBLE_RESOURCES, {
-  resources: ['window-frame/index.html', 'window-frame/supporter.html', 'window-frame/in-chat.html'],
+  resources: ['window-frame/index.html', 'window-frame/supporter.html'],
   matches: ['https://www.twitch.tv/*'],
   use_dynamic_url: true,
 }]
@@ -110,7 +111,9 @@ describe('manifest targets', () => {
     expect(rootManifest.permissions).toContain('identity')
   })
 
-  it('matches content scripts on HTTPS Twitch only', () => {
+  it('loads the page script only on the Twitch pages Pulse runs on, never on sign-in or other subdomains', () => {
+    expect(CONTENT_SCRIPT_MATCHES).toEqual(EXPECTED_CONTENT_SCRIPT_MATCHES)
+    for (const match of CONTENT_SCRIPT_MATCHES) expect(isSupportedTwitchUrl(match), match).toBe(true)
     for (const name of ['development.json', 'cws.json', 'edge.json', 'firefox.json'] as const) {
       const manifest = loadManifest(name)
       const matches = manifest.content_scripts?.flatMap((entry) => entry.matches ?? []) ?? []

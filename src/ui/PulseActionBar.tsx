@@ -1,6 +1,5 @@
 import { t } from './uiText.ts'
 import type { ReactNode } from 'react'
-import type { ClipPressNote } from '../shared/clipPressContract.ts'
 import { DEFAULT_WEB_ANALYTICS_BASE_URL, buildHubAnalyticsUrl, defaultWebAnalyticsBaseUrlForApi } from '../shared/analyticsLinks.ts'
 import { DISCORD_URL, GITHUB_REPO_URL } from '../shared/siteUrls.ts'
 import { SettingsGearIcon } from './SettingsGearIcon.tsx'
@@ -22,34 +21,18 @@ export interface PulseActionBarProps {
   onMomentsIntent?: () => void
   /** That view is open: the bookmark shows pressed. */
   momentsOpen?: boolean
-  /**
-   * Clip button board (10 Dec), from useClipPress; no Clip button without it. `press` presses Twitch's own
-   * Clip control on the viewer's click, `intent` (hover or focus) starts loading its script, and `note` is
-   * the one line above the bar after a press.
-   */
-  clip?: { note: ClipPressNote | null; press: () => void; intent: () => unknown }
-  /** StreamPulse already knows the channel is offline: the button shows off and says why. */
-  clipOff?: boolean
-  /** 1c-E: the live chart carries the Hub row, so the bar drops its Hub button and Clip gets its word. */
+  /** The header already opens the Hub while the live chart is visible. */
   hubInChart?: boolean
   /** What opens from the bar over the panel, just above it: My Moments. */
   children?: ReactNode
 }
 
-/** Where the Hub link goes, from the bar or from the live chart's foot (1c-E). */
+/** Where the Hub link goes, from the bar or from the panel's own name in the header. */
 export const pulseHubHref = (backendUrl: string): string =>
   buildHubAnalyticsUrl(defaultWebAnalyticsBaseUrlForApi(backendUrl)) ?? `${DEFAULT_WEB_ANALYTICS_BASE_URL}/analytics`
 
-/**
- * Pinned under the Pulse view the way Twitch pins its chat bar: settings and
- * quiet GitHub and Discord icons on the left (then Arrange, on the live panel, and the My
- * Moments bookmark and Clip), the Hub (the
- * bar's one filled button) on the right, unless the live chart carries the Hub row (1c-E). Their look is the shared button set (buttonSet.ts). Discord and the
- * Hub are real links to their pages (D2), so hover shows the address and a
- * middle click opens a background tab.
- */
-export function PulseActionBar({ backendUrl, onOpenSettings, onSettingsIntent, menuOpen = false, onArrange, arranging = false, onMoments, onMomentsIntent, momentsOpen = false, clip, clipOff = false, hubInChart = false, children }: PulseActionBarProps) {
-  const clipNote = clipOff ? { text: 'No live stream to clip', warn: false } : clip?.note
+/* Settings, community links and the viewer's library. The Hub has one entry point. */
+export function PulseActionBar({ backendUrl, onOpenSettings, onSettingsIntent, menuOpen = false, onArrange, arranging = false, onMoments, onMomentsIntent, momentsOpen = false, hubInChart = false, children }: PulseActionBarProps) {
   const hub = pulseHubHref(backendUrl)
   return (
     <div className={`pulse-settings-footer pulse-action-bar${arranging ? ' pulse-arranging' : ''}`}>
@@ -100,17 +83,9 @@ export function PulseActionBar({ backendUrl, onOpenSettings, onSettingsIntent, m
           <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M6 3.5h12v17l-6-4-6 4z" /></svg>
         </button>
       ) : null}
-      {clip ? (
-        // The clapperboard is drawn by the stylesheet, which also shows the word only when no Hub button follows.
-        <button type="button" className="pulse-icon-btn pulse-bar-clip" aria-label={t('Clip the last moment on Twitch')}
-          title={t('Clip the last moment on Twitch · Alt+X')} aria-disabled={clipOff}
-          onClick={clipOff ? undefined : clip.press} onPointerEnter={clip.intent} onFocus={clip.intent}>
-          <span>{t('Clip')}</span>
-        </button>
-      ) : null}
       {hubInChart ? null : (
       <a
-        className="pulse-primary-btn pulse-analytics-hub-cta"
+        className="pulse-icon-btn pulse-analytics-hub-cta"
         data-pulse-hub-cta="true"
         href={hub}
         target="_blank"
@@ -118,13 +93,11 @@ export function PulseActionBar({ backendUrl, onOpenSettings, onSettingsIntent, m
         aria-label={t('Open the Hub')}
         title="Browse full stream history, tracked channels, and deeper analytics"
       >
+        {/* The popup's Hub mark: three bars, on the bar's own glass. */}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19v-6M12 19V5M19 19V9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
         <span>Hub</span>
-        <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
-          <path d="M4 2h6v6M10 2 3 9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
       </a>
       )}
-      {clip ? <p className={`pulse-clip-note${clipNote?.warn ? ' pulse-note-warn' : ''}`} role="status" title={clipNote?.text}>{clipNote?.text}</p> : null}
       {children}
     </div>
   )

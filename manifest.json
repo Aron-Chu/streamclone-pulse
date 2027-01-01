@@ -4,7 +4,7 @@
   "short_name": "StreamPulse",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "action": {
     "default_popup": "popup/index.html",
     "default_title": "StreamPulse"
@@ -16,7 +16,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://*.twitch.tv/*"],
+      "matches": ["https://www.twitch.tv/*", "https://twitch.tv/*"],
       "js": ["content/twitch.js"],
       "run_at": "document_idle"
     }
@@ -24,10 +24,10 @@
   "web_accessible_resources": [
     {
       "resources": ["content/shadow.css"],
-      "matches": ["https://*.twitch.tv/*"]
+      "matches": ["https://www.twitch.tv/*", "https://twitch.tv/*"]
     },
     {
-      "resources": ["window-frame/index.html", "window-frame/supporter.html", "window-frame/in-chat.html"],
+      "resources": ["window-frame/index.html", "window-frame/supporter.html"],
       "matches": ["https://www.twitch.tv/*"],
       "use_dynamic_url": true
     }

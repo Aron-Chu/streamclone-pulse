@@ -2,7 +2,7 @@
 
 Companion to [`requirements.md`](./requirements.md) (R1–R18) and [`tasks.md`](./tasks.md). This is the architecture/decision document: repo strategy, data flow, schema, API contract, how the extension talks to the **streampulse-backend** BFF, what it takes to scale on the **hosted production stack**, edge cases, and performance.
 
-**UI visuals:** [`figma-handoff.md`](./figma-handoff.md) and PNG exports in [`figma/`](./figma/) — use these for implementation parity (Codex-friendly; no Figma MCP required).
+**How it looks:** [`ui-design-guide.md`](./ui-design-guide.md). The Figma pictures in [`figma/`](./figma/) show the July 2026 design and are history.
 
 **Scope of the MVP:** a Twitch-native overlay (Chrome MV3) that reads Pulse from the **streampulse-backend** BFF (hosted default `https://api.streampulse.stream`; local dev opt-in `http://localhost:8081`). Backend stays the source of truth. The extension is thin: detect channel → ask to track → render Pulse → jump/save moments → recap on end. New product features (Moment memory R10, per-signal lanes R11, session recap R12) live in **core Pulse**, surfaced first in the extension.
 
@@ -95,7 +95,7 @@ streamclone-pulse/
       SavedMoments.tsx          # R10
       StreamRecap.tsx           # R12
       states/                   # warming / offline / error (R8)
-    popup/                      # toolbar action (status + open overlay)
+    popup/                      # toolbar action (live picture, chat, open panel)
     options/                    # settings (R6): backend URL, interval, placement, auto-track
     shared/
       messages.ts               # discriminated-union message contracts

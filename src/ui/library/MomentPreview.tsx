@@ -91,9 +91,9 @@ function AroundChart({ context, seconds, clip, aside, onPick }: {
       {values.map((value, index) => value === null ? null : <rect key={index} x={index * BAR + 2} y={BOTTOM - value / max * (BOTTOM - TOP)} width={BAR - 4} height={value / max * (BOTTOM - TOP)} rx="3"
         fill={index === SPAN ? `url(#${gradient})` : '#4c3f86'} data-minute={index - SPAN} />)}
       {clip ? <g className="pl-around-window">
-        <rect x={x(clip.start)} y="2" width={x(clip.start + clip.length) - x(clip.start)} height={BOTTOM - 2} rx="5" fill="rgba(145,70,255,.22)" stroke="#a78bfa" strokeWidth="1.5" />
-        <rect x={x(clip.start) - 3} y={BOTTOM / 2 - 10} width="6" height="20" rx="3" fill="#c4b5fd" />
-        <rect x={x(clip.start + clip.length) - 3} y={BOTTOM / 2 - 10} width="6" height="20" rx="3" fill="#c4b5fd" />
+        <rect x={x(clip.start)} y="2" width={x(clip.start + clip.length) - x(clip.start)} height={BOTTOM - 2} rx="5" fill="rgba(255,255,255,.14)" stroke="#fff" strokeWidth="1.5" />
+        <rect x={x(clip.start) - 3} y={BOTTOM / 2 - 10} width="6" height="20" rx="3" fill="#fff" />
+        <rect x={x(clip.start + clip.length) - 3} y={BOTTOM / 2 - 10} width="6" height="20" rx="3" fill="#fff" />
       </g> : null}
       <line x1={momentX} x2={momentX} y1="0" y2={BOTTOM} stroke="#ff4f8b" strokeWidth="1.2" strokeDasharray="3 2" />
       {[-SPAN, 0, SPAN].map(offset => <text key={offset} x={(offset + SPAN + 0.5) * BAR} y={H} textAnchor="middle">{offset > 0 ? `+${offset}` : offset < 0 ? `−${-offset}` : '0'}</text>)}

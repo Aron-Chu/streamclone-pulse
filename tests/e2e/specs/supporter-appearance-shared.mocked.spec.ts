@@ -72,19 +72,16 @@ test('Twitch tabs share one Supporter read; settings still reads fresh', async (
   expect(fresh).toMatchObject({ type: 'SUPPORTER_ENTITLEMENT', entitlement: { state: 'ready', status: 'active' } })
   await expect.poll(() => reads).toBeGreaterThanOrEqual(2)
   const studio = settings.locator('.pulse-supporter-studio')
-  await expect(studio).toContainText('Try looks in the preview. Equip look saves them.')
-  // The preview is the banner's mini panel (A, 1 Dec), wearing the member's own look.
-  await expect(settings.locator('[data-supporter-sample] .pulse-supporter-preview')).toHaveAttribute('data-supporter-preview', 'own')
+  // The page's one preview wears the member's own look.
+  await expect(settings.locator('.pulse-supporter-preview')).toHaveCount(1)
+  await expect(settings.locator('.pulse-supporter-preview')).toHaveAttribute('data-supporter-preview', 'own')
+  await studio.getByRole('button', { name: /^Fine-tune/ }).click()
   await expect(studio.getByRole('group', { name: 'Motion', exact: true })).toBeVisible()
-  // Nothing to equip once the draft matches what is worn. The member wears Halo with Calm, which is no starter
-  // look, so no tile says Equipped (the Paint row that named the paint went on 10 Dec, ★P1); the preview wears Halo.
-  await expect(studio.getByRole('radio', { name: /Equipped/ })).toHaveCount(0)
-  // The line under the tiles names the look in use instead.
-  await expect(studio.locator('[data-supporter-equipped-look]')).toHaveText(/^Equipped: Halo · Calm · /)
-  await expect(studio.locator('[data-preview-finish]')).toHaveAttribute('data-preview-finish', 'halo')
+  // Nothing to put on once the draft matches what is worn: the button says so. The member wears Halo (Rose).
+  await expect(studio.getByRole('button', { name: 'On Twitch now', exact: true })).toHaveAttribute('aria-disabled', 'true')
+  await expect(studio).toHaveAttribute('data-preview-finish', 'halo')
   await expect(studio.getByRole('checkbox', { name: 'Header light', exact: true })).toBeVisible()
   await expect(studio.getByRole('group', { name: 'Wave', exact: true })).toHaveCount(0)
   await expect(studio.getByRole('group', { name: 'Sheen', exact: true })).toHaveCount(0)
-  await expect(studio.getByRole('button', { name: 'Equip look', exact: true })).toHaveCount(0)
-  await expect(studio.locator('.pulse-account-link-actions')).toHaveCount(0)
+  await expect(studio.getByRole('button', { name: 'Use on Twitch', exact: true })).toHaveCount(0)
 })

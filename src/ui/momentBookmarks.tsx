@@ -6,7 +6,7 @@ import type { CreatePulseBookmarkInput, PulseBookmark } from '../shared/messages
 import { TWITCH_SIGNIN_ENABLED } from '../shared/twitchSignIn.ts'
 import { useFocusReturn } from './useFocusReturn.ts'
 import { EXITING, useExitPresence } from './useExitPresence.ts'
-import { keptVodOriginDelta } from '../shared/vodOriginAlignment.ts'
+import { keptVodOriginDelta, resolveVodOriginAlignment } from '../shared/vodOriginAlignment.ts'
 import type { KeptGame } from '../shared/keptGame.ts'
 import { ReviewRequest } from './ReviewRequest.tsx'
 
@@ -68,14 +68,19 @@ interface MomentBookmarksValue {
   canSave: boolean
   /** How many saves this panel's stream or replay has (the top's Your saves widget). */
   saved: number
-  clipReplay: (offset: number) => void
+  replay: {
+    id?: string
+    find: () => Promise<string | null>
+    delta: number
+    open: (id: string, seconds: number) => Promise<void>
+  }
   busy: boolean
   savedFor: (target: Pick<BookmarkTarget, 'kind' | 'offsetSeconds'>) => PulseBookmark | undefined
   /** Saves the target, or removes the save it shows. */
   toggle: (target: BookmarkTarget) => void
   toast: BookmarkToast | null
   dismissToast: () => void
-  openSettings: (section: 'moments' | 'moments-history' | 'supporter') => void
+  openSettings: (section: 'moments' | 'moments-history' | 'account') => void
 }
 
 const MomentBookmarksContext = createContext<MomentBookmarksValue | null>(null)
@@ -331,7 +336,7 @@ export function MomentBookmarksProvider({ login, streamId, vodId, vodOriginDelta
     } while (cursor)
 
     // Without an archive id the save still goes through, stream-only.
-    const archiveId = validVodId ?? (streamId && resolveRef.current ? await resolveRef.current().catch(() => null) : null)
+    const archiveId = validVodId ?? await replay.find()
     if (current !== generation.current) return
     const saveVodId = archiveId && /^\d+$/.test(archiveId) ? archiveId : undefined
     const saved = await create({ login, streamId, ...(saveVodId ? { vodId: saveVodId } : {}), offsetSeconds: offset,
@@ -342,24 +347,36 @@ export function MomentBookmarksProvider({ login, streamId, vodId, vodOriginDelta
     show({ text, undo: () => void unsave(saved.item, true) })
   })
 
+  // Card and action share one match and one clock. A changed stream replaces
+  // this value, so a slow answer cannot arm a button for a previous selection.
+  const replay = useMemo<MomentBookmarksValue['replay']>(() => {
+    let match: Promise<string | null> | undefined
+    return {
+      id: validVodId,
+      find: async () => {
+        if (!streamId || vodId || !resolveRef.current) return null
+        // Save can reuse a pending or confirmed match. A missing replay may
+        // still appear later, so never keep a failed lookup.
+        return match ??= resolveRef.current().catch(() => null).then(id => {
+          if (id && /^[1-9]\d{0,19}$/.test(id)) return id
+          match = undefined
+          return null
+        })
+      },
+      delta: validVodId ? vodOriginDeltaSeconds ?? 0 : 0,
+      open: async (id, seconds) => {
+        const current = generation.current
+        const reply = await sendBackgroundMessage({ type: 'CLIP_REPLAY', login, vodId: id, seconds }).catch(() => null)
+        if (current === generation.current && !(reply && 'ok' in reply && reply.ok)) show({ text: t('Could not confirm the Twitch clip editor.'), tone: 'error' })
+      },
+    }
+  }, [login, streamId, validVodId, vodId, vodOriginDeltaSeconds])
+
   const scoped = items.filter(inContext)
   const value = useMemo<MomentBookmarksValue>(() => ({
     canSave,
     saved: scoped.length,
-    // The bar's Clip button acts on current playback. For a historical selection
-    // only open its own archive, never the live edge or a different stream.
-    clipReplay: async offset => {
-      const current = generation.current
-      const id = validVodId ?? (streamId && resolveRef.current ? await resolveRef.current().catch(() => null) : null)
-      if (current !== generation.current) return
-      const delta = validVodId ? deltaRef.current ?? 0 : 0
-      if (!id || !/^\d+$/.test(id) || !Number.isFinite(offset) || (delta !== 0 && !keptVodOriginDelta(delta)) || offset < delta) {
-        show({ text: 'No replay for this moment.', tone: 'error' })
-        return
-      }
-      const reply = await sendBackgroundMessage({ type: 'CLIP_REPLAY', login, vodId: id, seconds: Math.floor(offset - delta) }).catch(() => null)
-      if (current === generation.current && !(reply && 'ok' in reply && reply.ok)) show({ text: 'Could not open the clip editor.', tone: 'error' })
-    },
+    replay,
     busy,
     savedFor: target => matchBookmark(scoped, target, momentOffsets),
     toggle: target => {
@@ -376,12 +393,55 @@ export function MomentBookmarksProvider({ login, streamId, vodId, vodOriginDelta
         : { text: 'Could not open settings. Try again.', tone: 'error' }))
     },
     // The handlers read refs, or what these change with.
-  }), [items, busy, toast, canSave, momentOffsets, login, streamId, validVodId])
+  }), [items, busy, toast, canSave, momentOffsets, login, streamId, validVodId, replay])
 
   return <MomentBookmarksContext.Provider value={value}>
     {children}
     {reviewShown ? <ReviewRequest leaving={reviewLeaving} onDismiss={() => setReviewRequested(false)} /> : null}
   </MomentBookmarksContext.Provider>
+}
+
+/** Only mounted for a selected card. Discovery never opens a tab or sends a watch. */
+export function SelectedReplayClip({ replay, offset, about }: { replay: MomentBookmarksValue['replay']; offset: number; about?: boolean }) {
+  const [match, setMatch] = useState<{ replay: typeof replay; id: string | null }>()
+  const [opening, setOpening] = useState(false)
+  useEffect(() => {
+    if (replay.id) return
+    let active = true
+    void replay.find().catch(() => null).then(id => { if (active) setMatch({ replay, id }) })
+    return () => { active = false }
+  }, [replay])
+  const id = replay.id ?? (match?.replay === replay ? match.id : undefined)
+  const alignment = resolveVodOriginAlignment(replay.delta)
+  const seconds = alignment.kind === 'aligned' ? Math.floor(offset - alignment.originDeltaSeconds) : -1
+  const time = formatMomentOffset(seconds)
+  const hint = t(about ? 'Opens replay at about {time} in a new tab' : 'Opens replay at {time} in a new tab').replace('{time}', time)
+  const face = <>
+    {t('Clip')}
+    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 9 9 3M3 3h6v6" /></svg>
+  </>
+  return (
+    <div className="pulse-replay-action">
+      {id === undefined ? <>
+        {/* Clip's place is kept while its replay is looked up, so nothing in the row moves. */}
+        <span className="pulse-action-chip pulse-sel-clip" aria-hidden="true" data-pending="true">{face}</span>
+        <span className="pulse-sr-only" role="status">{t('Checking for a replay…')}</span>
+      </>
+        : !id || !/^[1-9]\d{0,19}$/.test(id) || !Number.isSafeInteger(seconds) || seconds < 0
+          ? <span role="status">{t('Can’t clip this moment.')}</span>
+          // Where it opens is in the button's name and title; the arrow says it leaves the page.
+          : <button type="button" className="pulse-action-chip pulse-sel-clip" data-moment-inspector-action="clip"
+              aria-label={t('Clip on Twitch') + ' · ' + hint} title={hint} aria-busy={opening} aria-disabled={opening}
+              onClick={event => {
+                event.stopPropagation()
+                if (opening) return
+                setOpening(true)
+                void replay.open(id, seconds).finally(() => setOpening(false))
+              }}>
+              {face}
+            </button>}
+    </div>
+  )
 }
 
 /** The bookmark mark: an outline to save, filled once saved. */
@@ -457,7 +517,7 @@ export function MomentBookmarkToast() {
           {toast.reload ? (
             <button type="button" data-bookmark-toast-action="reload" onClick={() => window.location.reload()}>{t('Reload page')}</button>
           ) : toast.connect ? (
-            <button type="button" data-moment-action="connect-account" onClick={() => bookmarks.openSettings('supporter')}>
+            <button type="button" data-moment-action="connect-account" onClick={() => bookmarks.openSettings('account')}>
               {TWITCH_SIGNIN_ENABLED ? 'Connect' : 'Settings'}
             </button>
           ) : (

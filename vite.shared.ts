@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import type { Plugin, UserConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { resolveExtensionTarget, resolveTwitchSignInStage } from './scripts/extension-target.mjs'
+import { hasTwitchFollows, resolveExtensionTarget, resolveTwitchSignInStage } from './scripts/extension-target.mjs'
 import { loadExtensionReleasePreview } from './scripts/release-preview.ts'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
@@ -172,6 +172,7 @@ export function hostedChunkConfig({ entry, fileName, name, contract, plugins = [
       __EXTENSION_BUILD_ID__: JSON.stringify(extensionBuildId),
       __EXTENSION_RELEASE_PREVIEW__: JSON.stringify(extensionReleasePreview),
       __TWITCH_SIGNIN_STAGE__: JSON.stringify(resolveTwitchSignInStage(extensionTarget)),
+      __TWITCH_FOLLOWS_BUILD__: JSON.stringify(hasTwitchFollows()),
     },
     build: {
       minify: 'terser',
@@ -189,6 +190,8 @@ export function hostedChunkConfig({ entry, fileName, name, contract, plugins = [
           ...sharedOutput,
           entryFileNames: fileName,
           format: 'iife',
+          // Does nothing in a tab that reloaded after the ask: the content script there hasn't set the host yet, and it asks again.
+          banner: `globalThis.${contract.host}&&`,
           inlineDynamicImports: true,
           name,
           globals: Object.fromEntries(

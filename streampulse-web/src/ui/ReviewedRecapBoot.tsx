@@ -2,9 +2,13 @@ import { createContext, useLayoutEffect, useRef, useState, type ReactNode } from
 import { useLocation } from 'react-router-dom'
 import reviewedMetadata from '../generated/recap-page-metadata.json'
 import { resolvePageMetadata } from '../lib/pageMetadata'
+import { showLocalDays } from '../lib/localDay'
+import { keepUsualSummaryLocal } from '../lib/usualSummary'
 import { placeServedNodes, prerenderedRecapNodes } from './reviewedRecapTemplate'
 
 export const PlacedInPage = createContext<(placed: boolean) => void>(() => {})
+/** True while the document's own summary shows above the page that is loading. */
+export const BootRecapShown = createContext(false)
 
 /**
  * Reads the prerendered reviewed summary from the document's inert template when it matches
@@ -33,9 +37,19 @@ export function ServedSummary({ canonicalPath, html }: { canonicalPath: string; 
   const nodes = prerenderedRecapNodes(canonicalPath)
   const host = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (nodes && host.current) placeServedNodes(host.current, nodes)
-  }, [nodes])
-  return nodes ? <div key="served" ref={host} /> : <div key="html" dangerouslySetInnerHTML={{ __html: html }} />
+    if (!host.current) return undefined
+    if (nodes) placeServedNodes(host.current, nodes)
+    showLocalDays(host.current)
+    // Only recap pages need the player, and until it is here a play link opens Twitch.
+    const summary = host.current
+    let stopPlayer: (() => void) | undefined
+    let gone = false
+    void import('./recapShowPlayer').then(({ playRecapHere }) => { if (!gone) stopPlayer = playRecapHere(summary) }, () => {})
+    // Before the paint, so the reader never sees the reference clock change to their own.
+    const stopClock = keepUsualSummaryLocal(host.current)
+    return () => { gone = true; stopPlayer?.(); stopClock?.() }
+  }, [nodes, html])
+  return nodes ? <div key="served" ref={host} /> : <div key="html" ref={host} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 /**
@@ -50,6 +64,6 @@ export function ReviewedRecapBoot({ children }: { children: ReactNode }) {
     {boot ? <section aria-label="Reviewed reaction summary" data-reviewed-recap-mounted>
       <ServedSummary canonicalPath={boot.canonicalPath} html={boot.html} />
     </section> : null}
-    {children}
+    <BootRecapShown.Provider value={boot !== null}>{children}</BootRecapShown.Provider>
   </PlacedInPage.Provider>
 }

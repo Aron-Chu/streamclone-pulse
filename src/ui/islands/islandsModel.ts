@@ -57,6 +57,19 @@ export function usualTone(ratio: number): UsualTone {
   return shown >= 1.2 ? 'up' : shown <= 0.8 ? 'down' : 'level'
 }
 
+const DAY = 24 * 60
+/**
+ * The middle start time, the short way round the clock: 11:50 PM and 12:10 AM sit 20 minutes apart, so a
+ * midnight streamer's middle is midnight, not noon.
+ */
+export function usualStart(minutes: readonly number[]): number | null {
+  if (!minutes.length) return null
+  const apart = (minute: number, from: number) => ((minute - from + DAY * 1.5) % DAY) - DAY / 2
+  const total = (from: number) => minutes.reduce((sum, minute) => sum + Math.abs(apart(minute, from)), 0)
+  const centre = minutes.reduce((best, minute) => (total(minute) < total(best) ? minute : best))
+  return (centre + median(minutes.map(minute => apart(minute, centre)))! + DAY) % DAY
+}
+
 export function median(values: readonly number[]): number | null {
   if (!values.length) return null
   const sorted = [...values].sort((a, b) => a - b)
@@ -281,7 +294,7 @@ export function streamCalendar(streams: readonly CalendarStream[], now: Date): S
       if (usualDays.includes(weekday(day))) nextLikely = day
     }
   }
-  const middle = median(starts)
+  const middle = usualStart(starts)
   const days: CalendarDay[] = []
   let maxHours = 0
   for (let index = 0; index < cells; index += 1) {
@@ -305,7 +318,7 @@ export function streamCalendar(streams: readonly CalendarStream[], now: Date): S
     hours: total,
     maxHours,
     usualDays,
-    usualStartMinutes: usualDays.length && middle != null ? (Math.round(middle / 30) * 30) % (24 * 60) : null,
+    usualStartMinutes: usualDays.length && middle != null ? (Math.round(middle / 30) * 30) % DAY : null,
     nextLikely,
   }
 }

@@ -112,7 +112,7 @@ describe('the StreamPulse page title bar', () => {
     // No Test while disconnected; it could never pass.
     expect([...bar.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Reload page'])
     expect(bar.querySelector('[data-sw-reload]')?.getAttribute('aria-describedby')).toBe(line.id)
-    // Account & Supporter and My Moments still work on this device, so the page keeps its sections.
+    // Supporter and My Moments still work on this device, so the page keeps its sections.
     expect(host.querySelector('.pulse-sw-body [role="tablist"]')).not.toBeNull()
     expect(host.querySelector('.pulse-sw-gone')).toBeNull()
   })

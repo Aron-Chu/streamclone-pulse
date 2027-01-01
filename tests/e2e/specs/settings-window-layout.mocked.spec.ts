@@ -2,9 +2,9 @@ import { test, expect } from '../helpers/testFixtures.ts'
 import { openTwitchChannel } from '../helpers/mockTwitch.ts'
 import { waitForPulseRoot } from '../helpers/assertions.ts'
 
-// After the gap, My Moments: our own page framed in the window (board settings-roomy, A-lite).
-// In chat sits beside Supporter, with its New tag (board widgets-clip round 2, 7A).
-const SECTIONS = ['Supporter', 'In chat New', 'Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'My Moments']
+const SIGN_IN = ['tester', 'public'].includes(process.env.PULSE_EXTENSION_TWITCH_SIGNIN ?? '')
+// After the gap, our own pages framed in the window: My Moments (board settings-roomy, A-lite) and, with Twitch sign-in built, Account.
+const SECTIONS = ['Supporter', 'Panel', 'Chart', 'While you watch', 'Chat', 'Privacy & data', 'Updates & help', 'My Moments', ...(SIGN_IN ? ['Account'] : [])]
 
 test('the gear opens the Settings window beside the panel, on Panel with the panel lit, and Esc closes it to the gear', async ({ extension, prepare }, info) => {
   await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
@@ -47,9 +47,9 @@ test('the gear opens the Settings window beside the panel, on Panel with the pan
     const box = (await box0.boundingBox())!
     const shell = (await panel.boundingBox())!
     if (shell.x - 12 - 16 >= 600) {
-      // ★1B: beside the panel, 12 px from it, at most 820 wide.
+      // ★1B: beside the panel, 12 px from it, at most 912 wide.
       expect(Math.abs(box.x + box.width + 12 - shell.x), `beside the panel at ${width}`).toBeLessThanOrEqual(2)
-      expect(box.width).toBeLessThanOrEqual(820)
+      expect(box.width).toBeLessThanOrEqual(912)
     } else {
       // Centred in the visible width: Linux keeps a classic scrollbar beside the page.
       const visibleWidth = await page.evaluate(() => document.documentElement.clientWidth)
@@ -96,8 +96,8 @@ test('search finds a setting; the first Esc empties it, the next closes the wind
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
   const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
   const search = win.getByRole('searchbox', { name: 'Search settings' })
-  for (const name of ['Chart', 'Chat', 'Privacy & data', 'Updates & help', 'In chat', 'Supporter']) {
-    const tab = win.getByRole('tab', { name: name === 'In chat' ? 'In chat New' : name, exact: true })
+  for (const name of ['Chart', 'Chat', 'Privacy & data', 'Updates & help', 'Supporter']) {
+    const tab = win.getByRole('tab', { name, exact: true })
     await expect(tab).toBeVisible()
     await search.fill(name.toLowerCase())
     await expect(win.locator('.pulse-sw-hit').first()).toContainText(name)
@@ -182,20 +182,67 @@ test('the window is modal: keys stay in it, Twitch’s page can’t be reached, 
   expect(await heard()).toContain('keydown:f')
 })
 
-test('page-only rows open the StreamPulse page in a new tab', async ({ extension, prepare }) => {
+test('Supporter, My Moments and Account are tabs with no link out, and a page-only row opens the StreamPulse page in a new tab', async ({ extension, prepare }) => {
   await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
   await openTwitchChannel(extension.page)
   await waitForPulseRoot(extension.page)
   const root = extension.page.locator('#streamclone-pulse-root')
   await root.getByRole('button', { name: 'Open settings', exact: true }).click()
   const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
-  // My Moments is a tab now; Account & Supporter is the one page link left.
-  await expect(win.locator('[data-settings-host-cta]')).toHaveCount(1)
-  const opened = extension.context.waitForEvent('page')
-  // Its name follows the build's Twitch sign-in stage.
-  await win.getByRole('button', { name: /Account & (Supporter|sign-in)/ }).click()
-  const account = await opened
-  await account.waitForLoadState('domcontentloaded')
-  expect(account.url()).toContain('options/index.html#supporter')
-  await account.close()
+  await expect(win.locator('nav [data-settings-host-cta]')).toHaveCount(0)
+  await expect(win.getByText('On the StreamPulse page', { exact: true })).toHaveCount(0)
+  await win.getByRole('tab', { name: 'Updates & help', exact: true }).click()
+  await expect(win.getByRole('link', { name: /^All release notes/ })).toHaveAttribute('href', 'https://streampulse.stream/changelog')
+})
+
+test('Chat over Twitch: the page loads in the window, a frame plays in your line, and it fits a narrow window', async ({ extension, prepare }, info) => {
+  await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  await openTwitchChannel(extension.page)
+  await waitForPulseRoot(extension.page)
+  const page = extension.page
+  const root = page.locator('#streamclone-pulse-root')
+  await root.getByRole('button', { name: 'Open settings', exact: true }).click()
+  const win = root.getByRole('dialog', { name: 'StreamPulse settings' })
+  await win.getByRole('tab', { name: 'Chat', exact: true }).click()
+  await expect(win.locator('.pulse-cp-tile')).toHaveCount(20)
+  await win.getByRole('radio', { name: /^Fire/ }).click()
+  await expect(win.locator('.pulse-cp-chat .pulse-cp-line').last()).toHaveAttribute('data-sp-fx-a', 'fire')
+  await expect(win.getByLabel('Prefix', { exact: true })).toHaveValue('gold:wave:fire: ')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(() => win.locator('[data-chat-page]').evaluate(el => {
+      const page = el.parentElement!
+      return page.scrollWidth - page.clientWidth
+    })).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: info.outputPath(`chat-over-twitch-${width}.png`), animations: 'disabled' })
+  }
+})
+
+// 320 px is also what a 1280 px window is at 400% zoom. Spanish has some of the longest labels.
+for (const language of ['en', 'es']) test(`Every Settings page fits a narrow window (${language})`, async ({ extension, prepare }) => {
+  await prepare({ scenario: 'live-ready', twitchKind: 'live', storage: { overlayPlacement: 'sidebar', sidebarTab: 'pulse', overlayMode: 'expanded' } })
+  await openTwitchChannel(extension.page)
+  await waitForPulseRoot(extension.page)
+  const page = extension.page
+  const root = page.locator('#streamclone-pulse-root')
+  await root.getByRole('button', { name: 'Open settings', exact: true }).click()
+  await extension.serviceWorker.evaluate(uiLanguage => chrome.storage.sync.set({ uiLanguage }), language)
+  const win = root.locator('.pulse-sw')
+  await expect(win.getByRole('tab').nth(1)).toHaveText('Panel')
+  await expect(win.getByRole('tab').nth(2)).toHaveText(language === 'es' ? 'Gráfico' : 'Chart')
+  // Supporter to Updates & help; after them come framed pages with layouts of their own.
+  for (let tab = 0; tab < 7; tab++) {
+    await win.getByRole('tab').nth(tab).click()
+    await expect(win.getByRole('tab').nth(tab)).toHaveAttribute('aria-selected', 'true')
+    if (tab === 4) await expect(win.locator('.pulse-cp-tile')).toHaveCount(20)
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect.poll(() => win.locator('.pulse-sw-page').evaluate(el => [
+        ...(el.scrollWidth > el.clientWidth ? [`the page scrolls sideways by ${el.scrollWidth - el.clientWidth}`] : []),
+        ...[...el.querySelectorAll<HTMLElement>('.pulse-sw-card button')]
+          .filter(button => button.getBoundingClientRect().right > button.closest('.pulse-sw-card')!.getBoundingClientRect().right + 0.5)
+          .map(button => `"${button.textContent}" runs past its card`),
+      ]), `tab ${tab} at ${width}`).toEqual([])
+    }
+  }
 })

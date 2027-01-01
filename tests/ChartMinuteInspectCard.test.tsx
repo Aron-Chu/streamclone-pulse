@@ -118,7 +118,8 @@ describe('ChartMinuteInspectCard', () => {
 
     const card = container.querySelector<HTMLElement>('[data-chart-minute-card="true"]')
     expect(card?.classList.contains('pulse-sel')).toBe(true)
-    expect(panelRule('pulse-sel')).toContain(' background: rgba(255, 255, 255, 0.025);')
+    expect(panelRule('pulse-sel')).toContain(' background: rgba(255, 255, 255, 0.045);')
+    expect(panelRule('pulse-sel')).toContain(' border: 1px solid transparent;')
     expect(panelRule('pulse-sel')).not.toContain('gradient')
     expect(panelRule('pulse-sel')).not.toContain('height')
     expect(card?.style.background).toBe('')
@@ -279,5 +280,30 @@ describe('ChartMinuteInspectCard', () => {
     expect(buttons.some(button => button.textContent?.includes('Jump in player'))).toBe(true)
     expect(buttons.some(button => button.textContent?.includes('Hub'))).toBe(true)
     expect(buttons.some(button => button.textContent === 'Bookmark')).toBe(false)
+  })
+
+  it('gives a Just Chatting minute with no emotes its box art, so the card never opens empty', () => {
+    const views: Array<{ art?: string; emote?: string }> = []
+    const page = globalThis as { __pulseMomentFrames?: unknown }
+    page.__pulseMomentFrames = { mount: (_host: HTMLElement, view: { art?: string; emote?: string }) => { views.push(view); return () => undefined } }
+    try {
+      container = document.createElement('div')
+      document.body.appendChild(container)
+      root = createRoot(container)
+      act(() => {
+        root?.render(
+          <ChartMinuteInspectCard
+            rollup={{ offsetSeconds: 966, chatCount: 10, sevenTvEmoteCount: 0, totalEmoteCount: 0, viewerCount: 194, topEmotes: [] }}
+            backendUrl="https://api.streampulse.stream"
+            jumpLabel="Jump in player"
+            games={[{ gameName: 'Just Chatting', categoryId: '509658', offsetSeconds: 0, durationSeconds: 1_400 }]}
+          />,
+        )
+      })
+      expect(views.at(-1)?.art).toContain('/ttv-boxart/509658')
+      expect(views.at(-1)?.emote).toBeUndefined()
+    } finally {
+      delete page.__pulseMomentFrames
+    }
   })
 })

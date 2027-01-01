@@ -142,14 +142,27 @@ describe('Moment pictures from the backend', () => {
     expect(list.hasAttribute('data-pmf-pictures')).toBe(false)
     unmount()
 
-    // A card with nothing to stand in for the moment stays empty: no "No picture" line.
-    const card = cardHost()
-    const unmountCard = api.mount(card, CARD, AT)
+    // A list where no moment has art or an emote opens its cards without a picture's place.
+    const bare = cardHost()
+    const unmountBare = api.mount(bare, CARD, AT)
     await load(PICTURE, 'error')
-    expect(card.childElementCount).toBe(0)
-    expect(card.hasAttribute('data-top')).toBe(false)
-    expect(card.textContent).toBe('')
+    expect(bare.childElementCount).toBe(0)
+    expect(bare.hasAttribute('data-top')).toBe(false)
+    unmountBare()
+
+    // Where the others have one, a card keeps the place with a plain stand-in, before and after the failure.
+    const card = cardHost()
+    const unmountCard = api.mount(card, { ...CARD, hold: true }, AT)
+    const place = card.querySelector('.pmf-pic')
+    expect(place).not.toBeNull()
+    expect(card.hasAttribute('data-top')).toBe(true)
+    await load(PICTURE, 'error')
+    expect(card.querySelector('.pmf-pic')).toBe(place)
+    expect(card.hasAttribute('data-top')).toBe(true)
+    expect(card.querySelector('img')).toBeNull()
+    expect(card.textContent).toBe('No picture yet')
     unmountCard()
+    expect(card.childElementCount).toBe(0)
   })
 
   it('shows a loaded picture as the card top, and a mount that names no stream reuses the last one', async () => {
@@ -161,6 +174,8 @@ describe('Moment pictures from the backend', () => {
     expect(figure.getAttribute('role')).toBe('img')
     expect(figure.getAttribute('aria-label')).toBe('Picture at 0:50:49: Twitch preview')
     expect(figure.querySelector('img')!.getAttribute('src')).toBe(PICTURE)
+    // A plain <img> would send whatever cookie the browser holds for the API's host.
+    expect(figure.querySelector('img')!.crossOrigin).toBe('anonymous')
     expect(figure.querySelector('.pmf-chip')!.textContent).toBe('Twitch preview')
     expect(card.hasAttribute('data-top')).toBe(true)
 
@@ -320,7 +335,7 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
     }
   })
 
-  it('opens a card with no picture on blurred box art, else on the emote, and a row on neither', async () => {
+  it('opens a card with no picture on blurred box art, else on the emote, and a row never on the art', async () => {
     const noStream: MomentPictureAt = { api: 'https://api.streampulse.stream', key: null }
     const card = cardHost()
     const unmountArt = api.mount(card, { ...CARD, art: ART, emote: EMOTE }, noStream)
@@ -338,13 +353,17 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
     expect(card.querySelector('.pmf-chip')!.textContent).toBe('No picture yet · chat’s top emote')
     unmountEmote()
 
-    // Neither loads: the stand-in goes, and the card has no top.
+    // Neither loads: a plain stand-in keeps the place, so the card is as tall as
+    // the others and never collapses under the pointer.
     const unmountNone = api.mount(card, { ...CARD, art: ART, emote: EMOTE }, noStream)
     expect(card.hasAttribute('data-top')).toBe(true)
     await load(ART, 'error')
     await load(EMOTE, 'error')
-    expect(card.hasAttribute('data-top')).toBe(false)
-    expect(card.childElementCount).toBe(0)
+    expect(card.hasAttribute('data-top')).toBe(true)
+    expect(card.childElementCount).toBe(1)
+    expect(card.querySelector('.pmf-chip')!.textContent).toBe('No picture yet')
+    expect(card.querySelector('img, .pmf-art, .pmf-box')).toBeNull()
+    expect(card.querySelector('.pmf-pic')!.getAttribute('aria-label')).toContain(': No picture yet')
     unmountNone()
 
     const { host } = thumbHost()
@@ -354,6 +373,34 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
     expect(images.slice(before).some(image => image.getAttribute('src') === ART)).toBe(false)
     expect(host.hasAttribute('data-has')).toBe(false)
     unmountThumb()
+  })
+
+  it('fills a row with its moment’s emote only once every picture failed, and says it is not a picture', async () => {
+    const { host, list } = thumbHost()
+    const unmount = api.mount(host, { ...THUMB, emote: EMOTE }, AT)
+    await settle()
+    expect(requested(EMOTE)).toBeUndefined()
+    await load(PICTURE, 'error')
+    expect(host.querySelector('img')).toBeNull()
+    await load(EMOTE)
+    expect(host.querySelector('img.pmf-big')!.getAttribute('src')).toBe(EMOTE)
+    expect(host.hasAttribute('data-emote')).toBe(true)
+    expect(host.hasAttribute('data-has')).toBe(false)
+    expect(host.title).toMatch(/^No picture/)
+    expect(list.hasAttribute('data-pmf-pictures')).toBe(false)
+    // Pictures off takes it down too; the row's small emote is back.
+    setPictures(false)
+    expect(host.querySelector('img')).toBeNull()
+    expect(host.hasAttribute('data-emote')).toBe(false)
+    setPictures(true)
+    unmount()
+
+    const { host: pictured } = thumbHost()
+    const unmountPictured = api.mount(pictured, { ...THUMB, emote: EMOTE }, AT)
+    await load()
+    expect(pictured.hasAttribute('data-has')).toBe(true)
+    expect(pictured.hasAttribute('data-emote')).toBe(false)
+    unmountPictured()
   })
 })
 

@@ -13,7 +13,8 @@ export const PULSE_HOST_Z_INDEX = 3999
 export const overlayBaseStyles = `
   :host {
     display: block;
-    font-family: ${theme.font};
+    /* Twitch resets every div to 'font: inherit', and a page's rule beats :host. */
+    font-family: ${theme.font} !important;
     color: ${theme.textPrimary};
     pointer-events: none;
     position: fixed;

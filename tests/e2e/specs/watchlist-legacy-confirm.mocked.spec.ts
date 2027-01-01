@@ -6,6 +6,8 @@ import {
   EXTENSION_DIST_DIR,
   EXTENSION_MANIFEST_PATH,
   extensionIdFromWorker,
+  loadsExtensionViaCdp,
+  loadUnpackedExtensionViaCdp,
   waitForExtensionServiceWorker,
 } from '../helpers/extensionContext.ts'
 
@@ -45,14 +47,17 @@ async function launchDisposableBrowser(userDataDir: string, fixture: LocalBacken
   const headless = process.env.PULSE_EXTENSION_HEADLESS === '1'
   const browserChannel = process.env.PULSE_EXTENSION_BROWSER_CHANNEL?.trim() || undefined
   const browserExecutablePath = process.env.PULSE_EXTENSION_BROWSER_EXECUTABLE_PATH?.trim() || undefined
+  const loadViaCdp = loadsExtensionViaCdp(browserChannel, browserExecutablePath)
 
   const context = await chromium.launchPersistentContext(userDataDir, {
     channel: browserExecutablePath ? undefined : browserChannel,
     executablePath: browserExecutablePath,
     headless,
+    ignoreDefaultArgs: loadViaCdp ? ['--disable-extensions'] : undefined,
     args: [
-      `--disable-extensions-except=${EXTENSION_DIST_DIR}`,
-      `--load-extension=${EXTENSION_DIST_DIR}`,
+      ...(loadViaCdp
+        ? ['--enable-unsafe-extension-debugging']
+        : [`--disable-extensions-except=${EXTENSION_DIST_DIR}`, `--load-extension=${EXTENSION_DIST_DIR}`]),
       '--disable-blink-features=AutomationControlled',
       '--host-resolver-rules=MAP * ~NOTFOUND',
     ],
@@ -137,6 +142,7 @@ async function launchDisposableBrowser(userDataDir: string, fixture: LocalBacken
 
   let serviceWorker: Worker
   try {
+    if (loadViaCdp) await loadUnpackedExtensionViaCdp(context)
     serviceWorker = await waitForExtensionServiceWorker(context)
   } catch (error) {
     // The caller never gets this context, so close it here; a running Chromium keeps its

@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WALLPAPER_REPAINT_EVENT, type WallpaperApi } from '../src/shared/wallpaperContract.ts'
+import type { PanelTryOn } from '../src/shared/panelTryOn.ts'
 import { usePanelWallpaper } from '../src/ui/PulseWallpaper.tsx'
 
 vi.mock('../src/content/bridge.ts', () => ({ sendBackgroundMessage: vi.fn(async () => ({ ok: true })) }))
@@ -20,9 +21,9 @@ const MORE_ROLLUPS = [{ topEmotes: [
   { name: 'LUL', count: 4, providerEmoteId: 'emotesv2_lul', provider: 'twitch' },
 ] }] as never
 
-function Probe({ off = false, login = 'streamer', rollups = ROLLUPS, live = false }: { off?: boolean; login?: string; rollups?: never; live?: boolean }) {
+function Probe({ off = false, login = 'streamer', rollups = ROLLUPS, live = false, tried }: { off?: boolean; login?: string; rollups?: never; live?: boolean; tried?: PanelTryOn }) {
   // live: a live stream on its channel page, where a Moving wallpaper moves and the top emotes are saved.
-  const wallpaper = usePanelWallpaper(login, { rollups, isLive: live, currentOffsetSeconds: 600, peaks: [] }, 'http://localhost:8081', off, live)
+  const wallpaper = usePanelWallpaper(login, { rollups, isLive: live, currentOffsetSeconds: 600, peaks: [] }, 'http://localhost:8081', off, live, tried)
   return wallpaper.key ? <canvas ref={wallpaper.ref} data-shown={String(wallpaper.shown)} data-painted={wallpaper.painted} /> : <i data-none="" />
 }
 
@@ -51,7 +52,7 @@ describe('the panel wallpaper draws without waiting for the chat’s faces', () 
     globalThis.__pulseWallpaper = api
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     appearance.perks = true
-    // A look tried in Settings, still stored: the Twitch panel must never show it (A1).
+    // A look tried in a Settings window that is gone, still stored: the panel only wears one its own window hands it.
     const trial = { key: 'aurora', seed: 5, scrim: 78, paint: 'glass', until: Date.now() + 60_000 }
     vi.stubGlobal('chrome', {
       runtime: { id: 'test-extension' },
@@ -182,6 +183,16 @@ describe('the panel wallpaper draws without waiting for the chat’s faces', () 
     await mount()
     expect(host?.querySelector('[data-none]')).not.toBeNull()
     expect(api.paint).not.toHaveBeenCalled()
+  })
+
+  it('wears the look its Settings window hands it, with or without Supporter perks', async () => {
+    api.loadSprites.mockImplementation(() => Promise.resolve(faces))
+    appearance.perks = false
+    await mount(false, { tried: { key: 'chatfaces', seed: 5, scrim: 60, finish: 'halo' } })
+    expect(api.paint.mock.calls[0]!.slice(1)).toEqual(['chatfaces', 'halo', 5, false, false])
+    // None is a look too, and the window closing takes it off again.
+    await act(async () => { root?.render(<Probe tried={{ key: null, seed: 1, scrim: 40, finish: null }} />) })
+    expect(host?.querySelector('[data-none]')).not.toBeNull()
   })
 
   it('off (Twitch light): no canvas, nothing loaded or drawn', async () => {

@@ -94,7 +94,7 @@ export async function pressAtReplay(vodId: string, seconds: number): Promise<boo
       }
       if (typeof globalThis.__pulseClipPress !== 'function') break
       status('Waiting for Twitch’s clip editor at ' + target + '…')
-      globalThis.__pulseClipPress(() => {}, control)
+      globalThis.__pulseClipPress(control)
       const until = Date.now() + 8000
       while (sameReplay() && Date.now() < until) {
         if (editing()) return true

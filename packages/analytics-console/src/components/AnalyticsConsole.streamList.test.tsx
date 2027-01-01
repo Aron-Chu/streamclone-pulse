@@ -31,16 +31,18 @@ vi.mock('./analytics/ConsoleBits.tsx', () => ({
   DataQualityButton: () => null,
   StatCard: () => null,
   CoverageStartMetaItem: () => null,
+  resolveCoverageLeadSeconds: () => null,
 }))
 vi.mock('./analytics/MomentReviewPanel.tsx', () => ({ MomentReviewPanel: () => null }))
 vi.mock('./analytics/PastBroadcastBanner.tsx', () => ({ SessionLifecycleMeta: () => null }))
 vi.mock('./analytics/StreamQualityBanner.tsx', () => ({ StreamQualityBanner: () => null }))
 vi.mock('./analytics/TopEmoteTable.tsx', () => ({ TopEmoteTable: () => null }))
 vi.mock('./analytics/StreamSidebar.tsx', () => ({
-  StreamSidebar: (props: { streams: AnalyticsStream[]; loading?: boolean; streamsPartial?: boolean }) => (
+  StreamSidebar: (props: { streams: AnalyticsStream[]; loading?: boolean; streamsPartial?: boolean; liveState?: string; liveStreamId?: string }) => (
     <div
       data-testid="sidebar"
       data-rows={props.streams.length}
+      data-live={props.liveState === 'live' ? props.liveStreamId : undefined}
       data-loading={String(Boolean(props.loading))}
       data-partial={String(Boolean(props.streamsPartial))}
     />
@@ -85,12 +87,12 @@ function sidebar() {
 
 function renderConsole(route: string, client = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
-})) {
+}), v2 = false) {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[route]}>
         <Routes>
-          <Route path="/analytics/:login/:streamId?" element={<AnalyticsConsole />} />
+          <Route path="/analytics/:login/:streamId?" element={<AnalyticsConsole sessionLayout={v2 ? 'v2' : undefined} />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -126,6 +128,23 @@ afterEach(() => {
 })
 
 describe('AnalyticsConsole stream list in two reads (VOD-4)', () => {
+  it.each([
+    ['fresh', 'xqc', 0, '500'],
+    ['expired', 'xqc', 60_000, undefined],
+    ['another channel', 'other', 0, undefined],
+  ] as const)('v2 uses only matching channel evidence for a different live stream (%s)', async (_, login, age, expected) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const items = rows(2)
+    streamsByLimit({ 12: list(items), 100: list(items) })
+    client.setQueryData(['analytics-live', 'xqc'], {
+      channel: login, state: 'live', stream: { ...items[0], login, lifecycleState: 'confirmed_live' }, rollups: [],
+    }, { updatedAt: Date.now() - age })
+    renderConsole('/analytics/xqc/499', client, true)
+    await waitFor(() => expect(sidebar().dataset.rows).toBe('2'))
+    expect(sidebar().dataset.live).toBe(expected)
+    expect(api.getAnalyticsLive).not.toHaveBeenCalled()
+  })
+
   it('shows the first 12 rows while the 100-row read is out, marked as a partial list', async () => {
     streamsByLimit({ 12: list(rows(12)) })
     renderConsole('/analytics/xqc/500')
@@ -178,7 +197,7 @@ describe('AnalyticsConsole stream list in two reads (VOD-4)', () => {
     await act(async () => { answerFull(list([sameDay, ...rows(12)])) })
     await waitFor(() => expect(sidebar().dataset.rows).toBe('13'))
     expect(api.getAnalyticsStream).not.toHaveBeenCalled()
-    await screen.findByText(`Session date ${DAY} outside loaded results`)
+    await screen.findByText(`No stream found for ${DAY}`)
   })
 })
 
@@ -198,5 +217,76 @@ describe('AnalyticsConsole stream list on a tab return (VOD-7)', () => {
     })
     // The session read itself still refreshes on focus (it is not confirmed ended here).
     expect(api.getAnalyticsStreams.mock.calls.length).toBe(reads)
+  })
+})
+
+describe('AnalyticsConsole live picture while the stream list is out', () => {
+  const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
+  const livePicture = () => document.querySelector('[data-live-now]')
+  const heldPicture = () => document.querySelector('[data-live-now-held]')
+  const row = (streamId: string, startedAt: string) => ({ streamId, login: 'xqc', title: `Broadcast ${streamId}`, startedAt })
+
+  function liveSession() {
+    api.getAnalyticsStream.mockImplementation(async (id: string) => ({
+      ...session(id, minutesAgo(60)),
+      state: 'live',
+      stream: { ...row(id, minutesAgo(60)), currentViewers: 100 },
+      rollups: [{ minuteTs: minutesAgo(1), viewerAvg: 100, viewerSamples: 1, chatCount: 10 }],
+    }))
+  }
+
+  // The 12-row list never answers; the newest row answers as given.
+  function newestRow(answer: () => Promise<unknown>) {
+    api.getAnalyticsStreams.mockImplementation((_login: string, limit: number) =>
+      limit === 1 ? answer() : new Promise(() => undefined))
+  }
+
+  it('shows once the newest row names this stream, without the list', async () => {
+    liveSession()
+    newestRow(async () => list([row('500', minutesAgo(60))]))
+    renderConsole('/analytics/xqc/500')
+    await waitFor(() => expect(livePicture()).toBeTruthy())
+    expect(sidebar().dataset.rows).toBe('0')
+    expect(heldPicture()).toBeNull()
+  })
+
+  it('keeps an empty box for the picture until the newest row answers, then drops it if this stream is not it', async () => {
+    liveSession()
+    let answer: (rows: unknown) => void = () => undefined
+    newestRow(() => new Promise(resolve => { answer = resolve }))
+    renderConsole('/analytics/xqc/500')
+    await waitFor(() => expect(heldPicture()).toBeTruthy())
+    expect(livePicture()).toBeNull()
+    expect(document.querySelector('[data-session-meta]')!.hasAttribute('data-session-meta-live')).toBe(true)
+    await act(async () => answer(list([row('501', minutesAgo(5))])))
+    await waitFor(() => expect(heldPicture()).toBeNull())
+    expect(livePicture()).toBeNull()
+  })
+
+  it.each([
+    ['names a newer stream', async () => list([row('501', minutesAgo(5))])],
+    ['names no stream', async () => list([])],
+    ['fails', () => Promise.reject({ kind: 'server', message: 'internal_error', status: 500 })],
+  ])('stays away when the newest row %s', async (_case, answer) => {
+    liveSession()
+    newestRow(answer)
+    renderConsole('/analytics/xqc/500')
+    await waitFor(() => expect(api.getAnalyticsStreams).toHaveBeenCalledWith('xqc', 1))
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)))
+    expect(livePicture()).toBeNull()
+  })
+
+  it('asks for no newest row on an ended stream, or once the list has answered', async () => {
+    newestRow(async () => list([]))
+    renderConsole('/analytics/xqc/500')
+    await screen.findByText('Session 500', { selector: '[data-session-title]' })
+    expect(api.getAnalyticsStreams).not.toHaveBeenCalledWith('xqc', 1)
+    cleanup()
+
+    liveSession()
+    streamsByLimit({ 12: list([row('500', minutesAgo(60))]) })
+    renderConsole('/analytics/xqc/500')
+    await waitFor(() => expect(livePicture()).toBeTruthy())
+    expect(sidebar().dataset.rows).toBe('1')
   })
 })

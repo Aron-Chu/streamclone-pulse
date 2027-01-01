@@ -1,5 +1,9 @@
+import { useContext } from 'react'
 import { useLocation } from 'react-router-dom'
 import { PublicLayout } from '../ui/components/PublicLayout'
+import { SiteHeader } from '../ui/components/SiteHeader'
+import { BootRecapShown } from '../ui/ReviewedRecapBoot'
+import { openingLabel } from '../lib/openingPage'
 import { twitchSignInEnabled } from '../lib/twitchSignInFlag'
 
 /**
@@ -28,20 +32,14 @@ function AccountWaitingCard() {
   )
 }
 
-/**
- * Suspense fallback while lazy routes load. An account page opens in its own
- * card, which is also the account shell scripts/prerender.mjs writes for the
- * account documents; it shows no account data.
- */
-export function AnalyticsRouteFallback({ variant = 'analytics' }: { variant?: 'analytics' | 'account' } = {}) {
-  if (variant === 'account') return <AccountWaitingCard />
-
-  const message = import.meta.env.DEV
-    ? 'Loading analytics…'
-    : 'Loading command center…'
-
+/** The page's outline: what is opening, over grey rows where its content will be. */
+function Outline({ label }: { label: string }) {
   return (
-    <div className="app-main" role="status" aria-live="polite" data-analytics-route-skeleton>
+    <>
+      <p role="status" className="muted analytics-route-fallback">
+        <span className="analytics-route-fallback__spinner" aria-hidden="true" />
+        {label}
+      </p>
       <div className="analytics-route-fallback__skeleton" aria-hidden="true">
         <div className="analytics-route-fallback__skeleton-line analytics-route-fallback__skeleton-line--wide" />
         <div className="analytics-route-fallback__skeleton-line" />
@@ -54,10 +52,27 @@ export function AnalyticsRouteFallback({ variant = 'analytics' }: { variant?: 'a
           <span />
         </div>
       </div>
-      <p className="muted analytics-route-fallback">
-        <span className="analytics-route-fallback__spinner" aria-hidden="true" />
-        {message}
-      </p>
+    </>
+  )
+}
+
+/**
+ * What shows while a page loads: the site header in its own place, and the page's outline under it. An
+ * account page opens in its own card, which is also the account shell scripts/prerender.mjs writes for
+ * the account documents; it shows no account data. `part` is for a wait inside a page that already has
+ * its header; so has the document of a reviewed recap, whose summary is on screen above this.
+ */
+export function AnalyticsRouteFallback({ variant = 'page' }: { variant?: 'page' | 'part' | 'account' } = {}) {
+  const { pathname } = useLocation()
+  const recapShown = useContext(BootRecapShown)
+  if (variant === 'account') return <AccountWaitingCard />
+  if (variant === 'part' || recapShown) {
+    return <div className="app-main" data-analytics-route-skeleton><Outline label="Loading the stream" /></div>
+  }
+  return (
+    <div className="app-shell" data-analytics-route-skeleton>
+      <SiteHeader mainId="opening-main" variant="analytics" />
+      <main className="app-main" id="opening-main" tabIndex={-1}><Outline label={openingLabel(pathname)} /></main>
     </div>
   )
 }

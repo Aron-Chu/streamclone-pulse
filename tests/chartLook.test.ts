@@ -16,6 +16,8 @@ describe('chart look (Settings window → Chart)', () => {
     expect(look.gameLine).toBe(true)
     // Peak number is gone (2 Dec): an old stored value is dropped.
     expect('peak' in look).toBe(false)
+    // So is the one-line graph (31 Dec): a browser that chose it gets the three lines back.
+    expect(normalizeChartLook({ graph: 'one', lane: 'emotes' })).toEqual(DEFAULT_CHART_LOOK)
   })
 
   it('draws nothing extra for today’s look', () => {

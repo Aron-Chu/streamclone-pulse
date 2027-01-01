@@ -66,8 +66,8 @@ describe('hub bucket card model: formatting', () => {
   })
 
   it('shares the day period in a clock range, and spells both when it changes', () => {
-    expect(hubCardClockRange(NOON, NOON + 6 * MIN, PHX)).toBe('12:00–12:06 PM')
-    expect(hubCardClockRange(NOON - 6 * MIN, NOON, PHX)).toBe('11:54 AM–12:00 PM')
+    expect(hubCardClockRange(NOON, NOON + 6 * MIN, PHX)).toBe('12–12:06 PM')
+    expect(hubCardClockRange(NOON - 6 * MIN, NOON, PHX)).toBe('11:54 AM–12 PM')
   })
 })
 
@@ -87,7 +87,7 @@ describe('hub bucket card model: synthetic buckets', () => {
   it('builds the F4 anatomy for one server bucket', () => {
     const model = buildHubBucketCardModel({ points, bucketMinutes: 6, t: NOON + 3 * MIN, format: PHX })!
     expect(model.stateLabel).toBe('Bucket selected · 6 min')
-    expect(model.title).toBe('12:00–12:06 PM')
+    expect(model.title).toBe('12–12:06 PM')
     expect(model.clockLine).toBe('Oct 11 MST')
     expect(model.category).toBeNull()
     expect(model.tiles.map(tile => tile.label)).toEqual(['chat/min', 'emotes/min', 'viewers (sample)'])
@@ -101,7 +101,7 @@ describe('hub bucket card model: synthetic buckets', () => {
     expect(model.topEmotes.map(emote => [emote.name, emote.rateText])).toEqual([['LUL', '10'], ['om', '0.3']])
     expect(model.vod).toBeNull()
     expect(model.moments.state).toBe('idle')
-    expect(model.summary).toBe('Bucket selected, 12:00 to 12:06 PM. Chat 100 per minute. Emotes 50 per minute. Viewers 280,000.')
+    expect(model.summary).toBe('Bucket selected, 12 to 12:06 PM. Chat 100 per minute. Emotes 50 per minute. Viewers 280,000.')
   })
 
   it('peaks a multi-bucket bar at its busiest bucket and marks summed emotes "≥"', () => {
@@ -147,7 +147,7 @@ describe('hub bucket card model: synthetic buckets', () => {
     expect(gap.stateLabel).toBe('Bucket selected')
     expect(gap.tiles.map(tile => tile.valueText)).toEqual(['—', '—', '—'])
     expect(gap.coverage.label).toBe('0 of 6 min measured')
-    expect(gap.summary).toBe('Bucket selected, 12:00 to 12:06 PM. Not measured.')
+    expect(gap.summary).toBe('Bucket selected, 12 to 12:06 PM. Not measured.')
 
     const open = buildHubBucketCardModel({ points: [point(NOON, { bucketComplete: false })], bucketMinutes: 6, t: NOON, format: PHX })!
     expect(open.inProgress).toBe(true)
@@ -352,10 +352,10 @@ describe.skipIf(!FIXTURE || !existsSync(FIXTURE))('hub bucket card model: pinned
     expect(h1.topEmotes[0].perMin).toBe(h1.topEmotes[0].count / 6)
     expect(h1.inProgress).toBe(false)
     expect(h1.vod).toBeNull()
-    expect(h1.range.clockLabel).toBe('12:00–12:06 PM')
+    expect(h1.range.clockLabel).toBe('12–12:06 PM')
     // F4 fields
     expect(h1.stateLabel).toBe('Bucket selected · 6 min')
-    expect(h1.title).toBe('12:00–12:06 PM')
+    expect(h1.title).toBe('12–12:06 PM')
     expect(h1.clockLine).toBe('Oct 11 MST')
     expect(h1.category).toBeNull()
     expect(h1.tiles.map(tile => tile.label)).toEqual(['chat/min', 'emotes/min', 'viewers (sample)'])
