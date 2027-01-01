@@ -303,3 +303,20 @@ describe('kept exports', () => {
     expect(hubNavigatorPresets(30, 30).map((preset) => preset.label)).toEqual(['5m', '15m'])
   })
 })
+
+it('plots Kick chat separately, keeps missing minutes open and rejects mismatched cadence', () => {
+  const points = day()
+  const kick = { channels: 100, bucketMinutes: 6, complete: false,
+    points: points.filter((_, i) => i !== 120).map(p => ({t: p.t, chat: 60, emotes: 12})) }
+  const props = { points, windowMinutes: 1440, channelCount: 100, bucketMinutes: 6 }
+  const {container, rerender, getByText} = render(<HubActivityChart {...props} kick={kick} />)
+  const path = () => container.querySelector('[data-hub-kick-line]')?.getAttribute('d')
+  expect(path()?.match(/M/g)).toHaveLength(2)
+  expect(path()).not.toContain('NaN')
+  fireEvent.click(getByText('Kick chat/min'))
+  expect(path()).toBeUndefined()
+  fireEvent.click(getByText('Kick chat/min'))
+  expect(path()).toBeTruthy()
+  rerender(<HubActivityChart {...props} kick={{...kick, bucketMinutes: 1}} />)
+  expect(path()).toBeUndefined()
+})
