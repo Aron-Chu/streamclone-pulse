@@ -320,3 +320,13 @@ it('plots Kick chat separately, keeps missing minutes open and rejects mismatche
   rerender(<HubActivityChart {...props} kick={{...kick, bucketMinutes: 1}} />)
   expect(path()).toBeUndefined()
 })
+
+it('keeps a Kick spike above the Twitch maximum inside the rates panel', () => {
+  const points = day()
+  const kick = { channels: 100, bucketMinutes: 6, complete: true,
+    points: points.map(p => ({ t: p.t, chat: 6_000_000, emotes: 0 })) }
+  const { container } = render(<HubActivityChart points={points} windowMinutes={1440} channelCount={100} bucketMinutes={6} kick={kick} />)
+  const path = container.querySelector('[data-hub-kick-line]')?.getAttribute('d')
+  expect(path).toBeTruthy()
+  expect(Number(path!.split(' ')[1].split('L')[0])).toBeGreaterThanOrEqual(0)
+})

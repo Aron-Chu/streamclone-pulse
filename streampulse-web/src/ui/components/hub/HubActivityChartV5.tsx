@@ -711,6 +711,7 @@ function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotation
     if (!samples.some(v => v != null)) return null
     return {
       id: 'kick-chat', panel: 'rates', mode: 'scaled',
+      ratesMax: samples.reduce<number>((max, value) => Math.max(max, value ?? 0), 0),
       render(ctx) {
         const level = levels.find(l => l.step === ctx.level.step)
         if (!level) return null

@@ -219,7 +219,9 @@ export const SpChart = forwardRef<SpChartHandle, SpChartProps>(function SpChart(
   const levels = useMemo(() => (n ? buildSpLevels(d!, alignMs, fixed || 1) : []), [d, alignMs, fixed])
   const maxes = useMemo(() => (d ? [d.chat, d.emotes, d.overlay, d.viewers].map(v => seriesMax(v, d.coverage)) : [0, 0, 0, 0]), [d])
   const showRates = sChat || sEm || sOv
-  const ratesMax = Math.max(sChat ? maxes[0]! : 0, sEm ? maxes[1]! : 0, sOv ? maxes[2]! : 0)
+  const overlayMax = p.layers?.reduce((high, layer) =>
+    layer.panel === 'rates' && Number.isFinite(layer.ratesMax) ? Math.max(high, layer.ratesMax!) : high, 0) ?? 0
+  const ratesMax = Math.max(overlayMax, sChat ? maxes[0]! : 0, sEm ? maxes[1]! : 0, sOv ? maxes[2]! : 0)
   const [view, setView] = useState(() => ({ range: { ...vp.getTarget() }, moving: false }))
   // laneFit: the drawn lanes fit the last settled view, never a re-window mid-gesture; between settles a y-scale
   // per lane follows the view (fitApply)
