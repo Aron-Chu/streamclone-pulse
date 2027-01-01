@@ -29,7 +29,7 @@ import {
   type SpViewportStore,
 } from '@streampulse/pulse-charts/spchart'
 import { spMark } from '@streampulse/pulse-charts/perfMarks'
-import type { HubActivityPoint, HubProviderCoverageMap } from '../../../lib/publicHub'
+import type { HubKickActivity, HubActivityPoint, HubProviderCoverageMap } from '../../../lib/publicHub'
 import {
   activityBucketMs,
   assessViewerCoverage,
@@ -75,6 +75,7 @@ export interface HubActivityMomentMarker {
 }
 
 export interface HubActivityChartProps {
+  kick?: HubKickActivity
   points: HubActivityPoint[]
   windowMinutes: number
   channelCount: number
@@ -311,6 +312,7 @@ function levelAt(levels: readonly SpBarLevel[], minutes: number): SpBarLevel | n
 /* ---------- header ---------- */
 
 interface HeaderProps {
+  kickToggle?: { visible: boolean; toggle: () => void; complete: boolean }
   windowMinutes: number
   rangeControl?: HubActivityRangeControl
   series?: HubReadoutSeries
@@ -320,7 +322,7 @@ interface HeaderProps {
   onOpenMeasured?: () => void
 }
 
-function HubActivityHeader({ windowMinutes, rangeControl, series, onToggleSeries, bucketMinutes, levelMinutes, onOpenMeasured }: HeaderProps) {
+function HubActivityHeader({ kickToggle, windowMinutes, rangeControl, series, onToggleSeries, bucketMinutes, levelMinutes, onOpenMeasured }: HeaderProps) {
   const step = bucketMinutes && levelMinutes ? Math.max(1, Math.round(levelMinutes / bucketMinutes)) : 1
   return (
     <div className="rh hx-chart-summary" data-hub-activity-header="">
@@ -339,9 +341,15 @@ function HubActivityHeader({ windowMinutes, rangeControl, series, onToggleSeries
               onClick={() => onToggleSeries(key)}
             >
               <i className={`sw ${key}`} aria-hidden="true" />
-              {SERIES_CHIP_LABELS[key]}
+              {kickToggle && key === 'chat' ? 'Twitch chat/min' : SERIES_CHIP_LABELS[key]}
             </button>
           ))}
+          {kickToggle && (
+            <button type="button" className="tg" aria-pressed={kickToggle.visible} onClick={kickToggle.toggle}
+              title={kickToggle.complete ? 'Kick messages per minute' : 'Kick counts may be incomplete'}>
+              <i className="sw kick" aria-hidden="true" />Kick chat/min
+            </button>
+          )}
         </div>
       ) : null}
       {bucketMinutes && levelMinutes ? (
@@ -406,6 +414,7 @@ function noop() {}
 /* ---------- the ready card ---------- */
 
 interface ReadyProps {
+  kick?: HubKickActivity
   model: HubActivitySpModel
   windowMinutes: number
   rangeControl?: HubActivityRangeControl
@@ -419,7 +428,7 @@ interface ReadyProps {
   saved?: boolean
 }
 
-function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, externalBucketT, onBucketHover, momentMarkers, emoteImages, onOpenMeasured, onBarsChange, saved = false }: ReadyProps) {
+function HubActivityReady({ kick, model, windowMinutes, rangeControl, annotationLane, externalBucketT, onBucketHover, momentMarkers, emoteImages, onOpenMeasured, onBarsChange, saved = false }: ReadyProps) {
   const compact = useHubChartCompact()
   const plotHeight = compact ? PLOT_HEIGHT.compact : PLOT_HEIGHT.wide
   const tickColumn = compact ? TICK_COLUMN.compact : TICK_COLUMN.wide
@@ -694,9 +703,34 @@ function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, 
     () => (momentMarkers ?? []).map((marker) => ({ key: marker.key, ms: marker.at ?? marker.bucketT })).filter((marker) => Number.isFinite(marker.ms)),
     [momentMarkers],
   )
+  const [showKick, setShowKick] = useState(true)
+  const kickLine = useMemo<SpLayer | null>(() => {
+    if (!kick || kick.bucketMinutes !== model.bucketMinutes) return null
+    const rates = new Map(kick.points.map(p => [p.t, p.chat / kick.bucketMinutes]))
+    const samples = Array.from(model.data.chat, (_, i) => rates.get(model.data.startMs + i * model.data.stepMs))
+    if (!samples.some(v => v != null)) return null
+    return {
+      id: 'kick-chat', panel: 'rates', mode: 'scaled',
+      ratesMax: samples.reduce<number>((max, value) => Math.max(max, value ?? 0), 0),
+      render(ctx) {
+        const level = levels.find(l => l.step === ctx.level.step)
+        if (!level) return null
+        let path = ''
+        let last = -1
+        for (const { from, to } of level.buckets) {
+          let sum = 0
+          for (let i = from; i < to; i++) sum += samples[i] ?? NaN
+          if (!Number.isFinite(sum) || to <= from) continue
+          path += (from === last ? 'L' : 'M') + (from + to) / 2 + ' ' + ctx.yRates(sum / (to - from))
+          last = to
+        }
+        return path ? <path data-hub-kick-line="chat" d={path} fill="none" vectorEffect="non-scaling-stroke" aria-hidden="true" /> : null
+      },
+    }
+  }, [kick, model, levels])
   const layers = useMemo(
-    () => [series.emotes ? hubFacesLayer(model, levels, emoteImages) : null, hubMarkersLayer(markerInputs)].filter((layer): layer is SpLayer => layer != null),
-    [model, levels, emoteImages, markerInputs, series.emotes],
+    () => [showKick && series.chat ? kickLine : null, series.emotes ? hubFacesLayer(model, levels, emoteImages) : null, hubMarkersLayer(markerInputs)].filter((layer): layer is SpLayer => layer != null),
+    [model, levels, emoteImages, markerInputs, series.emotes, showKick, series.chat, kickLine],
   )
   const chartSeries = useMemo(() => ({ chat: series.chat, emotes: series.emotes, viewers: series.viewers }), [series])
   const frame = useCallback(() => chartRef.current?.frame() ?? null, [])
@@ -722,6 +756,7 @@ function HubActivityReady({ model, windowMinutes, rangeControl, annotationLane, 
         windowMinutes={windowMinutes}
         rangeControl={rangeControl}
         series={series}
+        kickToggle={kickLine && kick && series.chat ? { visible: showKick, toggle: () => setShowKick(v => !v), complete: kick.complete } : undefined}
         onToggleSeries={toggleSeries}
         bucketMinutes={model.bucketMinutes}
         levelMinutes={levelMinutes}
@@ -778,6 +813,7 @@ function StateBox({ state, className, children }: { state: string; className?: s
 
 export function HubActivityChart({
   points,
+  kick,
   windowMinutes,
   livePoolViewerSum,
   emptyTitle,
@@ -889,6 +925,7 @@ export function HubActivityChart({
 
   return (
     <HubActivityReady
+      kick={kick}
       model={model}
       windowMinutes={windowMinutes}
       rangeControl={rangeControl}

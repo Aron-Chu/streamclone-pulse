@@ -260,6 +260,7 @@ export function HubActivityPanelV5({
       >
         <HubActivityChart
           points={chartInputs.points}
+          kick={hub.activity.kick}
           // Unavailable or not landed yet, there is no served window: the heading names the range picked (INT-02), not the empty payload's 30 min.
           windowMinutes={unavailable || awaitingData ? Math.max(1, hub.activity.windowMinutes || 30) : chartInputs.windowMinutes}
           channelCount={hub.activity.channelCount}

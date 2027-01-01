@@ -292,6 +292,8 @@ export interface SpLayerContext {
 }
 
 export interface SpLayer {
+  /** Include a visible rates overlay in the shared axis without changing the series data. */
+  ratesMax?: number
   id: string
   panel: SpLayerPanel
   mode: SpLayerMode

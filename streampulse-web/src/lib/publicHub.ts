@@ -151,7 +151,15 @@ export interface HubActivityPoint {
   refilled?: boolean
 }
 
+export interface HubKickActivity {
+  bucketMinutes: number
+  channels: number
+  complete: boolean
+  points: { t: number; chat: number; emotes: number }[]
+}
+
 export interface HubActivity {
+  kick?: HubKickActivity
   points: HubActivityPoint[]
   /** Requested activity window (minutes). Preserved even when served data is shorter. */
   windowMinutes: number
@@ -933,6 +941,7 @@ export function normalizePublicHub(input: PublicHubInput | null | undefined): Pu
     },
     activity: {
       points: activityPoints,
+      kick: normalizeKickActivity(raw?.activity?.kick),
       windowMinutes: raw?.activity?.windowMinutes ?? 7 * 24 * 60,
       bucketMinutes: normalizePositiveInt(raw?.activity?.bucketMinutes),
       requestedWindowMinutes:
@@ -1097,6 +1106,13 @@ function normalizeHistoricalViewerPopulation(activity: Partial<HubActivity> | un
       && p.viewerComplete == null && p.viewerCoverageDetail == null
     return corpusOnly ? { ...p, viewers: 0, hasViewerRollup: false, viewerCoverage: 'unknown', viewerSourceMismatch: true } : p
   })
+}
+
+function normalizeKickActivity(kick?: HubKickActivity): HubKickActivity | undefined {
+  const bucketMinutes = normalizePositiveInt(kick?.bucketMinutes)
+  if (!kick || !bucketMinutes || !Array.isArray(kick.points) || !isNonNegativeNumber(kick.channels)) return undefined
+  const points = kick.points.filter(p => measurementTimeMs(p?.t) != null && isNonNegativeNumber(p.chat) && isNonNegativeNumber(p.emotes))
+  return points.length ? { bucketMinutes, channels: kick.channels, complete: kick.complete === true, points } : undefined
 }
 
 function normalizeActivityPoints(points: HubActivityPoint[] | undefined): HubActivityPoint[] {

@@ -165,6 +165,8 @@
   border-radius: 2px;
 }
 
+.hub-act .sw.kick { background: #45b81f; border-radius: 0; height: 3px; }
+.hub-act .spc [data-hub-kick-line] { stroke: #45b81f; stroke-width: 2.5; stroke-linejoin: round; pointer-events: none; }
 .hub-act .sw.chat { background: var(--ha-chat); }
 .hub-act .sw.emotes { background: var(--ha-emotes); }
 .hub-act .sw.viewers { background: var(--ha-viewers); }
