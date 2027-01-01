@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import Help from '../src/routes/public/Help'
 import NotFound from '../src/routes/public/NotFound'
 import Privacy from '../src/routes/public/Privacy'
@@ -12,6 +12,8 @@ function renderRoute(node: ReactNode) {
 }
 
 describe('public release routes', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
   it('documents real portal routes and the sections old links open', () => {
     renderRoute(<Help />)
     expect(document.querySelector('#api a[href="/docs/api"]')).toBeTruthy()
@@ -94,6 +96,8 @@ describe('public release routes', () => {
   })
 
   it('publishes actionable extension and analytics help', () => {
+    // A production publish runs this suite with the real invite set.
+    vi.stubEnv('VITE_PUBLIC_DISCORD_INVITE_URL', '')
     renderRoute(<Help />)
     const page = screen.getByTestId('help-page')
     expect(screen.getByRole('heading', { level: 2, name: 'Fix problems' })).toBeTruthy()
