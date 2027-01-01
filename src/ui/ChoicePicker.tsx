@@ -8,7 +8,9 @@ import type { KeyboardEvent, ReactNode } from 'react'
  * Quick settings.
  *
  * Each picker is a radio group: one tab stop (the chosen option), arrow keys
- * move and choose, Home and End jump to the first and last option.
+ * move and choose, Home and End jump to the first and last option. An option
+ * that opens a page waits for a press: arrowing past it must not leave. While it
+ * is the chosen one, the others wait too: what was picked there would be lost.
  */
 export type ChoicePickerKind = 'accent' | 'density' | 'placement' | 'look' | 'tile'
 
@@ -17,6 +19,8 @@ export interface ChoiceOption<T extends string> {
   label: string
   swatch?: string
   icon?: ReactNode
+  /** Picking it opens the place where it is chosen. */
+  opens?: true
 }
 
 const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
@@ -41,11 +45,12 @@ export function ChoicePicker<T extends string>({
   function move(event: KeyboardEvent<HTMLDivElement>) {
     const count = options.length
     const step = STEP[event.key]
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : step ? (chosen + step + count) % count : -1
+    const at = [...event.currentTarget.children].indexOf(event.target as Element)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : step ? (at + step + count) % count : -1
     if (next < 0) return
     event.preventDefault()
     ;(event.currentTarget.children[next] as HTMLElement | undefined)?.focus()
-    if (next !== chosen) onChange(options[next].value)
+    if (next !== chosen && !options[next].opens && !options[chosen].opens) onChange(options[next].value)
   }
 
   return (

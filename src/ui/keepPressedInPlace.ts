@@ -209,9 +209,10 @@ export const BAR_ROOM = 74
  * It follows the card while it grows, for up to a minute; nothing in the panel
  * moves, and any input of the viewer's, or any scroll it did not make (the
  * scrollbar), ends it.
- * A scroll that leaves the chip where it was on screen is the panel's own
- * scroll anchoring, as when the summary above loads taller than its
- * placeholder: the reveal goes on from there.
+ * A scroll that leaves the chip where it was on screen, or that comes with the
+ * content growing or shrinking, is the panel's own scroll anchoring, as when
+ * the summary above loads taller or shorter than its placeholder: the reveal
+ * goes on from there. The viewer's own scroll changes no height.
  * A getter follows the chip when it moves to the card that opens (a recap
  * opens a ranked moment in Top moments, anything else under the chart).
  */
@@ -222,6 +223,7 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
   const opened = performance.now()
   let frame = 0
   let expected = scroller.scrollTop
+  let height = scroller.scrollHeight
   // Where the chip was on screen after the last look.
   let last: { chip: HTMLElement; top: number } | null = null
   let observer: ResizeObserver | null = null
@@ -229,6 +231,7 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
     cancelAnimationFrame(frame)
     observer?.disconnect()
     scroller.removeAttribute('data-card-reveal')
+    scroller.removeEventListener('scroll', look)
     for (const type of REVEAL_STOP) scroller.removeEventListener(type, stop, true)
   }
   const follow = (now: number): boolean => {
@@ -238,7 +241,7 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
       return false
     }
     if (Math.abs(scroller.scrollTop - expected) > 1) {
-      if (last?.chip === anchor && Math.abs(anchor.getBoundingClientRect().top - last.top) > 1) {
+      if (scroller.scrollHeight === height && last?.chip === anchor && Math.abs(anchor.getBoundingClientRect().top - last.top) > 1) {
         stop()
         return false
       }
@@ -254,18 +257,22 @@ export function revealCardBelow(chip: HTMLElement | (() => HTMLElement | null)):
       expected = scroller.scrollTop
     }
     last = { chip: anchor, top: anchor.getBoundingClientRect().top }
+    height = scroller.scrollHeight
     return true
   }
+  const look = (): void => { follow(performance.now()) }
   const tick = (now: number): void => {
     if (follow(now) && now - opened <= REVEAL_OPEN_MS) frame = requestAnimationFrame(tick)
   }
   for (const type of REVEAL_STOP) scroller.addEventListener(type, stop, { capture: true, passive: true })
+  // Each scroll is judged as it happens, before a later resize can hide whose it was.
+  scroller.addEventListener('scroll', look, { passive: true })
   // MomentCardSlot leaves the scrolling to this reveal while it runs.
   scroller.setAttribute('data-card-reveal', '')
   frame = requestAnimationFrame(tick)
   if (typeof ResizeObserver !== 'undefined') {
     // The card's picture, anything above it, or the window resizing.
-    observer = new ResizeObserver(() => follow(performance.now()))
+    observer = new ResizeObserver(look)
     observer.observe(scroller)
     if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
   }

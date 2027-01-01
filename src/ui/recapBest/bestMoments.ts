@@ -8,7 +8,7 @@ import { recapReadSpan, recapStreamDurationSeconds } from '../recapChartPeaks.ts
 
 export const BEST_COUNT = 5
 
-/** Translates, then puts the numbers in: fill('Watch the best {n}', { n: 5 }). */
+/** Translates, then puts the numbers in: fill('Watch best {n}', { n: 5 }). */
 export const fill = (english: string, values: Record<string, string | number>): string =>
   t(english).replace(/\{(\w+)\}/g, (whole, key: string) => String(values[key] ?? whole))
 

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveHeatPoint } from '@streampulse/pulse-core'
 import type { PulsePayload } from '../src/shared/messages.ts'
+import { RecapCover } from '../src/ui/recapBest/RecapCover.tsx'
 import { StreamRecapSection } from '../src/ui/StreamRecapSection.tsx'
 import { MOMENT_CARD_GAME_LINE_HEIGHT, MOMENT_CARD_HEIGHT } from '../src/ui/momentCardLayout.ts'
 import { rollupToRecapHeatPoint } from '../src/ui/recapChartPeaks.ts'
@@ -290,6 +291,20 @@ describe('Stream recap, laid out as live', () => {
     expect(times(element)).toEqual(['0:54:00', '0:47:00', '0:40:00', '0:33:00', '0:26:00'])
   })
 
+  it('keeps the pick when a press lands on the still-opening card, and clears it outside', () => {
+    const element = render({ vodPage: true })
+    const row = rows(element)[0]!
+    click(row)
+    const press = (target: Element) => act(() => {
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true }))
+    })
+    // The animated clip path can expose the reserve behind the action buttons.
+    press(element.querySelector('[data-top-moment-card] [data-moment-reserve]')!)
+    expect(row.getAttribute('aria-pressed')).toBe('true')
+    press(document.body)
+    expect(row.getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('opens a picked row in the card above the rows, and closes it when picked again', () => {
     const element = render({ vodPage: true })
     const list = element.querySelector('[data-pmf-list]')!
@@ -344,6 +359,47 @@ describe('Stream recap, laid out as live', () => {
     expect(empty.querySelector('[data-games-played-empty]')).toBeNull()
     expect(empty.querySelector('[data-games-played]')).toBeNull()
     expect(empty.querySelector('[data-chart-legend]')).not.toBeNull()
+  })
+
+  describe('with the list at the top (content/recap-best.js)', () => {
+    beforeEach(() => { globalThis.__pulseRecapBest = { RecapCover, RecapStory: () => null } })
+    afterEach(() => { globalThis.__pulseRecapBest = undefined })
+    const top = (element: ParentNode) => element.querySelector<HTMLElement>('[data-recap-cover]')!
+    const listed = (element: ParentNode) => [...top(element).querySelectorAll<HTMLButtonElement>('.prb-li')]
+    const card = (element: ParentNode) => element.querySelector<HTMLElement>('[data-top-moment-card="selected"]')
+
+    it('shows Top moments once, first', () => {
+      const element = render({ vodPage: true })
+      expect(cards(element).map(section => section.querySelector('h3')?.textContent).filter(title => title !== undefined)).toEqual(['Top moments', 'Stream recap'])
+      expect(rows(element)).toEqual([])
+      expect(listed(element).map(row => row.querySelector('b')!.textContent!.split(' ')[0])).toEqual(['0:05:00', '0:12:00', '0:19:00', '0:26:00', '0:33:00'])
+      expect(top(element).querySelector('.pulse-tm-more')!.textContent).toContain('Show 3 more moments')
+    })
+
+    it('opens a row’s card in the list, and a moment picked on the chart right under the chart', () => {
+      const element = render({ vodPage: true })
+      click(listed(element)[1]!)
+      expect(top(element).contains(card(element))).toBe(true)
+      expect(card(element)!.textContent).toContain('about 0:12:00')
+      expect(listed(element)[1]!.getAttribute('aria-pressed')).toBe('true')
+      click(listed(element)[1]!)
+      expect(card(element)).toBeNull()
+
+      setSpikes(element, true)
+      act(() => element.querySelector('[data-chart-moment-marker-offset="720"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+      expect(card(element)).toBeNull()
+      expect(element.querySelector('[data-chart-surface] [data-moment-inspector-clock="true"]')!.textContent).toBe('about 0:12:00')
+      // One selection: a row takes it back into the list.
+      click(listed(element)[0]!)
+      expect(top(element).contains(card(element))).toBe(true)
+      expect(card(element)!.textContent).toContain('about 0:05:00')
+    })
+
+    it('leaves the quiet stream’s Top moments card where it was', () => {
+      const quiet = { ...payload, rollups: [], recap: { ...payload.recap!, topMoments: [] } } as unknown as PulsePayload
+      const element = render({ shown: quiet })
+      expect(element.querySelector('.pulse-tm-status')!.textContent).toContain('No reaction moments')
+    })
   })
 
   it('titles every state Stream recap', () => {

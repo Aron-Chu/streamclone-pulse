@@ -61,8 +61,8 @@ async function lowContrast(page: Page, part: Locator): Promise<string[]> {
       const node = walker.currentNode
       const parent = node.parentElement!
       if (!node.textContent!.trim() || !parent.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || parent.closest('svg, :disabled, [aria-disabled="true"]')) continue
-      // Read out only, or a name in its own colours (Settings > Chat shows each one as it looks in chat).
-      if (getComputedStyle(parent).clip !== 'auto' || parent.closest('.text-fragment')) continue
+      // Read out only, or a name or line in its own colours (Settings > Chat shows each one as it looks in chat).
+      if (getComputedStyle(parent).clip !== 'auto' || parent.closest('.text-fragment, .sp-fx')) continue
       const range = document.createRange()
       range.selectNodeContents(node)
       const box = range.getBoundingClientRect()
@@ -80,7 +80,8 @@ async function lowContrast(page: Page, part: Locator): Promise<string[]> {
     }
     const blank = document.createElement('style')
     blank.id = 'no-text'
-    blank.textContent = '*, *::before, *::after { -webkit-text-fill-color: transparent !important; text-shadow: none !important; }'
+    // A link's underline is its own ink, not the ground behind it.
+    blank.textContent = '*, *::before, *::after { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; text-shadow: none !important; }'
     el.getRootNode().appendChild(blank)
     return found
   })
@@ -239,7 +240,7 @@ for (const kind of ['live', 'offline', 'vod'] as const) test(`${kind} text stays
   const panel = root.locator('.pulse-personal-panel')
   await expect(root.getByText('Top moments', { exact: true })).toBeVisible()
   await playPicture(page, 'white')
-  await root.locator('.pulse-moment-row').first().click()
+  await root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)').first().click()
   await page.waitForTimeout(500)
   if (SHOTS) await panel.screenshot(shot(`aa-${kind}-black`))
   expect.soft(await lowContrast(page, panel), 'Floating glass').toEqual([])

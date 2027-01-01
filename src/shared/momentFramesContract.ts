@@ -10,7 +10,8 @@
  * frame of it, as its card shows, when the tab holds none). A moment the
  * tab holds no frame of shows, in a card or an `exact` row, the exact frame
  * from the VOD's video; else Twitch's VOD tile of it, else the backend's
- * picture (MomentPictureAt), else a card's stand-in (`art`, `emote`).
+ * picture (MomentPictureAt), else a card's stand-in (`art`, `emote`) or a
+ * row's `emote`.
  */
 
 /** A stream offset the picture is about, and the span it may scrub across. */
@@ -25,7 +26,9 @@ export interface MomentPictureView {
   /**
    * A card with no picture of the moment opens on the game's box art, else
    * on this emote (chat's top one then). When they fail to load, a plain
-   * stand-in keeps their place, so the card stays as tall.
+   * stand-in keeps their place, so the card stays as tall. A row shows the
+   * emote only once it has looked and found no picture, and then has
+   * `data-emote`.
    */
   art?: string
   emote?: string

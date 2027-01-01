@@ -82,6 +82,29 @@ const press = (target: Element, key: string) => act(async () => {
 })
 
 describe('choice groups are radio groups', () => {
+  it('leave a choice that opens its own place alone while arrows pass over it or away from it', async () => {
+    const options = [{ value: 'a', label: 'Plain' }, { value: 'b', label: 'Light' }, { value: 'c', label: 'Wallpaper', opens: true as const }]
+    const changed = vi.fn()
+    const draw = (value: string) => <ChoicePicker kind="density" groupLabel="Test" options={options} value={value} onChange={changed} />
+    // A wallpaper is on: an arrow only moves the focus, and Enter or a click picks.
+    const on = await mount(draw('c'))
+    const radios = [...on.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    radios[2].focus()
+    await press(radios[2], 'ArrowLeft')
+    expect(document.activeElement).toBe(radios[1])
+    expect(changed).not.toHaveBeenCalled()
+    await act(async () => { radios[1].click() })
+    expect(changed.mock.calls).toEqual([['b']])
+    // Plain is on: an arrow onto Wallpaper does not open the pictures.
+    changed.mockClear()
+    const off = await mount(draw('b'))
+    const others = [...off.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    others[1].focus()
+    await press(others[1], 'ArrowRight')
+    expect(document.activeElement).toBe(others[2])
+    expect(changed).not.toHaveBeenCalled()
+  })
+
   it('have one tab stop on the chosen option, and arrows, Home and End move and choose', async () => {
     const changes: string[] = []
     const host = await mount(<Picker onChange={next => changes.push(next)} />)

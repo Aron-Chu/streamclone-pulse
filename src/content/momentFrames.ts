@@ -460,15 +460,14 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     return art
   }
   const emoteStandIn = (): HTMLElement | null => {
-    if (emote === undefined) {
-      const big = element('img', 'pmf-big')
-      big.alt = ''
-      big.decoding = 'async'
-      big.referrerPolicy = 'no-referrer'
-      if (view.emote) big.src = view.emote
-      emote = card && view.emote ? framed(standIn('chat’s top emote'), '#fbbf24', element('span', 'pmf-glow'), big) : null
-    }
-    return emote
+    if (emote !== undefined) return emote
+    if (!card || !view.emote) return emote = null
+    const big = element('img', 'pmf-big')
+    big.alt = ''
+    big.decoding = 'async'
+    big.referrerPolicy = 'no-referrer'
+    big.src = view.emote
+    return emote = framed(standIn('chat’s top emote'), '#fbbf24', element('span', 'pmf-glow'), big)
   }
   /** Holds the picture's place when the art and the emote failed, or only the list's other moments have one. */
   const plainStandIn = (): HTMLElement | null => {
@@ -497,7 +496,8 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       const url = await vodFrame(at, view.peak - (at?.vodOriginDeltaSeconds ?? 0), 360)
       const exact = url ? await loaded(url) : null
       if (exact) return framed(t('Twitch VOD frame'), '#22d3ee', exact)
-    } else if (view.exact) void vodFrame(at, view.peak - (at?.vodOriginDeltaSeconds ?? 0), 160)
+    }
+    const ownFrame = card || !view.exact ? null : vodFrame(at, view.peak - (at?.vodOriginDeltaSeconds ?? 0), 160)
     const pictures = await asked
     const tile = pictures && vodTile(pictures, view.peak - (at?.vodOriginDeltaSeconds ?? 0))
     const sheet = tile && await loaded(tile.sheet)
@@ -517,13 +517,21 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     const remote = remoteUrl(at, view.peak)
     const image = remote ? await loaded(remote, true) : null
     if (image) return framed('Twitch preview', '#38bdf8', image)
-    if (!card) return null
+    if (!card) {
+      // Nothing for a row yet, unless its own read of the VOD's frame, still waiting its turn, has one.
+      if (!view.emote || await ownFrame) return null
+      big = await loaded(view.emote)
+      if (big) big.className = 'pmf-big'
+      return big
+    }
     if (view.art && await loaded(view.art)) return artStandIn()
     if (view.emote && await loaded(view.emote)) return emoteStandIn()
     return plainStandIn()
   }
   /** Undefined until looked for (only once the moment turns out to have no frames). */
   let other: HTMLElement | null | undefined
+  /** The emote that fills a row's box when there is no picture of its moment. */
+  let big: HTMLImageElement | null = null
   let looking = false
   let sharedFrame: Promise<string | null> | undefined
   let sharedPicture: HTMLImageElement | null = null
@@ -662,8 +670,10 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       const picture = early ? firstStandIn() : enabled ? sharedPicture ?? other : null
       if (card) host.toggleAttribute('data-top', picture != null)
       else {
-        host.toggleAttribute('data-has', picture != null)
-        host.title = picture ? '' : 'No picture: Pulse only keeps frames from while this tab was playing'
+        const stood = picture != null && picture === big
+        host.toggleAttribute('data-has', picture != null && !stood)
+        host.toggleAttribute('data-emote', stood)
+        host.title = picture && !stood ? '' : 'No picture: Pulse only keeps frames from while this tab was playing'
       }
       if (host.childNodes.length !== 1 || host.firstChild !== picture) host.replaceChildren(...(picture ? [picture] : []))
       markList(list)
@@ -681,6 +691,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
       if (host.firstChild !== figure) host.replaceChildren(figure!, rail!)
     } else {
       host.toggleAttribute('data-has', true)
+      host.removeAttribute('data-emote')
       host.title = ''
       host.replaceChildren(image)
       markList(list)
@@ -735,6 +746,7 @@ function mount(host: HTMLElement, view: MomentPictureView, at?: MomentPictureAt)
     row?.removeEventListener('pointerleave', endFlip)
     const blank = (): void => {
       host.removeAttribute('data-has')
+      host.removeAttribute('data-emote')
       host.removeAttribute('data-top')
       host.replaceChildren()
       markList(list)

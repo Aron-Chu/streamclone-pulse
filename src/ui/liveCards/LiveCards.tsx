@@ -3,11 +3,11 @@ import { momentClockDisplay, type LiveHeatPoint } from '@streampulse/pulse-core'
 import { adShowing } from '../../content/adShowing.ts'
 import { getPrimaryVideo } from '../../content/twitch.ts'
 import type { LiveCardsProps } from '../../shared/liveCardsContract.ts'
-import { CATCH_UP_KEY, REACT_CARD_KEY, storedCatchUp } from '../../shared/liveExtras.ts'
+import { AWAY_LINE_KEY, CATCH_UP_KEY, getCatchUp, getReactCard, REACT_CARD_KEY } from '../../shared/liveExtras.ts'
 import { buildTwitchVodUrl } from '../../shared/pastVods.ts'
 import { figureOf, fill, formatSpan, minuteOf, tourMinutes, tourStops, type TourStop } from '../recapBest/bestMoments.ts'
 import { endTour } from '../recapBest/bestTour.ts'
-import { Emote, Picture, pictureAt, PlayMark, playStops, usePicturesOn, useTour } from '../recapBest/shared.tsx'
+import { Emote, emoteUrl, Picture, pictureAt, PlayMark, playStops, usePicturesOn, useTour } from '../recapBest/shared.tsx'
 import { leaveTourNote, takeTourNote } from '../recapBest/tourNote.ts'
 import { useBrief } from '../recapBest/watchedBrief.ts'
 import { t } from '../uiText.ts'
@@ -17,7 +17,7 @@ import { LIVE_CARDS_CSS } from './liveCardsCss.ts'
 import { NowCard } from './NowCard.tsx'
 import { useExtra } from './useExtra.ts'
 
-const wantsReact = (value: unknown): boolean => value === true
+const useCatchUpPlace = () => useExtra(getCatchUp, CATCH_UP_KEY, AWAY_LINE_KEY)
 
 interface CatchUp {
   joined: Joined
@@ -28,16 +28,17 @@ interface CatchUp {
 }
 
 /** What this viewer missed. On the replay it reads the row the live page wrote, and never writes one. */
-function useCatchUp({ payload, points, vodId, onReplay }: LiveCardsProps): CatchUp | null {
+function useCatchUp({ payload, points, vodId, onReplay }: LiveCardsProps, enabled = true): CatchUp | null {
   const { streamId, currentOffsetSeconds } = payload
   const [joined, setJoined] = useState<Joined>()
-  const known = joined?.stream === streamId ? joined : undefined
+  const known = enabled && joined?.stream === streamId ? joined : undefined
   // A stream's first payload can say 0 seconds: that is not when they joined.
-  const ready = Boolean(streamId) && (onReplay || currentOffsetSeconds > 0)
+  const ready = enabled && Boolean(streamId) && (onReplay || currentOffsetSeconds > 0)
   useEffect(() => {
     if (!ready || !streamId) return
     let current = true
-    void joinedAt(streamId, onReplay ? undefined : currentOffsetSeconds).then(row => { if (current) setJoined(row) }, () => undefined)
+    void joinedAt(streamId, onReplay ? undefined : currentOffsetSeconds, () => current)
+      .then(row => { if (current) setJoined(row) }, () => undefined)
     return () => { current = false }
   }, [streamId, ready, onReplay])
   const best = useMemo(() => known ? missedBest(points, payload, known.at) : [], [points, payload, known])
@@ -54,20 +55,25 @@ function openReplay(vodId: string, first: TourStop): void {
 
 /** What sits above the live graph: the card that reacts to a spike, for the people who turn it on, and Catch up. */
 export function LiveCards(props: LiveCardsProps) {
-  const place = useExtra(CATCH_UP_KEY, storedCatchUp)
-  const reacts = useExtra(REACT_CARD_KEY, wantsReact)
-  const catches = props.onReplay ? place !== undefined : place === 'both' || place === 'panel'
+  const now = useCatchUpPlace()
+  // The setting is unknown for a moment while it is read again. The card hides
+  // then, and stays mounted, so a tour it plays carries on.
+  const last = useRef(now)
+  if (now) last.current = now
+  const place = last.current
+  const reacts = useExtra(getReactCard, REACT_CARD_KEY)
+  const catches = place === 'both' || place === 'panel' || (props.onReplay && place === 'player')
   if (!reacts && !catches) return null
   return <>
     <style>{LIVE_CARDS_CSS}</style>
     {reacts && !props.onReplay ? <NowCard login={props.login} payload={props.payload} backendUrl={props.backendUrl} /> : null}
-    {catches ? <CatchUpCard {...props} /> : null}
+    {catches ? <CatchUpCard {...props} known={now !== undefined} /> : null}
   </>
 }
 
-function CatchUpCard(props: LiveCardsProps) {
+function CatchUpCard({ known, ...props }: LiveCardsProps & { known: boolean }) {
   const { login, payload, backendUrl, vodId, onReplay, onJump } = props
-  const found = useCatchUp(props)
+  const found = useCatchUp(props, known)
   const pictures = usePicturesOn()
   const tour = useTour()
   const box = useRef<HTMLElement>(null)
@@ -144,7 +150,7 @@ function CatchUpCard(props: LiveCardsProps) {
             return (
               <li key={point.offsetSeconds}>
                 <button type="button" className="prb-li" aria-current={touring?.minute === minuteOf(point) || undefined} title={fill('Jump to {time} in the VOD', { time: clock })} onClick={() => void onJump(point)}>
-                  {pictures ? <Picture point={point} at={at} kind="thumb" exact className="prb-shot" /> : null}
+                  {pictures ? <Picture point={point} at={at} kind="thumb" exact emote={emoteUrl(figure.emote, backendUrl)} className="prb-shot" /> : null}
                   <span className="prb-tx"><b>{clock}</b><span className="prb-mut">{figure.label}</span></span>
                   {figure.emote ? <Emote emote={figure.emote} backendUrl={backendUrl} size={26} /> : null}
                 </button>
@@ -159,8 +165,9 @@ function CatchUpCard(props: LiveCardsProps) {
 
 /** The same offer once on Twitch's player, for a viewer who has the panel on Chat. */
 export function PlayerCatchUp(props: LiveCardsProps) {
-  const place = useExtra(CATCH_UP_KEY, storedCatchUp)
-  const found = useCatchUp(props)
+  const place = useCatchUpPlace()
+  // Panel-only still needs the original join time when the viewer starts on Chat.
+  const found = useCatchUp(props, place !== undefined && place !== 'off')
   const { payload: { streamId }, vodId, onReplay } = props
   const wanted = Boolean(found && vodId && !onReplay && (place === 'both' || place === 'player') && !found.joined.told && !found.joined.closed)
   const latest = useRef(found)

@@ -5,6 +5,7 @@
  * - the card that reacts when chat spikes, off until it is turned on;
  * - Twitch's chat beside the video, over it as glass, or over it with no pane.
  */
+export const AWAY_LINE_KEY = 'awayLineEnabled'
 export const CATCH_UP_KEY = 'catchUp'
 export const REACT_CARD_KEY = 'reactCard'
 export const THEATRE_CHAT_KEY = 'theatreChat'
@@ -12,12 +13,20 @@ export const THEATRE_CHAT_KEY = 'theatreChat'
 export type CatchUpPlace = 'both' | 'panel' | 'player' | 'off'
 export type TheatreChat = 'beside' | 'glass' | 'clear'
 
-export const storedCatchUp = (value: unknown): CatchUpPlace => value === 'panel' || value === 'player' || value === 'off' ? value : 'both'
 export const storedTheatreChat = (value: unknown): TheatreChat => value === 'glass' || value === 'clear' ? value : 'beside'
 
 const read = async (key: string): Promise<unknown> => (await chrome.storage.sync.get(key))[key]
 
-export const getCatchUp = async (): Promise<CatchUpPlace> => storedCatchUp(await read(CATCH_UP_KEY))
+export const isCatchUpPlace = (value: unknown): value is CatchUpPlace =>
+  value === 'both' || value === 'panel' || value === 'player' || value === 'off'
+
+/** Carry forward an away opt-out until a Catch up choice exists. Reads never change sync storage. */
+export async function getCatchUp(): Promise<CatchUpPlace> {
+  const items = await chrome.storage.sync.get([CATCH_UP_KEY, AWAY_LINE_KEY])
+  const place = items[CATCH_UP_KEY]
+  if (isCatchUpPlace(place)) return place
+  return items[AWAY_LINE_KEY] === false ? 'off' : 'both'
+}
 export const setCatchUp = (value: CatchUpPlace): Promise<void> => chrome.storage.sync.set({ [CATCH_UP_KEY]: value })
 export const getReactCard = async (): Promise<boolean> => (await read(REACT_CARD_KEY)) === true
 export const setReactCard = (value: boolean): Promise<void> => chrome.storage.sync.set({ [REACT_CARD_KEY]: value })

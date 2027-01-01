@@ -290,7 +290,7 @@ test.describe('chart preview/lock interactions', () => {
     await openTwitchChannel(extension.page)
     await waitForPulseRoot(extension.page)
 
-    const mostReactedRow = extension.page.locator(`#${PULSE_ROOT_ID} .pulse-moment-row-button`).first()
+    const mostReactedRow = extension.page.locator(`#${PULSE_ROOT_ID} :is(.pulse-moment-row-button, [data-recap-cover] .prb-li)`).first()
     await expect(mostReactedRow).toBeVisible()
     await mostReactedRow.click()
     await expect(extension.page.locator(`#${PULSE_ROOT_ID} [aria-label^="Selected moment at"]`)).toHaveCount(1)

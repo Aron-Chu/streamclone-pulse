@@ -119,6 +119,7 @@ import { PulseNotChartedPanel } from './PulseNotChartedPanel.tsx'
 import { PulseSidebarSkeleton } from './PulseSidebarSkeleton.tsx'
 import { coverageTierStatusLabel, resolvePulseLiveAccess } from './resolvePulseLiveAccess.ts'
 import { PULSE_STREAM_START_TOLERANCE_SEC } from './coverageStartHint.ts'
+import { StartingCard } from './StartingCard.tsx'
 import {
   evaluateBackfillRefresh,
   isPulseBackfillTerminal,
@@ -1255,6 +1256,9 @@ function OverlayMain({
   // W1 hold to move: the live islands' saved order, the 450 ms hold and the bar's Arrange button.
   // Edit mode loads from content/panel-arrange.js on the first hold or press.
   const arrange = usePanelArrange(shellEl, barShown && liveChartShown && !isVodPage && Boolean(displayPayload))
+  // The stream's first minute: nothing to show yet, so one card stands in for the empty ones.
+  const starting = warming && pulseLiveAccess.state === 'full_live' && !arrange.arranging && !mostReactedHeat?.completedRollupCount
+    && Math.max(payload?.currentOffsetSeconds ?? 0, pulseLiveAccess.coverageStartOffsetSeconds ?? 0) < PULSE_STREAM_START_TOLERANCE_SEC
   useEffect(() => {
     if (arrange.arranging) { setMenuOpen(false); setMomentsOpen(false) }
   }, [arrange.arranging])
@@ -2497,7 +2501,7 @@ function OverlayMain({
             <LiveCardsSlot {...liveCards(displayPayload)} />
             <div className="pulse-live-islands">
               {arrange.follows ? <PanelIslands shown={FOLLOWS_ISLAND} payload={displayPayload} backendUrl={backendUrl} onHide={arrange.hideFollows} /> : null}
-              {panelSections?.showLiveStatsBand ? (
+              {starting ? <StartingCard payload={displayPayload} liveMetadata={coverageTier?.liveMetadata ?? null} /> : panelSections?.showLiveStatsBand ? (
                 <LiveStatsBand
                   payload={displayPayload}
                   backendUrl={backendUrl}
@@ -2550,7 +2554,7 @@ function OverlayMain({
                   onPinOffset={handleMostReactedPin}
                   hasVodContext={Boolean(payload?.vodId ?? context.vodId)}
                 />
-              ) : panelSections?.showWarming ? (
+              ) : panelSections?.showWarming && !starting ? (
                 // Warming waits in Top moments' own spot, at its size (board :16411, 2C).
                 <WarmingState
                   count={mostReactedHeat?.completedRollupCount ?? 0}
@@ -2632,7 +2636,7 @@ function OverlayMain({
 
           {notice ? <p className={`pulse-notice pulse-notice-${notice.kind}`}>{notice.text}</p> : null}
 
-          <StreamClipCarousel clips={streamClips} backendUrl={backendUrl} state={streamClipsState} onSelect={selectClip} onRetry={() => void loadTopClip(++topClipRequestRef.current)} />
+          {starting && !streamClips.length ? null : <StreamClipCarousel clips={streamClips} backendUrl={backendUrl} state={streamClipsState} onSelect={selectClip} onRetry={() => void loadTopClip(++topClipRequestRef.current)} />}
 
           {!isVodPage ? (
           <LazyPastVods
@@ -2681,7 +2685,7 @@ function OverlayMain({
       </div>
       {!sidebarChatOnly ? (
         <PulseActionBar backendUrl={backendUrl} onOpenSettings={toggleSettings} onSettingsIntent={preloadSettingsWindow} menuOpen={menuOpen && !!SettingsView} onArrange={arrange.open} arranging={arrange.arranging}
-          hubInChart={hubInChart}
+          hubInChart={hubInChart && !starting}
           // An unresolved VOD page has only the internal placeholder, which is not a channel: no bookmark.
           onMoments={momentsChannel ? toggleMoments : undefined} onMomentsIntent={preloadMyMoments} momentsOpen={momentsShown}>
           {MyMoments && momentsChannel ? (

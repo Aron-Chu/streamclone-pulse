@@ -50,7 +50,11 @@ export const RECAP_SHARED_MODULES = {
     TOP_MOMENTS_TITLE: 'TOP_MOMENTS_TITLE',
     sortLiveHeatPoints: 'sortLiveHeatPoints',
     momentReactions: 'momentReactions',
+    momentTimesUsual: 'momentTimesUsual',
   },
+  'src/ui/momentActivity.ts': { formatMomentMetricsLine: 'formatMomentMetricsLine' },
+  'src/ui/momentBookmarks.tsx': { BookmarkGlyph: 'BookmarkGlyph', useMomentBookmarks: 'useMomentBookmarks' },
+  'src/ui/PulseThemedSelect.tsx': { PulseThemedSelect: 'PulseThemedSelect' },
   'src/ui/chatActivityEmotes.ts': {
     aggregateChartEmotes: 'aggregateChartEmotes',
     buildEmoteOverlaySeries: 'buildEmoteOverlaySeries',
@@ -104,6 +108,9 @@ export type RecapHost =
   & Exports<'src/ui/TopMomentsControls.tsx', typeof import('../ui/TopMomentsControls.tsx')>
   & Exports<'src/ui/pinnedCardExit.ts', typeof import('../ui/pinnedCardExit.ts')>
   & Exports<'src/ui/mostReacted.ts', typeof import('../ui/mostReacted.ts')>
+  & Exports<'src/ui/momentActivity.ts', typeof import('../ui/momentActivity.ts')>
+  & Exports<'src/ui/momentBookmarks.tsx', typeof import('../ui/momentBookmarks.tsx')>
+  & Exports<'src/ui/PulseThemedSelect.tsx', typeof import('../ui/PulseThemedSelect.tsx')>
   & Exports<'src/ui/chatActivityEmotes.ts', typeof import('../ui/chatActivityEmotes.ts')>
   & Exports<'src/ui/gameArt.ts', typeof import('../ui/gameArt.ts')>
   & Exports<'src/ui/pulsePortalContext.ts', typeof import('../ui/pulsePortalContext.ts')>

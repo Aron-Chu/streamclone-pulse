@@ -153,7 +153,7 @@ test.describe('Chat effects', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
   })
 
-  test('a preview floats above the chat box while you type and never writes to it; No motion keeps lines still', async ({ extension }, testInfo) => {
+  test('a preview floats above the chat box while you type and never writes to it; Motion on Still keeps lines still', async ({ extension }, testInfo) => {
     const page = extension.page
     await page.goto(CHAT_URL, { waitUntil: 'load' })
     await expect.poll(async () => (await effects(page)).copies.length, { timeout: 20_000 }).toBe(2)
@@ -178,7 +178,7 @@ test.describe('Chat effects', () => {
     await expect(card).toHaveCount(0)
     expect(await box.textContent()).toBe('gold:wave: hi chat')
 
-    await setViewerSetting(extension.serviceWorker, { chatEffectsEnabled: 'colours' })
+    await setViewerSetting(extension.serviceWorker, { panelMotion: 'still' })
     await page.evaluate(html => {
       document.querySelector('[role="log"]')!.insertAdjacentHTML('beforeend', html)
     }, chatLine('native', { login: 'viewer_four', text: 'cyan:bounce: still' }) + chatLine('native', { login: 'viewer_five', text: 'wave: plain' }))

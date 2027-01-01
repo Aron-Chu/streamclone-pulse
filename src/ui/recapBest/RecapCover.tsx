@@ -1,29 +1,121 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { momentClockDisplay, reactionLeadInOffset, type LiveHeatPoint } from '@streampulse/pulse-core'
-import type { RecapBestProps } from '../../shared/recapBestContract.ts'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { displayMomentReasonLabel, formatMomentClock, momentClockDisplay, reactionAnalyticalOffset, reactionLeadInOffset, type LiveHeatPoint } from '@streampulse/pulse-core'
+import type { RecapCoverProps, RecapMomentItem } from '../../shared/recapBestContract.ts'
 import { buildTwitchVodUrl } from '../../shared/pastVods.ts'
-import type { JumpNote } from '../jumpMomentAction.ts'
-import { recapStreamDurationSeconds } from '../recapChartPeaks.ts'
+import { formatMomentMetricsLine } from '../momentActivity.ts'
+import { BookmarkGlyph, useMomentBookmarks } from '../momentBookmarks.tsx'
+import { momentEdgeLabel } from '../MomentTime.tsx'
+import { momentTimesUsual, sortLiveHeatPoints, type MomentSortMode, type UsualMinute } from '../mostReacted.ts'
+import { useFoldHeight } from '../motion/panelMotion.ts'
+import { PulseThemedSelect } from '../PulseThemedSelect.tsx'
+import { TopMomentCard } from '../TopMomentCard.tsx'
 import { t } from '../uiText.ts'
-import { bestPoints, figureOf, fill, formatSpan, lastLive, minuteOf, sawMinute, tourMinutes, tourStops } from './bestMoments.ts'
+import { figureOf, fill, lastLive, minuteOf, sawMinute, strongestPoints, tourMinutes, tourStops, type Figure } from './bestMoments.ts'
 import { endTour, toggleTour } from './bestTour.ts'
 import { RECAP_CSS } from './recapBestCss.ts'
-import { Emote, Picture, pictureAt, PlayMark, playStops, usePicturesOn, useTour, useVodId } from './shared.tsx'
+import { Emote, emoteUrl, Picture, pictureAt, PlayMark, playStops, usePicturesOn, useTour, useVodId } from './shared.tsx'
 import { leaveTourNote, takeTourNote } from './tourNote.ts'
 import { useBrief, useWatched } from './watchedBrief.ts'
 
+type Sort = 'time' | MomentSortMode
+
+const SORTS: ReadonlyArray<{ value: Sort; label: string; short?: string }> = [
+  { value: 'time', label: 'In order' },
+  { value: 'reaction', label: 'Strongest reaction', short: 'Strongest' },
+  { value: 'chat', label: 'Chat activity', short: 'Chat' },
+  { value: 'emotes', label: 'Emote activity', short: 'Emotes' },
+]
+
+/** Why the moment ranked: "3.3× usual emotes". Chat's busiest minute, which the ranking may have left out, goes by its chat. */
+function reasonOf(point: LiveHeatPoint, figure: Figure, usual: UsualMinute | null): string {
+  const unranked = point.reason === 'manual'
+  const times = momentTimesUsual(unranked ? { ...point, reason: 'chat_spike' } : point, usual)
+  if (times) return `${times.text} ${t(times.kind === 'emotes' ? 'usual emotes' : 'usual chat')}`
+  return unranked ? figure.label : t(displayMomentReasonLabel(point.reason, point.reasonLabel))
+}
+
+/** One moment: its picture, time, why it ranked and its top emote. A click opens its card above the list. */
+function MomentRow({ item, at, pictures, standIn, figure, reason, tag, backendUrl, playing, selected, controls, onPick, onHighlight, onGone }: {
+  item: RecapMomentItem
+  at: ReturnType<typeof pictureAt>
+  pictures: boolean
+  /** The stream's VOD is known, or known to be missing: a moment without a picture may show its emote instead. */
+  standIn: boolean
+  figure: Figure
+  reason: string
+  tag: string
+  backendUrl: string
+  /** Watch plays this one now. */
+  playing: boolean
+  selected: boolean
+  controls?: string
+  onPick: (byKeyboard: boolean) => void
+  onHighlight: (offsetSeconds: number | null) => void
+  /** It left the list with the focus on it. */
+  onGone: () => void
+}) {
+  const { point } = item
+  const ref = useRef<HTMLButtonElement>(null)
+  const offset = reactionAnalyticalOffset(point)
+  const bookmarks = useMomentBookmarks()
+  const saved = bookmarks?.canSave === true && bookmarks.savedFor({ kind: 'moment', offsetSeconds: offset }) != null
+  useLayoutEffect(() => {
+    const button = ref.current
+    return () => { if (button && (button.getRootNode() as Document).activeElement === button) onGone() }
+  }, [])
+  return (
+    <li>
+      <button
+        ref={ref}
+        type="button"
+        className="prb-li"
+        // The chart clears its pick on a press outside it; a row picks for it (PulseMomentRow).
+        data-chart-action="true"
+        aria-current={playing || undefined}
+        aria-pressed={selected}
+        aria-controls={controls}
+        aria-label={[formatMomentClock(point), tag, reason, formatMomentMetricsLine(point), saved ? t('bookmarked') : ''].filter(Boolean).join(', ')}
+        onClick={event => onPick(!event.detail)}
+        onMouseEnter={() => onHighlight(offset)}
+        onMouseLeave={() => onHighlight(null)}
+        onFocus={() => onHighlight(offset)}
+        onBlur={() => onHighlight(null)}
+      >
+        {pictures ? <Picture point={point} at={at} kind="thumb" exact emote={standIn ? emoteUrl(figure.emote, backendUrl) : undefined} className="prb-shot" /> : null}
+        <span className="prb-tx"><b>{momentClockDisplay(point).text}{tag ? <> <span className="prb-tag">{tag}</span></> : null}</b><span className="prb-mut">{reason}</span></span>
+        {saved ? <span className="pulse-row-bookmark" data-moment-row-saved="true"><BookmarkGlyph filled size={14} /></span> : null}
+        {figure.emote ? <Emote emote={figure.emote} backendUrl={backendUrl} size={26} /> : null}
+      </button>
+    </li>
+  )
+}
+
 /**
- * The top of a finished stream's recap: its five strongest minutes as a list,
- * and one button that plays them back to back. On a channel page that is
- * offline it also says when the channel was last live, and Watch opens the VOD
- * and plays there. For someone who keeps History, its heading first says how
- * many of the five they saw and offers the rest, then makes way by itself.
+ * Top moments, at the top of a finished stream's recap: its five strongest
+ * minutes as a list, one button that plays them back to back, and the rest
+ * behind Show more. A row opens the moment's card above the list, where Jump
+ * is. On a channel page that is offline it also says when the channel was last
+ * live, and Watch opens the VOD and plays there. For someone who keeps
+ * History, its heading first says how many of the five they saw and offers the
+ * rest, then makes way by itself.
  */
-export function RecapCover(props: RecapBestProps) {
-  const { payload, backendUrl, points, rollups, vodPage, followVod, onJump } = props
-  const best = useMemo(() => bestPoints(points, rollups), [points, rollups])
-  const [note, setNote] = useState<JumpNote | null>(null)
+export function RecapCover(props: RecapCoverProps) {
+  const { payload, backendUrl, items, points, rollups, usual, vodPage, followVod, selectedKey, card, arrivalNote, onSelect, onHighlight } = props
+  const [best, all] = useMemo(() => {
+    const strongest = strongestPoints(points, rollups)
+    const keys = new Map(items.map(item => [item.point, item.key]))
+    return [
+      [...strongest].sort((a, b) => a.offsetSeconds - b.offsetSeconds),
+      // A minute the recap did not rank is picked as the chart picks it.
+      [...new Set([...strongest, ...points])].map(point => ({ key: keys.get(point) ?? `bucket:${point.offsetSeconds}`, point })),
+    ] as const
+  }, [items, points, rollups])
+  const [sort, setSort] = useState<Sort>('time')
+  const [expanded, setExpanded] = useState(false)
+  const fold = useFoldHeight<HTMLOListElement>(expanded)
   const head = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const more = useRef<HTMLButtonElement>(null)
   const pictures = usePicturesOn()
   const vodId = useVodId(payload)
   const watched = useWatched(payload.streamId)
@@ -33,7 +125,7 @@ export function RecapCover(props: RecapBestProps) {
   const delta = payload.vodOriginDeltaSeconds
   const stops = useMemo(() => tourStops(best, delta), [best, delta])
   const watch = stops.length >= 2 && (followVod || (!vodPage && vodId != null))
-  const title = fill('The best {n}', { n: stops.length || best.length })
+  const title = fill('The best {n}', { n: stops.length })
 
   const saw = (point: LiveHeatPoint): boolean => sawMinute(watched, minuteOf(point))
   const missed = watched.length ? best.filter(point => !saw(point)) : []
@@ -57,11 +149,8 @@ export function RecapCover(props: RecapBestProps) {
   const openVod = (id: string, offset: number): void => {
     window.open(buildTwitchVodUrl(id, Math.max(0, offset - (delta ?? 0))), '_blank', 'noopener,noreferrer')
   }
-  const jump = (point: LiveHeatPoint): void => {
-    setNote(null)
-    if (!vodPage && !payload.vodId && vodId) return openVod(vodId, reactionLeadInOffset(point, 5))
-    void Promise.resolve(onJump(point)).then(answer => { if (answer && !answer.ok) setNote(answer) }, () => undefined)
-  }
+  // The panel's own Jump doesn't know a VOD that only the channel's past streams name.
+  const foundVod = !vodPage && !payload.vodId ? vodId : null
   const watchBest = (): void => {
     if (touring) return toggleTour()
     if (followVod) return playStops(props, keys.best, title, stops)
@@ -70,9 +159,24 @@ export function RecapCover(props: RecapBestProps) {
     void leaveTourNote(vodId)
     openVod(vodId, reactionLeadInOffset(stops[0]!.point, 5))
   }
+  const shown = expanded ? all : all.filter(({ key }, index) => index < best.length || (card.point && key === selectedKey))
+  const byPoint = new Map(shown.map(item => [item.point, item]))
+  const rows = sort === 'reaction' ? shown
+    : sort === 'time' ? [...shown].sort((a, b) => a.point.offsetSeconds - b.point.offsetSeconds)
+      : sortLiveHeatPoints(shown.map(item => item.point), sort).map(point => byPoint.get(point)!)
+  const hidden = all.length - shown.length
+  const extra = all.length - best.length
+  // Open by Show more, or because the only moment below the first ones is the pick.
+  const open = extra > 0 && !hidden
+  const toggle = (): void => {
+    fold.measure()
+    // That one stays listed while it is picked, so closing the list lets it go.
+    if (open && extra === 1 && card.point && all[best.length]!.key === selectedKey) card.onClear()
+    setExpanded(!open)
+  }
 
   return (
-    <section className="pulse-section-card prb" data-recap-cover="" aria-label={title}>
+    <section className="pulse-section-card prb" data-recap-cover="" aria-label={t('Top moments')}>
       <style>{RECAP_CSS}</style>
       {header ? <p className="prb-mut">{header}</p> : null}
       <div className="prb-head" ref={head}>
@@ -86,37 +190,69 @@ export function RecapCover(props: RecapBestProps) {
         ) : (
           <div className="prb-swap" key="best">
             <div>
-              <h3 className="prb-h">{title}</h3>
-              {watch ? <p className="prb-mut">{fill('{part} out of {whole}', { part: `${tourMinutes(stops)} min`, whole: formatSpan(recapStreamDurationSeconds(payload)) })}</p> : null}
+              <h3 className="prb-h">{t('Top moments')}</h3>
+              {watch ? <p className="prb-mut">{fill('The best {n} take {time}', { n: stops.length, time: `${tourMinutes(stops)} min` })}</p> : null}
             </div>
             {watch ? (
-              <button type="button" className="prb-pill prb-go" aria-label={touring ? undefined : fill('Watch the best {n}', { n: stops.length })} onClick={watchBest}>
+              <button type="button" className="prb-pill prb-go" onClick={watchBest}>
                 {touring?.playing ? null : <PlayMark />}
-                {touring?.playing ? t('Pause') : touring && !touring.done ? t('Keep watching') : t('Watch')}
+                {touring?.playing ? t('Pause') : touring && !touring.done ? t('Keep watching') : fill('Watch best {n}', { n: stops.length })}
               </button>
             ) : null}
           </div>
         )}
       </div>
-      {note ? <p className="prb-mut" role="status">{t(note.text)}</p> : null}
-      <ol className="prb-list" data-pmf-list="">
-        {best.map(point => {
-          const figure = figureOf(point, rollups)
-          const clock = momentClockDisplay(point).text
-          const row = <>
-            {pictures ? <Picture point={point} at={at} kind="thumb" exact className="prb-shot" /> : null}
-            <span className="prb-tx"><b>{clock}{saw(point) || figure.busiest ? <> <span className="prb-tag">{saw(point) ? t('seen') : t('busiest')}</span></> : null}</b><span className="prb-mut">{figure.label}</span></span>
-            {figure.emote ? <Emote emote={figure.emote} backendUrl={backendUrl} size={26} /> : null}
-          </>
-          return (
-            <li key={point.offsetSeconds}>
-              {vodPage || vodId
-                ? <button type="button" className="prb-li" aria-current={touring?.minute === minuteOf(point) || undefined} title={fill('Jump to {time} in the VOD', { time: clock })} onClick={() => jump(point)}>{row}</button>
-                : <div className="prb-li">{row}</div>}
-            </li>
-          )
-        })}
-      </ol>
+      {/* The card, the list and its Show more share one grid child, so the card's slot never adds or drops a gap (TopMomentCard). */}
+      <div ref={body}>
+        {arrivalNote}
+        <TopMomentCard
+          {...card}
+          moments={points}
+          {...(foundVod ? { jumpLabel: 'Jump in VOD', onJump: (point: LiveHeatPoint) => openVod(foundVod, reactionLeadInOffset(point, 5)) } : {})}
+        />
+        <ol ref={fold.ref} className="prb-list" data-pmf-list="" onKeyDown={event => { if (event.key === 'Escape' && card.point) card.onClear() }}>
+          {rows.map(item => {
+            const { key, point } = item
+            const figure = figureOf(point, rollups)
+            const selected = key === selectedKey && card.point != null
+            return (
+              <MomentRow
+                key={key}
+                item={item}
+                at={at}
+                pictures={pictures}
+                standIn={vodId !== undefined}
+                figure={figure}
+                reason={reasonOf(point, figure, usual)}
+                tag={momentEdgeLabel(point) || (saw(point) ? t('seen') : figure.busiest ? t('busiest') : '')}
+                backendUrl={backendUrl}
+                playing={touring?.minute === minuteOf(point)}
+                selected={selected}
+                controls={card.point ? card.id : undefined}
+                onHighlight={onHighlight}
+                onGone={() => more.current?.focus()}
+                onPick={byKeyboard => {
+                  if (selected) return card.onClear()
+                  onSelect(key, point)
+                  // A pick by keyboard moves on to the card's Jump; Escape there comes back to the row.
+                  if (byKeyboard) requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[data-moment-inspector-action="jump"]')?.focus({ preventScroll: true }))
+                }}
+              />
+            )
+          })}
+        </ol>
+        {all.length > 1 ? (
+          <div className="prb-foot">
+            {extra > 0 ? (
+              <button ref={more} type="button" className="pulse-tm-more" data-chart-action="true" aria-expanded={open} onClick={toggle}>
+                <span>{open ? t('Show less') : fill(hidden === 1 ? 'Show {n} more moment' : 'Show {n} more moments', { n: hidden })}</span>
+                <span className="pulse-tm-chevron" aria-hidden="true">›</span>
+              </button>
+            ) : <span />}
+            <PulseThemedSelect value={sort} options={SORTS} translateOptions ariaLabel={t('Sort top moments')} onChange={setSort} />
+          </div>
+        ) : null}
+      </div>
     </section>
   )
 }

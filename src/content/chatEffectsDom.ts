@@ -54,6 +54,9 @@ const MAX_LINES_PER_CALLBACK = 300
 const LIVE_BURST = 10
 /** More than this in one callback is history (Twitch's recent messages are often about 50), which ends a chant; a fast chat's smaller bursts still count toward one. */
 const HISTORY_BURST = 30
+/** Very fast chat: this many new lines within FAST_MS. New lines then come in still, colour and frame kept, until it slows down. */
+export const FAST_LINES = 20
+export const FAST_MS = 2_000
 /** A line Twitch keeps re-rendering is left as typed after this many tries. */
 const MAX_REDOS = 3
 /** 't' marks a neon line's message body, which carries the tube; 'a' names the frame, and 'q' settles it early. */
@@ -330,6 +333,9 @@ export class ChatEffectsDecorator {
   /** The run of identical live messages that ends at the newest line. */
   private chant: { key: string; lines: Element[]; count: number } | null = null
 
+  /** When each of the last FAST_MS's new lines came in. */
+  private arrivals: number[] = []
+
   /** The lines that can still be moving, oldest first. */
   private frames: Array<{ line: Element; at: number }> = []
 
@@ -371,6 +377,7 @@ export class ChatEffectsDecorator {
     this.backlog = []
     this.chant = null
     this.frames = []
+    this.arrivals = []
     for (const line of Array.from(this.doc.querySelectorAll('[data-sp-fx]'))) {
       this.watchers.get(line)?.disconnect()
       this.watchers.delete(line)
@@ -437,7 +444,11 @@ export class ChatEffectsDecorator {
     for (const record of records) {
       for (const node of Array.from(record.addedNodes)) if (node.nodeType === 1) added.push(node as Element)
     }
-    this.queue(added, added.length > LIVE_BURST ? 's' : 'a', added.length <= HISTORY_BURST)
+    const live = added.length <= HISTORY_BURST
+    const now = Date.now()
+    this.arrivals = this.arrivals.filter(at => now - at < FAST_MS)
+    if (live) for (const _ of added) this.arrivals.push(now)
+    this.queue(added, added.length > LIVE_BURST || this.arrivals.length >= FAST_LINES ? 's' : 'a', live)
   }
 
   /** `live` lines count toward a chant; lines already on screen and history never do. */

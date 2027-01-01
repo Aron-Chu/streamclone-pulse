@@ -103,7 +103,7 @@ test('narrow selected actions retain full names and keep the moment list steady'
   await openTwitchChannel(page)
   await waitForPulseRoot(page)
   const root = page.locator('#streamclone-pulse-root')
-  const rows = root.locator('.pulse-moment-row-button')
+  const rows = root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)')
   await rows.first().click()
   const card = root.locator('[data-top-moment-card="selected"]')
   await expect(card).toBeVisible()
@@ -181,7 +181,7 @@ for (const width of [260, 218]) for (const images of ['loaded', 'refused'] as co
     await waitForPulseRoot(page)
     await page.locator('.channel-root__right-column').evaluate((el, width) => { (el as HTMLElement).style.cssText = `width:${width}px;min-width:${width}px;position:fixed;right:0;top:0;height:100vh` }, width)
     await page.locator('[data-test-selector="chat-room-component-layout"]').evaluate(el => { (el as HTMLElement).style.minWidth = '0' })
-    const root = page.locator('#streamclone-pulse-root'), rows = root.locator('.pulse-moment-row-button'), card = root.locator('[data-top-moment-card="selected"]')
+    const root = page.locator('#streamclone-pulse-root'), rows = root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)'), card = root.locator('[data-top-moment-card="selected"]')
     await expect(root.locator('.placement-sidebar')).toHaveCSS('width', `${width}px`)
     await rows.first().click()
     await expect(card.locator('[data-moment-inspector-emote-row]')).toHaveCount(0)
@@ -210,6 +210,9 @@ for (const width of [260, 218]) for (const images of ['loaded', 'refused'] as co
       }) }), count))
       writeFileSync(info.outputPath('card-layouts.json'), JSON.stringify(layouts, null, 2))
     }
+    // Clip's place in the row is held while its replay is looked up. At 218px that
+    // wraps the row, so measure the card once the lookup has answered.
+    await expect(card.getByText('Checking for a replay…')).toHaveCount(0)
     await recordLayout(0)
     const before = await card.boundingBox(), firstRow = await rows.first().boundingBox()
     for (const [index, count] of [[1, 3], [2, 1], [0, 0]] as const) {
@@ -275,6 +278,9 @@ for (const layout of [
         backWidth: back.getBoundingClientRect().width,
       }
     })
+    // Its numbers can still be arriving when the panel has stopped moving.
+    const islandStill = () => expect.poll(() => island.evaluate(el => el.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'))).toBe(true)
+    await islandStill()
     const unlocked = await measure()
     const measured: Record<string, unknown> = { unlocked }
     // The last pass runs under reduced motion: no frame after unlocking may show Back to now over the badge.
@@ -293,7 +299,8 @@ for (const layout of [
       await page.mouse.move(5, 5)
       await expect(back).toHaveAttribute('data-on', 'true')
       await expect(root.locator('[data-chart-minute-card="true"]')).toBeVisible()
-      await expect.poll(() => island.evaluate(el => el.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'))).toBe(true)
+      await islandStill()
+      if (layout.storage.overlayPlacement === 'bottom') await expect.poll(async () => Math.abs((await measure()).island.height - unlocked.island.height)).toBeLessThanOrEqual(1)
       const locked = await measure()
       measured[kind] = locked
       expect(locked.back.right, `${kind}: Back to now right edge`).toBeLessThanOrEqual(locked.island.right + 0.5)

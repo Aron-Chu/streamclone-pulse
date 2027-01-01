@@ -1,9 +1,8 @@
 # Chrome Web Store review checklist (StreamPulse)
 
-**0.3.4 is an unpublished local candidate.** The manifests, package metadata
-and release notes agree on this version. Its notes are marked unreleased and have no date, so store
-packaging refuses it until the owner sets the UTC tag date. Never
-upload an unpacked build or CI probe.
+**0.3.4 is dated January 1, 2027.** The manifests, package metadata
+and release notes agree on this version. Its tag must be made on that UTC day, and only the attested
+packages built from the tag go to a store. Never upload an unpacked build or CI probe.
 
 Check each publisher dashboard for the status of 0.3.3.
 The following 0.2.x checkpoints are historical.

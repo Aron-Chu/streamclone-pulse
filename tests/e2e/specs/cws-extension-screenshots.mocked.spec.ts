@@ -440,7 +440,7 @@ test.describe('CWS extension-on-Twitch screenshots', () => {
     const page = extension.page
     const root = await openStoreLive(page, prepare)
     const heading = root.getByText(/^Top moments$/i).first()
-    const rows = root.locator('.pulse-moment-row-button')
+    const rows = root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)')
     await expect(rows).toHaveCount(LIVE_SPIKES.length)
     await scrollPanelTo(heading)
     await writeStoreFrame(page, FILES[1], { from: heading, to: rows.last() }, {
@@ -453,7 +453,7 @@ test.describe('CWS extension-on-Twitch screenshots', () => {
     const page = extension.page
     const root = await openStoreVod(page, prepare)
     await scrollPanelTo(root.getByText(/^Top moments$/i).first())
-    await root.locator('.pulse-moment-row-button').first().click()
+    await root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)').first().click()
     const card = root.locator('.pulse-moment-selection-card').first()
     const jump = card.locator('[data-moment-inspector-action="jump"]')
     await expect(jump).toContainText('Jump')

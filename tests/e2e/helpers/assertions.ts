@@ -187,7 +187,7 @@ export async function selectFirstMostReactedMoment(page: Page): Promise<void> {
     const root = host?.shadowRoot
     if (!root) return false
     const rowButton =
-      (root.querySelector('button.pulse-moment-row-button') as HTMLElement | null)
+      (root.querySelector('button:is(.pulse-moment-row-button, [data-recap-cover] .prb-li)') as HTMLElement | null)
       ?? (root.querySelector('.pulse-moment-row') as HTMLElement | null)?.closest('button')
     if (rowButton) {
       rowButton.click()

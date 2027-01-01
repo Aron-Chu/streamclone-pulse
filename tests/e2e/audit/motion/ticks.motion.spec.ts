@@ -38,7 +38,7 @@ test('live ticks: numbers, new minute, new moment', async ({ extension, prepare 
   const seen: string[][] = [await metrics.allTextContents()]
   for (let i = 0; i < 3; i += 1) {
     await act(page, `live poll ${i + 1}: numbers, new minute, new moment`, async () => { await page.waitForTimeout(16_000) },
-      { layout: ['.pulse-panel-body', '.pulse-oc', '.pulse-moment-row-button', '.pulse-metric-value'], settleMs: 300, layoutMs: 16_500 })
+      { layout: ['.pulse-panel-body', '.pulse-oc', ':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)', '.pulse-metric-value'], settleMs: 300, layoutMs: 16_500 })
     seen.push(await metrics.allTextContents())
   }
   RESULTS.push({ label: 'live metric text across polls', animations: [], added: [], removed: [], note: JSON.stringify(seen) + ` mockCalls=${call}` })

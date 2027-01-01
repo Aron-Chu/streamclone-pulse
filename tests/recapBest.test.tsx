@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveHeatPoint } from '@streampulse/pulse-core'
 import { sendBackgroundMessage } from '../src/content/bridge.ts'
 import type { ExtensionRollup, PulsePayload } from '../src/shared/messages.ts'
+import type { RecapCoverProps } from '../src/shared/recapBestContract.ts'
+import type { UsualMinute } from '../src/ui/mostReacted.ts'
 import { bestPoints, figureOf, formatSpan, lastLive, sawMinute, storyRows, strongestPoints, tourMinutes, tourStops } from '../src/ui/recapBest/bestMoments.ts'
 import { RecapCover } from '../src/ui/recapBest/RecapCover.tsx'
 import { RecapStory } from '../src/ui/recapBest/RecapStory.tsx'
@@ -26,6 +28,18 @@ const rollups = Array.from({ length: 240 }, (_, minute) => rollup(minute, minute
 const ranked = [point(17), point(94), point(220), point(23), point(90), point(150)]
 const payload = { login: 'fixture', streamId: '322042621792', vodId: '2967923651', isLive: false, rollups, durationSeconds: 14_400, startedAt: '2026-12-28T10:00:00Z', endedAt: '2026-12-28T14:00:00Z' } as unknown as PulsePayload
 const props = (extra = {}) => ({ payload, backendUrl: 'https://api.example.test', points: ranked, rollups, vodPage: true, followVod: true, onJump: vi.fn(async () => ({ ok: true, text: '' })), ...extra })
+const usual: UsualMinute = { chat: 200, emotes: 50, minutes: 200 }
+/** The list as StreamRecapSection hands it over: nothing picked. */
+const listProps = (extra: Partial<RecapCoverProps> = {}): RecapCoverProps => ({
+  ...props(),
+  items: ranked.map(point => ({ key: `moment:${point.offsetSeconds}`, point })),
+  usual,
+  selectedKey: null,
+  card: { id: 'card', point: null, backendUrl: 'https://api.example.test', onJump: vi.fn(async () => ({ ok: true, text: '' })), onAnalytics: vi.fn(), onClear: vi.fn() },
+  onSelect: vi.fn(),
+  onHighlight: vi.fn(),
+  ...extra,
+})
 
 describe('a row’s picture', () => {
   it('holds its layers: they lie over their nearest placed box, and without one they covered the panel', () => {
@@ -86,34 +100,91 @@ describe('the cards', () => {
   const draw = async (node: React.ReactNode) => { await act(async () => { root.render(node) }) }
   const button = (text: string) => [...host.querySelectorAll('button')].find(b => b.textContent!.includes(text))
 
-  it('lists the five in order, and a row jumps to its minute', async () => {
-    const input = props()
+  it('lists the five in order with why each ranked, and a row picks its moment', async () => {
+    const input = listProps()
     await draw(<RecapCover {...input} />)
     expect([...host.querySelectorAll('.prb-li b')].map(b => b.textContent)).toEqual(['0:17:00', '0:23:00', '1:34:00', '2:09:00 busiest', '3:40:00'])
-    expect(host.querySelectorAll('.prb-li')[3]!.textContent).toContain('851 messages')
-    expect(button('Watch')!.getAttribute('aria-label')).toBe('Watch the best 5')
+    expect([...host.querySelectorAll('.prb-li .prb-mut')].map(line => line.textContent)).toEqual(['6.0× usual emotes', '6.0× usual emotes', '6.0× usual emotes', '4.3× usual chat', '6.0× usual emotes'])
+    expect(host.querySelector('h3')!.textContent).toBe('Top moments')
+    expect(host.querySelector('.prb-head .prb-mut')!.textContent).toMatch(/^The best 5 take \d+ min$/)
+    expect(button('Watch')!.textContent).toBe('Watch best 5')
     await act(async () => { host.querySelector<HTMLElement>('.prb-li')!.click() })
-    expect(input.onJump).toHaveBeenCalledWith(ranked[0])
+    expect(input.onSelect).toHaveBeenCalledWith(`moment:${17 * 60}`, ranked[0])
+    // Chat's busiest minute, which the ranking left out, is picked as the chart picks it.
+    await act(async () => { host.querySelectorAll<HTMLElement>('.prb-li')[3]!.click() })
+    expect(input.onSelect).toHaveBeenLastCalledWith(`bucket:${129 * 60}`, expect.objectContaining({ offsetSeconds: 129 * 60 }))
   })
 
-  it('shows why a jump did not land', async () => {
-    await draw(<RecapCover {...props({ onJump: async () => ({ ok: false, text: 'Close' }) })} />)
-    await act(async () => { host.querySelector<HTMLElement>('.prb-li')!.click() })
-    expect(host.querySelector('[role=status]')!.textContent).toBe('Close')
+  it('opens the picked moment’s card above the list; its row again closes it', async () => {
+    const input = listProps()
+    const card = { ...input.card, point: ranked[1]! }
+    await draw(<RecapCover {...input} selectedKey={`moment:${94 * 60}`} card={card} />)
+    const row = host.querySelector<HTMLElement>('.prb-li[aria-pressed="true"]')!
+    expect(row.textContent).toContain('1:34:00')
+    const inspector = host.querySelector('[data-moment-inspector-action="jump"]')!
+    expect(inspector.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await act(async () => { row.click() })
+    expect(card.onClear).toHaveBeenCalledTimes(1)
+    expect(input.onSelect).not.toHaveBeenCalled()
   })
 
-  it('offers no Watch or Jump where there is no VOD', async () => {
-    await draw(<RecapCover {...props({ vodPage: false, followVod: false, payload: { ...payload, vodId: undefined } })} />)
+  it('keeps the rest behind Show more, and sorts what it lists', async () => {
+    await draw(<RecapCover {...listProps()} />)
+    const times = () => [...host.querySelectorAll('.prb-li b')].map(b => b.textContent!.split(' ')[0])
+    expect(button('Show')!.textContent).toBe('Show 2 more moments›')
+    await act(async () => { button('Show')!.click() })
+    expect(times()).toEqual(['0:17:00', '0:23:00', '1:30:00', '1:34:00', '2:09:00', '2:30:00', '3:40:00'])
+    expect(button('Show')!.getAttribute('aria-expanded')).toBe('true')
+    const sort = host.querySelector<HTMLElement>('[aria-label="Sort top moments"]')!
+    expect(sort.textContent).toContain('In order')
+    await act(async () => { sort.click() })
+    await act(async () => { [...document.querySelectorAll<HTMLElement>('[role=option]')].find(o => o.textContent!.includes('Chat activity'))!.click() })
+    expect(times()[0]).toBe('2:09:00')
+    await act(async () => { button('Show less')!.click() })
+    expect(times()).toHaveLength(5)
+  })
+
+  it('keeps the button under the focus when the only moment past the first ones is picked', async () => {
+    const points = ranked.slice(0, 5)
+    const input = listProps({ points, items: points.map(point => ({ key: `moment:${point.offsetSeconds}`, point })) })
+    await draw(<RecapCover {...input} />)
+    const more = button('Show')!
+    expect(more.textContent).toContain('Show 1 more')
+    await act(async () => { more.click() })
+    const shown = [...host.querySelectorAll('.prb-li b')].map(b => b.textContent!.split(' ')[0])
+    expect(shown).toHaveLength(6)
+    await act(async () => { more.click() })
+    const first = [...host.querySelectorAll('.prb-li b')].map(b => b.textContent!.split(' ')[0])
+    expect(first).toHaveLength(5)
+    const last = points.find(point => !first.includes(`${Math.floor(point.offsetSeconds / 3600)}:${String(point.offsetSeconds / 60 % 60).padStart(2, '0')}:00`))!
+    // Picked on the chart: it joins the closed list, and the button offers to close it again.
+    const card = { ...input.card, point: last }
+    await draw(<RecapCover {...input} selectedKey={`moment:${last.offsetSeconds}`} card={card} />)
+    expect(host.querySelectorAll('.prb-li')).toHaveLength(6)
+    expect(more.textContent).toContain('Show less')
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    more.focus()
+    await act(async () => { more.click() })
+    expect(card.onClear).toHaveBeenCalledTimes(1)
+    await draw(<RecapCover {...input} />)
+    expect(host.querySelectorAll('.prb-li')).toHaveLength(5)
+    expect(document.activeElement).toBe(more)
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('offers no Watch where there is no VOD', async () => {
+    await draw(<RecapCover {...listProps({ vodPage: false, followVod: false, payload: { ...payload, vodId: undefined } })} />)
     expect(host.querySelector('.prb-mut')!.textContent).toMatch(/^Last live/)
     expect(host.querySelectorAll('.prb-li')).toHaveLength(5)
-    expect(host.querySelector('button')).toBeNull()
+    expect(button('Watch')).toBeUndefined()
+    expect(host.textContent).not.toContain('take')
   })
 
   it('opens the VOD from an offline channel page and leaves it a note', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const set = vi.fn(async () => undefined)
     vi.stubGlobal('chrome', { storage: { local: { set } } })
-    await draw(<RecapCover {...props({ vodPage: false, followVod: false })} />)
+    await draw(<RecapCover {...listProps({ vodPage: false, followVod: false })} />)
     await act(async () => { button('Watch')!.click() })
     expect(open.mock.calls[0]![0]).toMatch(/^https:\/\/www\.twitch\.tv\/videos\/2967923651\?t=/)
     expect(set).toHaveBeenCalledWith({ 'sp.bestTour.v1': expect.objectContaining({ vodId: '2967923651' }) })
@@ -123,7 +194,7 @@ describe('the cards', () => {
   it('says once how many of the five were seen, then makes way by itself', async () => {
     vi.useFakeTimers()
     vi.mocked(sendBackgroundMessage).mockResolvedValue({ type: 'MOMENT_CAPTURE', enabled: true, epoch: 1, watched: [[0, 30], [120, 130]] } as never)
-    await draw(<RecapCover {...props()} />)
+    await draw(<RecapCover {...listProps()} />)
     expect(vi.mocked(sendBackgroundMessage)).toHaveBeenCalledWith({ type: 'MOMENT_CAPTURE', action: 'watched', stream: '322042621792' })
     expect(host.querySelector('[data-recap-brief]')!.textContent).toMatch(/^3 of 5big minutes seenCatch up · \d min$/)
     const seen = () => [...host.querySelectorAll('.prb-li')].map(row => row.textContent!.includes('seen'))
@@ -135,18 +206,18 @@ describe('the cards', () => {
     act(() => (document.activeElement as HTMLElement).blur())
     await act(async () => { vi.advanceTimersByTime(BRIEF_SECONDS * 1000) })
     expect(host.querySelector('[data-recap-brief]')).toBeNull()
-    expect(host.querySelector('h3')!.textContent).toBe('The best 5')
+    expect(host.querySelector('h3')!.textContent).toBe('Top moments')
     expect(seen()).toEqual([true, true, false, true, false])
     // Not a second time for the same stream.
     act(() => root.unmount()); root = createRoot(host)
-    await draw(<RecapCover {...props()} />)
+    await draw(<RecapCover {...listProps()} />)
     expect(host.querySelector('[data-recap-brief]')).toBeNull()
     vi.useRealTimers()
   })
 
   it.each([['History is off', { enabled: false, watched: [] }], ['nothing was watched', { enabled: true, watched: [] }], ['all of it was watched', { enabled: true, watched: [[0, 239]] }]])('gives no brief when %s', async (_, reply) => {
     vi.mocked(sendBackgroundMessage).mockResolvedValue(reply as never)
-    await draw(<RecapCover {...props({ payload: { ...payload, streamId: '1' } })} />)
+    await draw(<RecapCover {...listProps({ payload: { ...payload, streamId: '1' } })} />)
     expect(host.querySelector('[data-recap-brief]')).toBeNull()
     expect(host.textContent).not.toContain('History')
   })

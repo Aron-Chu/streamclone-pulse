@@ -47,9 +47,12 @@ function change(stream: string, next: (row: Joined | undefined) => Joined | unde
   return run
 }
 
-/** This stream's row, written the first time it is opened; with no `now`, only one already there. */
-export const joinedAt = (stream: string, now?: number): Promise<Joined | undefined> =>
-  change(stream, row => row ?? (now === undefined ? undefined : { stream, at: Math.max(0, Math.floor(now)) }))
+/** Only create a row on live. The viewer can opt out while the history read is pending. */
+export const joinedAt = (stream: string, now?: number, current = () => true): Promise<Joined | undefined> =>
+  change(stream, row => {
+    if (row || now === undefined || !current()) return row
+    return { stream, at: Math.max(0, Math.floor(now)) }
+  })
 
 export const markJoined = (stream: string, marks: Omit<Partial<Joined>, 'stream' | 'at'>): Promise<Joined | undefined> =>
   change(stream, row => row && { ...row, ...marks })

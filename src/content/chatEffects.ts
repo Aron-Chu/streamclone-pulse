@@ -1,5 +1,6 @@
 import '../shared/chatFramesContract.ts'
 import { CHAT_EFFECTS_KEY, chatEffectsMode, type ChatEffectsMode } from '../shared/chatEffects.ts'
+import { PANEL_MOTION_KEY } from '../shared/panelMotion.ts'
 import { CHAT_EFFECTS_STYLE_ID, ChatEffectsDecorator } from './chatEffectsDom.ts'
 import { ChatEffectsPicker } from './chatEffectsPicker.ts'
 import { ChatEffectsPreview } from './chatEffectsPreview.ts'
@@ -8,7 +9,7 @@ import { ChatEffectsPreview } from './chatEffectsPreview.ts'
  * content/chat-effects.js: chat effects (`gold:wave: hi`), built on its own by
  * vite.chatEffects.config.ts so it never counts against content/twitch.js's
  * size budget. The worker registers it for Twitch pages while the viewer's
- * "Chat effects" setting is All or No motion (src/background/chatEffectsRuntime.ts),
+ * "Chat effects" setting is on (src/background/chatEffectsRuntime.ts),
  * right after content/chat-frames.js, which leaves it the rest of its stylesheet.
  *
  * It only reads Twitch's chat DOM on this computer and adds its own nodes: no
@@ -52,6 +53,8 @@ function start(): ChatEffectsInstance {
 
   const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
   let current: ChatEffectsMode = 'off'
+  // Settings > Panel > Motion covers chat too: Still stops everything.
+  let still = false
   const refreshMotion = () => apply(current)
   const apply = (mode: ChatEffectsMode) => {
     if (dead) return
@@ -61,7 +64,7 @@ function start(): ChatEffectsInstance {
       picker.stop()
       preview.stop()
     } else {
-      const animate = mode === 'all' && !motion?.matches
+      const animate = mode === 'all' && !still && !motion?.matches
       decorator.start(animate)
       preview.start(animate)
       picker.start(animate)
@@ -70,8 +73,10 @@ function start(): ChatEffectsInstance {
 
   const read = () => {
     const at = revision
-    void chrome.storage.sync.get(CHAT_EFFECTS_KEY).then(settings => {
-      if (revision === at) apply(chatEffectsMode(settings[CHAT_EFFECTS_KEY]))
+    void chrome.storage.sync.get([CHAT_EFFECTS_KEY, PANEL_MOTION_KEY]).then(settings => {
+      if (revision !== at) return
+      still = settings[PANEL_MOTION_KEY] === 'still'
+      apply(chatEffectsMode(settings[CHAT_EFFECTS_KEY]))
     }).catch(() => {
       if (!runtimeAlive()) teardown()
       else if (revision === at) apply('all')
@@ -82,9 +87,9 @@ function start(): ChatEffectsInstance {
   if (orphan) setTimeout(() => { if (!dead) decorator.restart() }, ALIVE_CHECK_MS + 1_000)
 
   const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-    if (area !== 'sync' || !(CHAT_EFFECTS_KEY in changes)) return
+    if (area !== 'sync' || !(CHAT_EFFECTS_KEY in changes || PANEL_MOTION_KEY in changes)) return
     revision += 1
-    apply(chatEffectsMode(changes[CHAT_EFFECTS_KEY].newValue))
+    read()
   }
 
   function teardown() {

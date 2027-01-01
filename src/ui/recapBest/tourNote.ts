@@ -1,5 +1,5 @@
 /**
- * "Watch the best 5" on a channel page opens the VOD in a new tab. This
+ * "Watch best 5" on a channel page opens the VOD in a new tab. This
  * one-time note tells the panel there to start playing them. Read once, only
  * by that VOD, and gone after two minutes, like a moment's arrival note
  * (src/shared/momentArrival.ts).

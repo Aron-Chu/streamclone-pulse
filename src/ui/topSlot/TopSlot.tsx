@@ -332,7 +332,7 @@ export function face(id: TopWidget, x: Faces): Face {
       const lead = x.chat.gone ? undefined : x.chat.rows[0]
       const now30 = lead && (lead.n >= 3 || !emotes[0]) ? lead : undefined
       const row = now30 ?? emotes[0]
-      if (!row) return empty(mut(t(WAIT)), 'Waiting')
+      if (!row) return empty(null, 'Waiting')
       const tail = `×${count(row.n)}${now30 ? '' : ' ' + t('last min')}`
       return {
         // A new top emote arrives (picture and name); a new count fades over the old one. The count always stays;

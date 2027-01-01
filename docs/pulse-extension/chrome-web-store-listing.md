@@ -3,7 +3,7 @@
 ## Status
 
 **0.3.3 is live on the Chrome Web Store** and reuses the 0.3.1 listing copy. The sections named "0.3.4
-candidate" are the text prepared for the next version, which has no release date yet. They are not a record of what
+candidate" are the text prepared for that version, dated January 1, 2027. They are not a record of what
 the dashboard holds. The description below already carries the selected-moment and FX instructions for 0.3.4.
 Confirm its date against its signed tag.
 Recheck each store's privacy fields, screenshots and localized text before submission.
@@ -110,7 +110,7 @@ Free, with no account needed. Live charts cover Twitch's busiest channels. Other
 
 • Compare chat and 7TV emote activity by minute. Point to the chart for the numbers.
 • Select Top Moments to see which emotes people used. Save a timestamp in My Moments.
-• From Past Streams, open a tracked broadcast's Twitch VOD to see its recap in the panel. There, Watch plays the best minutes one after another and Jump takes you to any of them.
+• From Past Streams, open a tracked broadcast's Twitch VOD to see its recap in the panel. There, Watch plays the best minutes one after another, and Jump in VOD takes you to the one you picked.
 • Join a stream late and Catch up plays its biggest minutes so far, then takes you back to live. It needs a replay of that stream.
 • Select a moment with a matching replay and choose Clip. A new Twitch tab opens at that time and asks Twitch to open its editor. You need to be signed in to Twitch and the channel must allow clips. You decide whether to publish.
 • Use FX to add a colour, motion or frame prefix to a chat draft. People without StreamPulse see the prefix as typed. You control when to send.
@@ -200,7 +200,7 @@ Only on Twitch tabs, using code packaged in the extension:
 - content/moment-frames.js: small player stills while Moment pictures is on, kept in tab memory; saved moments keep one picture in this browser. No picture is uploaded. With no still or Twitch picture, it can ask the StreamPulse API for one by channel, stream ID and second.
 - content/catch-me-up.js: the top of a stream recap.
 - content/settings-window.js: the panel's Settings window, when the pointer or focus first reaches its gear, or a Settings button in the panel is pressed.
-- content/recap-best.js: the recap's big picture and best-five tiles, Watch the best 5 with its bar on the player, You missed and the stream's story. Added just before content/recap.js; nothing is uploaded.
+- content/recap-best.js: the recap's one Top moments list, Watch best 5 with its bar on the player, what you missed and the stream's story. Added just before content/recap.js; nothing is uploaded.
 - content/recap.js: the panel's stream recap views, the first time the panel shows one.
 - content/panel-arrange.js: Arrange, for moving or removing the live panel's islands, the first time you hold one or press Arrange. The order is kept in this browser; nothing is uploaded.
 - content/islands.js: the live panel's extra islands (Versus usual, Chat range, Will it last?, Rising emotes and Stream calendar), the first time you add one with Arrange. Will it last? is offered only on battery power and reads the battery level on this computer; the reading is never stored or sent.
@@ -214,6 +214,7 @@ Only on Twitch tabs, using code packaged in the extension:
 - content/chat-badges.js: Supporter crests and name paints in chat, only while Show Supporter crests in chat is on and the public Supporter list has someone to show. It reads the chat on your screen and adds the crests on this computer only; nothing is sent.
 - content/chat-effects.js and content/chat-frames.js: chat effects, a message that starts with a colour, motion or frame word like gold:wave:, on unless you switch Show chat effects off. They read the chat on your screen on this computer only; nothing is stored or sent.
 4. Popup: reads the channel avatar Twitch shows and checks whether the panel is showing.
+5. After an update: shows a small notice on open Twitch tabs with a Reload button.
 The Pulse panel is the declared content script and does not need this permission.
 ```
 
@@ -226,13 +227,13 @@ Runs code packaged in the extension, only on Twitch tabs. No remote code.
 3. Adds parts of the panel when they are needed: Settings, stream recap, My Moments, Catch up, wallpaper, extra graphs and widgets.
 4. Adds chat effects and Supporter crests to the chat on screen while those settings are on. They read chat on this computer only; chat is never stored or sent.
 5. Clip on Twitch: after you choose it, opens a Twitch tab, checks the replay and time, and presses Twitch's own Clip button once. You decide whether to publish.
-6. The toolbar popup reads the channel avatar and whether the panel is showing.
+6. The toolbar popup reads the channel avatar and whether the panel is showing. After an update, a small notice offers to reload the tab.
 The main panel is a declared content script and does not need this permission.
 ```
 
 ### identity
 
-**Not for 0.3.4.** Only a build with Twitch sign-in on requests this. That build's host text must also say that the API verifies the signed Twitch identity proof and issues device credentials.
+**Not for 0.3.4.** Only a build with Twitch sign-in on, or with a Twitch follows client, requests this. That build's host text must also say that the API verifies the signed Twitch identity proof and issues device credentials.
 
 ```
 Continue with Twitch uses identity.launchWebAuthFlow for optional account sign-in and account checks. The browser opens Twitch’s authorization flow. The extension sends the signed identity proof to the StreamPulse API for verification. A fresh install can check an existing authorization once without a window when the account screen opens. This check cannot create an account. Signing out prevents automatic sign-in. No Twitch password, email or follows list is requested. People can use charts and save moments on this device without an account.

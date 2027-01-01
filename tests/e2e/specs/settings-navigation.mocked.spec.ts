@@ -154,9 +154,10 @@ test('Chat: every colour, motion and frame is drawn with the real effect, and a 
   await expect(panel.locator('.pulse-cp-tile')).toHaveCount(20)
   await expect(panel.locator('.pulse-cp-tile [data-sp-fx-a]')).toHaveCount(20)
   await shot('chat-frame-1440')
-  // The card with the lines ends where the cards under it do.
-  const ends = await page.evaluate(() => ['.pulse-cp-stick', '.pulse-cp-make'].map(s => Math.round(document.querySelector(s)!.getBoundingClientRect().right)))
-  expect(ends[0]).toBe(ends[1])
+  // The card with the lines has the column beside the options to itself, level with the first of them.
+  const [lines, options, first] = await page.evaluate(() => ['.pulse-cp-stick', '.pulse-cp-make', '[data-sw-row="chatEffects"]'].map(s => { const box = document.querySelector(s)!.getBoundingClientRect(); return { left: box.left, right: box.right, top: box.top } }))
+  expect(lines!.left - options!.right).toBeCloseTo(16, 0)
+  expect(Math.abs(lines!.top - first!.top)).toBeLessThan(24)
 
   await page.getByRole('tab', { name: /^Colour/ }).click()
   await expect(panel.locator('.pulse-cp-tile')).toHaveCount(8)
@@ -186,25 +187,26 @@ test('Chat: every colour, motion and frame is drawn with the real effect, and a 
   await page.keyboard.press('ArrowRight')
   await expect(field).toHaveValue(/^cyan:[a-z]+:sign: $/)
 
-  // The sample chat stays in view down the page, against the top edge, and nothing spills sideways at phone width.
+  // Beside the options the sample chat stays in view down the page and covers none of them. At phone width it
+  // sits above them and scrolls away, and nothing spills sideways.
   await page.getByRole('tab', { name: /^Frame/ }).click()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 })
     await panel.locator('.pulse-cp-tile').last().scrollIntoViewIfNeeded()
-    await expect(chat.locator('.pulse-cp-chat')).toBeInViewport({ ratio: 1 })
-    const wide = await page.evaluate(() => {
-      const stick = document.querySelector('[data-chat-page]')!.getBoundingClientRect()
-      const under = document.elementFromPoint(stick.left + 30, stick.top + 6)
-      return { spill: document.documentElement.scrollWidth - document.documentElement.clientWidth, covered: Boolean(under?.closest('[data-chat-page]')) }
-    })
-    expect(wide).toEqual({ spill: 0, covered: true })
+    if (width === 1440) await expect(chat.locator('.pulse-cp-chat')).toBeInViewport({ ratio: 1 })
+    else await expect(chat.locator('.pulse-cp-chat')).not.toBeInViewport()
+    expect(await page.evaluate(() => {
+      const last = [...document.querySelectorAll('#pulse-cp-pick .pulse-cp-tile')].at(-1)!
+      const box = last.getBoundingClientRect()
+      return { spill: document.documentElement.scrollWidth - document.documentElement.clientWidth, clear: last.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 6)) }
+    })).toEqual({ spill: 0, clear: true })
     await shot(`chat-scrolled-${width}`)
   }
   await page.locator('[data-chat-page]').evaluate(el => { for (let up = el.parentElement; up; up = up.parentElement) up.scrollTop = 0; scrollTo(0, 0) })
   await shot('chat-frame-390')
 
   // Off shows what people without StreamPulse see: the words as typed.
-  await page.getByRole('radio', { name: 'Off', exact: true }).first().click()
+  await page.locator('[data-sw-row="chatEffects"]').getByRole('checkbox').click()
   await expect(mine).toContainText('cyan:')
   await expect(mine.locator('.sp-fx')).toHaveCount(0)
 })

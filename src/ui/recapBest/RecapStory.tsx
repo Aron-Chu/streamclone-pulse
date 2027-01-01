@@ -34,7 +34,7 @@ export function RecapStory({ payload, backendUrl, points, rollups, vodPage, onJu
               {row.detail ? <span className="prb-mut">{row.emote ? <Emote emote={row.emote} backendUrl={backendUrl} size={18} /> : null}{row.detail}</span> : null}
             </span>
             {pictures && row.picture && row.point
-              ? <Picture point={row.point} at={at} kind={row.lead ? 'card' : 'thumb'} exact={!row.lead} lazy emote={row.lead ? emoteUrl(row.emote, backendUrl) : undefined} className="prb-shot" /> : null}
+              ? <Picture point={row.point} at={at} kind={row.lead ? 'card' : 'thumb'} exact={!row.lead} lazy emote={row.lead || vodId !== undefined ? emoteUrl(row.emote, backendUrl) : undefined} className="prb-shot" /> : null}
           </>
           return (
             <li key={row.title} data-lead={row.lead ? '' : undefined} style={{ '--gap': `${gap}px` } as CSSProperties}>

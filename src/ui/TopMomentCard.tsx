@@ -72,7 +72,8 @@ export function TopMomentCard({ id, point, onClear, moments, ...card }: TopMomen
       <MomentCardSlot exiting={shown.exiting} momentKey={shown.point.minuteTs}>
         {/* Moments with zero to six top emotes all open to one height. The
             frames script adds a picture top's height to it (data-moment-reserve). */}
-        <div data-moment-reserve={games ? 'games' : ''} style={{ minHeight: height }}>
+        {/* During the card's reveal, presses can land on the reserve through its clip path. */}
+        <div data-moment-reserve={games ? 'games' : ''} data-chart-action="true" style={{ minHeight: height }}>
           <SelectedMomentCard {...card} point={shown.point} onClear={clear} holdPicture={moments?.some(moment => hasCardStandIn(moment, card.games, card.backendUrl))} />
         </div>
       </MomentCardSlot>

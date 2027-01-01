@@ -176,7 +176,8 @@ async function sessionStorageGet(
 
 const SESSION_CACHE_MAX_KEYS = 24
 const SESSION_CACHE_TARGET_BYTES = 6 * 1024 * 1024
-let sessionCacheWriteQueue: Promise<void> = Promise.resolve()
+// PURE here and on OPTIONAL_ISLANDS: a chunk that uses neither leaves them out.
+let sessionCacheWriteQueue: Promise<void> = /* @__PURE__ */ Promise.resolve()
 
 function isSessionCacheKey(key: string): boolean {
   return key.startsWith('pulse:') || key.startsWith('coverage:')
@@ -778,14 +779,14 @@ export async function getPulseWallpaper(): Promise<PulseWallpaperPreference> {
   return normalizePulseWallpaper(stored[PULSE_WALLPAPER_KEY])
 }
 
-/** A wallpaper covers the panel's look (panelLook.ts), so putting one on takes Stream light off. */
+/** Only one background is on at a time (panelLook.ts), so putting a wallpaper on takes Stream light off. */
 export async function setPulseWallpaper(value: PulseWallpaperPreference): Promise<void> {
   await syncStorageSet({ [PULSE_WALLPAPER_KEY]: normalizePulseWallpaper(value), ...(value.key ? { [PANEL_LOOK_KEY]: null } : null) })
 }
 
-/** The panel's look. Stream light takes a wallpaper off, in the same write; null goes back to the default. */
+/** The panel's look. Picking one takes a wallpaper off, in the same write; null goes back to the default and leaves the wallpaper. */
 export async function setPanelLook(look: PanelLook | null): Promise<void> {
-  const wallpaper = look === 'light' ? await getPulseWallpaper() : null
+  const wallpaper = look ? await getPulseWallpaper() : null
   await syncStorageSet({ [PANEL_LOOK_KEY]: look, ...(wallpaper?.key ? { [PULSE_WALLPAPER_KEY]: { ...wallpaper, key: null } } : null) })
 }
 
@@ -964,7 +965,7 @@ export async function addSpikeTally(login: string, stream: string, at: number, l
  */
 export const PANEL_ISLANDS = ['follows', 'now', 'chart', 'moments', 'clips', 'streams', 'usual', 'range', 'last', 'rising', 'calendar'] as const
 export type PanelIsland = (typeof PANEL_ISLANDS)[number]
-export const OPTIONAL_ISLANDS: readonly PanelIsland[] = PANEL_ISLANDS.slice(6)
+export const OPTIONAL_ISLANDS: readonly PanelIsland[] = /* @__PURE__ */ PANEL_ISLANDS.slice(6)
 /**
  * How the viewer arranged the live panel's islands (W1 hold to move): every
  * island in its order, and the ones they removed. Kept on this computer only.

@@ -181,9 +181,10 @@ export function ChatPage({ mode, children }: ChatPageProps) {
   const tile = (word: string, say?: string, wake?: number) =>
     <Tile key={word} word={word} name={effectName(word)} say={say} on={pick[tab] === word} wake={wake} still={still} framed={tab === 'a'} />
 
-  // Its own box: the message pinned at the top leaves with the maker, so it never covers the settings after it.
-  return <div>
+  // Its own box: where there is room the message stays in view beside the options, and leaves with them.
+  return <div className="pulse-cp-room">
     <style>{css}</style>
+    <div className="pulse-cp-page">
     <div className="pulse-cp-stick" data-chat-page>
       <Lines text={prefix + 'GG'} mode={mode} plays={plays} still={still} />
       <p className="pulse-sw-hint" id="pulse-cp-help">{t('Paste the prefix before your message. People without StreamPulse see it as typed.')}</p>
@@ -231,6 +232,7 @@ export function ChatPage({ mode, children }: ChatPageProps) {
         </div>
       </div>
       <p className="pulse-sw-hint">{t('The FX button in Twitch chat adds the prefix for you.')}</p>
+    </div>
     </div>
   </div>
 }

@@ -39,7 +39,7 @@ async function cardLabel(card: Locator): Promise<string | null> {
  */
 async function recordDrift(body: Locator, index: number): Promise<void> {
   await body.evaluate((el, index) => {
-    const row = el.querySelectorAll('.pulse-moment-row-button')[index]!
+    const row = el.querySelectorAll(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)')[index]!
     // Its centre: the press effect shrinks the row about it.
     const centre = () => { const { top, height } = row.getBoundingClientRect(); return top + height / 2 }
     const rowAt = centre()
@@ -118,7 +118,7 @@ async function openPanel(page: Page, height: number) {
   return {
     root,
     body: root.locator('.pulse-panel-body'),
-    rows: root.locator('.pulse-moment-row-button'),
+    rows: root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)'),
     /** The Top Moments card while it shows a pick (not while it collapses out). */
     card: root.locator('[data-top-moment-card="selected"]'),
     anyCard: root.locator('[data-top-moment-card]'),
@@ -145,7 +145,7 @@ async function routeLongRecap(context: BrowserContext): Promise<void> {
 /** Unfolds the recap's Top Moments past their first five. */
 async function unfoldRecapList(root: Locator): Promise<void> {
   await root.locator('button', { hasText: /^Show \d+ more moments/ }).click()
-  await expect(root.locator('.pulse-moment-row-button').nth(5)).toBeVisible()
+  await expect(root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)').nth(5)).toBeVisible()
 }
 
 /**
@@ -165,7 +165,7 @@ for (const surface of [
     await expect(pick).toBeVisible()
     const expectNothingPicked = async () => {
       await expect(anyCard).toHaveCount(0)
-      await expect(root.locator('.pulse-moment-row-button[aria-pressed="true"]')).toHaveCount(0)
+      await expect(root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)[aria-pressed="true"]')).toHaveCount(0)
       await expect(root.locator('.pulse-moment-row-selected')).toHaveCount(0)
       await expect(chart).not.toHaveAttribute('data-chart-locked-index')
       await expect(root.locator('[data-chart-readout-state="selected"]')).toHaveCount(0)
@@ -222,7 +222,7 @@ test('nothing shows above Top Moments until a pick; later picks swap the card in
     })
     // Nothing opens in the list or under the chart.
     await expect(root.locator('.pulse-moment-slot')).toHaveCount(1)
-    await expect(root.locator('.pulse-moment-row-button[aria-pressed="true"]')).toHaveCount(1)
+    await expect(root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)[aria-pressed="true"]')).toHaveCount(1)
   }
 })
 
@@ -307,6 +307,11 @@ test(`live: the card opens to one height for moments with no, one or three top e
  * The first click: the card opens above the list and the panel scrolls by its
  * height, so the picked row stays under the pointer on every frame. ×, the row
  * again and Escape each close it the same way, and focus stays on the row.
+ *
+ * A replay's list is the first thing in its panel, so there is less than the
+ * card's height to scroll away above it. There the card goes to 8 px under the
+ * panel's top edge, the row moves down only by what could not be scrolled, and
+ * closing the card puts the row back where it was.
  */
 for (const surface of [
   { name: 'VOD recap', scenario: 'vod-ready', twitchKind: 'vod', row: 1, height: 900, pictures: 'loaded' },
@@ -335,31 +340,40 @@ for (const surface of [
       await clickInPlace(page, row)
       await expect(row).toHaveAttribute('aria-pressed', 'true')
       await expect(card).toHaveCount(1)
-      // The row stays put on every frame while the card opens above it.
-      await expectRecordedDriftWithin(page, 1.1)
-      expect(Math.abs((await place(row)).y - rowTop)).toBeLessThanOrEqual(1)
-      // The live readout drops its trend row on lock. Scroll by the net height change.
+      await settled(card)
       const [bodyBox, cardBox] = [await box(body), await box(card)]
+      // How far the row had to move: nothing where the panel could scroll the card's height away.
+      const moved = surface.twitchKind === 'vod' ? (await place(row)).y - rowTop : 0
+      if (surface.twitchKind === 'vod') {
+        expect(Math.abs(cardBox.y - (bodyBox.y + 8))).toBeLessThanOrEqual(2)
+        expect(moved).toBeGreaterThan(0)
+        expect(moved).toBeLessThan(cardBox.height)
+      }
+      const openTop = rowTop + moved
+      // The row goes no further than that on any frame while the card opens above it.
+      await expectRecordedDriftWithin(page, moved + 1.1)
+      expect(Math.abs((await place(row)).y - openTop)).toBeLessThanOrEqual(1)
+      // The live readout drops its trend row on lock. Scroll by the net height change.
       const netGrowth = cardBox.height + await readoutHeight() - initialReadoutHeight
-      expect(Math.abs(await body.evaluate(el => el.scrollTop) - scrollTop - netGrowth)).toBeLessThanOrEqual(2)
+      expect(Math.abs(await body.evaluate(el => el.scrollTop) - scrollTop + moved - netGrowth)).toBeLessThanOrEqual(2)
       expect(cardBox.y).toBeGreaterThanOrEqual(bodyBox.y)
       expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(bodyBox.y + bodyBox.height)
       // A list pick opens no card under the chart or in the list.
       await expect(root.locator('.pulse-moment-slot')).toHaveCount(1)
       expect(await isFocused(row)).toBe(true)
 
-      // ×: the row stays put and gets focus back.
+      // ×: the row ends where it was picked and gets focus back.
       await recordDrift(body, surface.row)
       await card.locator('[aria-label="Clear selected moment"]').click()
       await expect(card).toHaveCount(0)
       await expect(row).toHaveAttribute('aria-pressed', 'false')
-      await expectRecordedDriftWithin(page, 1.1)
+      await expectRecordedDriftWithin(page, moved + 1.1)
       await expect(anyCard).toHaveCount(0)
       expect(Math.abs((await place(row)).y - rowTop)).toBeLessThanOrEqual(1)
       expect(Math.abs(await body.evaluate(el => el.scrollTop) - scrollTop)).toBeLessThanOrEqual(2)
       expect(await isFocused(row)).toBe(true)
 
-      // The row again: opens, then closes, without moving.
+      // The row again: opens, then closes, the same way.
       await clickInPlace(page, row)
       await expect(card).toHaveCount(1)
       await settled(card)
@@ -367,7 +381,7 @@ for (const surface of [
       await clickInPlace(page, row)
       await expect(card).toHaveCount(0)
       await expect(row).toHaveAttribute('aria-pressed', 'false')
-      await expectRecordedDriftWithin(page, 1.1)
+      await expectRecordedDriftWithin(page, moved + 1.1)
       expect(Math.abs((await place(row)).y - rowTop)).toBeLessThanOrEqual(1)
       expect(await isFocused(row)).toBe(true)
 
@@ -375,11 +389,11 @@ for (const surface of [
       await page.keyboard.press('Enter')
       await expect(card).toHaveCount(1)
       await settled(card)
-      expect(Math.abs((await place(row)).y - rowTop)).toBeLessThanOrEqual(1)
+      expect(Math.abs((await place(row)).y - openTop)).toBeLessThanOrEqual(1)
       await recordDrift(body, surface.row)
       await page.keyboard.press('Escape')
       await expect(card).toHaveCount(0)
-      await expectRecordedDriftWithin(page, 1.1)
+      await expectRecordedDriftWithin(page, moved + 1.1)
       expect(Math.abs((await place(row)).y - rowTop)).toBeLessThanOrEqual(1)
       expect(await isFocused(row)).toBe(true)
     })
@@ -397,6 +411,10 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     await unfoldRecapList(root)
     const last = await rows.count() - 1
     expect(last).toBeGreaterThan(5)
+    // While Show more is unfolding, scrollIntoView can scroll the clipped list.
+    // That offset disappears when the fold ends, leaving the row behind the toolbar.
+    const list = root.locator('[data-recap-cover] .prb-list')
+    await expect.poll(() => list.evaluate(el => el.getAnimations().length)).toBe(0)
     const inView = async () => {
       const [bodyBox, cardBox] = [await box(body), await box(card)]
       return Math.round(cardBox.y - bodyBox.y)
@@ -420,7 +438,9 @@ for (const motion of ['no-preference', 'reduce'] as const) {
  * The edge case: with the list just under the panel's top edge there is not
  * the card's height to scroll away above it. The card wins: it opens fully in
  * view, 8 px below the edge, and the row moves down only by what could not be
- * scrolled. Closing it then leaves the row where it is.
+ * scrolled. Closing it then leaves the row where it is, unless the panel runs
+ * out of scroll first: then the row rises by what is left over, no further
+ * than it came down.
  */
 test('with Top Moments at the top of the panel, the card opens in view and the row moves as little as possible', async ({ extension, prepare }) => {
   await prepare({ scenario: 'vod-ready', twitchKind: 'vod', storage: SIDEBAR })
@@ -445,10 +465,13 @@ test('with Top Moments at the top of the panel, the card opens in view and the r
   const moved = after.y - before.y
   expect(moved).toBeGreaterThan(0)
   expect(moved).toBeLessThan(cardBox.height)
+  // What closing the card needs to scroll back, less what the panel has scrolled.
+  const short = Math.max(0, cardBox.height - await body.evaluate(el => el.scrollTop))
+  expect(short).toBeLessThanOrEqual(moved + 1)
   await recordDrift(body, 0)
   await clickInPlace(page, row)
   await expect(card).toHaveCount(0)
-  await expectRecordedDriftWithin(page, 1.1)
+  await expectRecordedDriftWithin(page, short + 1.1)
 })
 
 test('a wheel right after a low Top Moments pick keeps the scroll the user made', async ({ extension, prepare }) => {

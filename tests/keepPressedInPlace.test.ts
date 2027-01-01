@@ -409,6 +409,41 @@ describe('revealCardBelow (an arrival)', () => {
     expect(scroller.scrollTop).toBe(508)
   })
 
+  // Seen in the Linux browser run, 1 in 120: a part above loaded 59 px shorter, and
+  // anchoring to something higher up moved the chip 7 px. The reveal took it for the viewer.
+  it('goes on when something above loads shorter and the chip moves a little', () => {
+    const { scroller, chip, layout } = arrival({ cardHeight: 150 })
+    let height = 1330
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => height })
+    revealCardBelow(chip)
+    frame()
+    expect(scroller.scrollTop).toBe(288)
+    height = 1271
+    layout.above = -52
+    scroller.scrollTop -= 45
+    frame()
+    frame(700)
+    layout.cardHeight = 330
+    resize()
+    // 578 + 330 + 8 - 500.
+    expect(scroller.scrollTop).toBe(416)
+  })
+
+  it('a scroll of the viewer\'s own stops it before something loads', () => {
+    const { scroller, chip, layout } = arrival({ cardHeight: 150 })
+    let height = 1330
+    Object.defineProperty(scroller, 'scrollHeight', { get: () => height })
+    revealCardBelow(chip)
+    frame()
+    frame(700)
+    scroller.scrollTop = 0
+    scroller.dispatchEvent(new Event('scroll'))
+    height = 1510
+    layout.cardHeight = 330
+    resize()
+    expect(scroller.scrollTop).toBe(0)
+  })
+
   // Real-Twitch check, 2026-10-19: at 1038×1078 the card fit until its picture landed,
   // past the old five-second window, and pushed the card's actions out of view.
   it('keeps the card\'s actions in view at 1038×1078 when its picture lands 12 s later', () => {

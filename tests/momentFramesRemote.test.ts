@@ -335,7 +335,7 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
     }
   })
 
-  it('opens a card with no picture on blurred box art, else on the emote, and a row on neither', async () => {
+  it('opens a card with no picture on blurred box art, else on the emote, and a row never on the art', async () => {
     const noStream: MomentPictureAt = { api: 'https://api.streampulse.stream', key: null }
     const card = cardHost()
     const unmountArt = api.mount(card, { ...CARD, art: ART, emote: EMOTE }, noStream)
@@ -373,6 +373,34 @@ describe('Moment pictures from Twitch, and the card stand-ins', () => {
     expect(images.slice(before).some(image => image.getAttribute('src') === ART)).toBe(false)
     expect(host.hasAttribute('data-has')).toBe(false)
     unmountThumb()
+  })
+
+  it('fills a row with its moment’s emote only once every picture failed, and says it is not a picture', async () => {
+    const { host, list } = thumbHost()
+    const unmount = api.mount(host, { ...THUMB, emote: EMOTE }, AT)
+    await settle()
+    expect(requested(EMOTE)).toBeUndefined()
+    await load(PICTURE, 'error')
+    expect(host.querySelector('img')).toBeNull()
+    await load(EMOTE)
+    expect(host.querySelector('img.pmf-big')!.getAttribute('src')).toBe(EMOTE)
+    expect(host.hasAttribute('data-emote')).toBe(true)
+    expect(host.hasAttribute('data-has')).toBe(false)
+    expect(host.title).toMatch(/^No picture/)
+    expect(list.hasAttribute('data-pmf-pictures')).toBe(false)
+    // Pictures off takes it down too; the row's small emote is back.
+    setPictures(false)
+    expect(host.querySelector('img')).toBeNull()
+    expect(host.hasAttribute('data-emote')).toBe(false)
+    setPictures(true)
+    unmount()
+
+    const { host: pictured } = thumbHost()
+    const unmountPictured = api.mount(pictured, { ...THUMB, emote: EMOTE }, AT)
+    await load()
+    expect(pictured.hasAttribute('data-has')).toBe(true)
+    expect(pictured.hasAttribute('data-emote')).toBe(false)
+    unmountPictured()
   })
 })
 

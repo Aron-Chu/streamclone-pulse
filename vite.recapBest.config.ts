@@ -3,7 +3,7 @@ import { RECAP_SHARED_MODULES, RECAP_SHARED_PACKAGES } from './src/shared/recapC
 import { hostedChunkConfig } from './vite.shared.ts'
 
 /**
- * content/recap-best.js: the recap's cover, "Watch the best 5", its "you and
+ * content/recap-best.js: the recap's cover, "Watch best 5", its "you and
  * this stream" card and its story. The worker injects it with content/recap.js
  * (src/background/injectChunk.ts); it is its own file so each keeps its own
  * size budget. It takes React and the shared modules from the same host.

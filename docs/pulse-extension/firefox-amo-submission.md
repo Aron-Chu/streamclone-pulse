@@ -158,7 +158,9 @@ selects a floating Node.js release, not a fixed patch version.
 ### Reviewer notes worth including
 
 - `content/twitch.js` is the only declared content script (Twitch pages only).
-  It renders the panel in a closed shadow root and never changes Twitch chat.
+  It renders the panel in a closed shadow root and does not change Twitch chat.
+  The chat effects, frames and crests below are separate files that decorate chat
+  on the person's own screen.
 - The background injects packaged files with
   `scripting.executeScript({ files })` into the Twitch tab only when needed;
   none is remote code.
@@ -180,8 +182,8 @@ selects a floating Node.js release, not a fixed patch version.
   panel shows a stream recap), `content/settings-window.js` (the panel's
   Settings window, when the pointer or focus first reaches its gear, or a Settings button in the panel is pressed), `content/recap.js` (the
   panel's stream recap views, the first time the panel shows one),
-  `content/recap-best.js` (added just before it: the recap's big picture and
-  best-five tiles, Watch the best 5 with its bar on the player, You missed and
+  `content/recap-best.js` (added just before it: the recap's one Top moments
+  list, Watch best 5 with its bar on the player, what the person missed and
   the stream's story; nothing is uploaded),
   `content/panel-arrange.js` (Arrange, for moving or removing the live panel's
   islands, the first time the person holds one or presses Arrange; the order is
@@ -227,9 +229,10 @@ selects a floating Node.js release, not a fixed patch version.
 - The one manifest warning, `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION`,
   concerns Android only. This desktop-only package intentionally omits
   `gecko_android` and retains Firefox 140 ESR support.
-- No remote code, `eval` or `new Function`. The extension's own network calls
-  go to `api.streampulse.stream`; emote, avatar and game images load as plain
-  `<img>` elements, so `host_permissions` lists no image CDN.
+- No remote code, `eval` or `new Function`. The extension's calls to StreamPulse
+  go to `api.streampulse.stream`. Scripts in the Twitch tab can also ask Twitch for
+  stream, replay and picture data, without cookies. Emote, avatar and game images
+  load as plain `<img>` elements, so `host_permissions` lists no image CDN.
 
 ---
 

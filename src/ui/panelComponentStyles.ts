@@ -41,6 +41,14 @@ export function panelComponentCss(): string {
   @keyframes pulse-wm-fill { to { width: 100%; } }
   .pulse-wm-tx { color: ${theme.textMuted}; font-size: 12.5px; line-height: 1.4; margin: 0 0 8px; }
   .pulse-wm-rows { display: grid; gap: 4px; }
+  .pulse-personal-panel .pulse-workspace .pulse-section-card.pulse-starting { row-gap: 4px !important; }
+  .pulse-personal-panel .pulse-workspace .pulse-starting [data-pulse-section-heading] h3 { font-size: 15px !important; }
+  .pulse-starting p { color: ${theme.textSecondary}; font-size: 13px; line-height: 19px; margin: 0; }
+  .pulse-starting .pulse-wm-ticks { gap: 6px; margin: 8px 0 2px; }
+  /* Past streams waits until it has one to list. */
+  .pulse-workspace:has(.pulse-starting) .pulse-section-card:has([data-past-vods-state="empty"], .pulse-pv-loading) { display: none !important; }
+  .pulse-starting .pulse-wm-ticks > i { height: 4px; }
+  .pulse-starting .pulse-wm-ticks > .c::before { background: #e6e6e8; }
   .pulse-wm-rows > i { align-content: center; background: rgba(255, 255, 255, 0.02); border-radius: 6px; display: grid; gap: 6px; height: 44px; padding: 0 8px 0 18px; }
   .pulse-wm-rows > i::before, .pulse-wm-rows > i::after { background: rgba(255, 255, 255, 0.047); border-radius: 4px; content: ""; height: 8px; width: 44px; }
   .pulse-wm-rows > i::after { width: 62%; }

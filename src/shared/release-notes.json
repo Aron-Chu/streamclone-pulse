@@ -4,8 +4,8 @@
   "releases": [
     {
       "version": "0.3.4",
-      "status": "unreleased",
-      "releasedAt": null,
+      "status": "released",
+      "releasedAt": "2027-01-01",
       "title": "A new look, better recaps and Catch up",
       "summary": "A black panel with floating glass, a recap you can watch, Catch up for late joins and 20 chat frames.",
       "preview": [

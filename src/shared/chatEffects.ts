@@ -12,14 +12,15 @@
 
 /**
  * Viewer setting (storage.sync, readable by content/chat-effects.js): true is
- * All, 'colours' is No motion, false is Off. 0.3.0 stored only true or
- * false, so nothing needs migrating, and a copy that knows only on and off
- * reads 'colours' as on.
+ * on, false is off. Whether they move is Settings > Panel > Motion
+ * (panelMotion.ts). 'colours' is the No motion this setting had of its own
+ * in 0.3.1 to 0.3.3: it is still read, and the next pick in either place
+ * replaces it.
  */
 export const CHAT_EFFECTS_KEY = 'chatEffectsEnabled'
 export const DEFAULT_CHAT_EFFECTS = true
 
-/** No motion (stored as 'colours') shows each colour, whisper's grey and each frame at rest, with no motion, scramble or chant rail; reduced motion gets the same. */
+/** 'colours', no motion, shows each colour, whisper's grey and each frame at rest, with no motion, scramble or chant rail; reduced motion gets the same. */
 export type ChatEffectsMode = 'all' | 'colours' | 'off'
 
 export function chatEffectsMode(stored: unknown): ChatEffectsMode {
@@ -122,7 +123,7 @@ export async function getChatEffectsMode(): Promise<ChatEffectsMode> {
   }
 }
 
-/** On for All and No motion: the worker registers content/chat-effects.js for both. */
+/** On with or without motion: the worker registers content/chat-effects.js for both. */
 export async function getChatEffectsEnabled(): Promise<boolean> {
   return (await getChatEffectsMode()) !== 'off'
 }

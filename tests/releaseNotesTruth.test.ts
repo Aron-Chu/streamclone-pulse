@@ -116,7 +116,7 @@ describe('changelog labels', () => {
     expect(releaseLifecycleLabel({ status: 'unreleased' }, false)).toBe('Not published')
     expect(releaseLifecycleLabel({ status: 'unreleased' }, true)).toBe('Installed')
     // Only the next version, until its owner dates it, and the original private preview are unpublished.
-    expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.3.4', '0.1.0'])
+    expect(releases.filter(release => release.status !== 'released').map(release => release.version)).toEqual(['0.1.0'])
   })
 
   it('hides other unpublished builds in store builds, but never the one installed', () => {
@@ -179,17 +179,18 @@ describe('0.3.4 release notes', () => {
     expect(read('package-lock.json').packages[''].version).toBe(releaseNotes.currentVersion)
   })
 
-  it('are an undated draft that every store build refuses', () => {
+  it('are dated no later than today and pass the store gate, which still refuses a half-dated entry', () => {
     const version = releaseNotes.currentVersion
-    expect(entry(version)).toMatchObject({ status: 'unreleased', releasedAt: null })
-    expect(evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: false }).failures).toEqual([])
-    const store = evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: true })
-    expect(store.failures.join(' ')).toContain('unreleased')
-    expect(store).toMatchObject({ uploadable: false, publishable: false })
-    // A date alone is not enough, and neither is the status alone.
-    for (const change of [{ releasedAt: '2026-12-31' }, { status: 'released' }]) {
+    expect(entry(version).status).toBe('released')
+    expect(entry(version).releasedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(entry(version).releasedAt! <= new Date().toISOString().slice(0, 10)).toBe(true)
+    expect(evaluateReleaseNotesGate({ notes: releaseNotes, version, storeTarget: true }))
+      .toMatchObject({ failures: [], uploadable: true, publishable: true })
+    for (const change of [{ status: 'unreleased', releasedAt: null }, { status: 'unreleased' }, { releasedAt: null }]) {
       const half = { ...releaseNotes, releases: releases.map(r => r.version === version ? { ...r, ...change } : r) }
-      expect(evaluateReleaseNotesGate({ notes: half, version, storeTarget: true }).uploadable, JSON.stringify(change)).toBe(false)
+      const store = evaluateReleaseNotesGate({ notes: half, version, storeTarget: true })
+      expect(store, JSON.stringify(change)).toMatchObject({ uploadable: false, publishable: false })
+      expect(store.failures.length).toBeGreaterThan(0)
     }
   })
 
@@ -221,7 +222,7 @@ describe('0.3.3 release notes', () => {
     expect(store.uploadable).toBe(false)
     expect(store.publishable).toBe(false)
     expect(visibleReleases(releases, version, true).map(release => release.version)).toEqual([
-      '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1',
+      '0.3.4', '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.8', '0.2.7', '0.2.6', '0.2.1', '0.1.1',
     ])
   })
 })

@@ -1,9 +1,9 @@
 /**
- * How much the panel moves (Settings > Panel > Motion; Aron's pick of 30 Dec),
- * kept in extension sync storage:
+ * How much the panel and chat effects move (Settings > Panel > Motion; Aron's
+ * picks of 30 and 31 Dec), kept in extension sync storage:
  * - calm: things arrive in turn, the graph draws, numbers count up;
  * - lively: the same with more bounce, and emotes float up when chat goes wild;
- * - still: nothing moves, whatever the computer's own setting is.
+ * - still: nothing moves, chat effects included, whatever the computer's own setting is.
  * A computer that asks for less motion always gets a still panel.
  */
 export type PanelMotion = 'calm' | 'lively' | 'still'

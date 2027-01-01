@@ -71,8 +71,25 @@ describe('hosted warming channel', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows the warm-up card, not the not-tracked card', async () => {
-    await settle(() => mountOverlay('fixturechan', justStarted(true), CHANNEL, {
+  it('says in one card that the stream just started, and waits with the rest', async () => {
+    await settle(() => mountOverlay('fixturechan', { ...justStarted(true), viewerCount: 1200 } as PulsePayload, CHANNEL, {
+      sessionOpenedAtMs: Date.now(),
+      coverageTier: tier('warming'),
+    }))
+    const text = panelText()
+    expect(text).toContain('The stream just started')
+    expect(text).toContain('Chat numbers start after the first full minute, and top moments after five.')
+    // The chart, which has its own link to the Hub, is not there yet.
+    expect(document.getElementById(PULSE_ROOT_HOST_ID)!.shadowRoot!.querySelector('[data-pulse-hub-cta]')).not.toBeNull()
+    expect(text).not.toContain('min to go')
+    expect(text).not.toContain('No clips')
+    expect(text).not.toContain('Waiting')
+    expect(text).not.toContain('Not charted')
+  })
+
+  it('shows the warm-up card, not the not-tracked card, on a stream StreamPulse only now began reading', async () => {
+    const late = { ...justStarted(true), startedAt: new Date(Date.now() - 3_600_000).toISOString(), currentOffsetSeconds: 3600, coverageStartOffsetSeconds: 3540 }
+    await settle(() => mountOverlay('fixturechan', late, CHANNEL, {
       sessionOpenedAtMs: Date.now(),
       coverageTier: tier('warming'),
     }))
@@ -81,6 +98,7 @@ describe('hosted warming channel', () => {
     expect(text).toContain('Top moments')
     expect(text).toContain('5 min to go')
     expect(text).toContain('Opens after 5 minutes of chat.')
+    expect(text).not.toContain('The stream just started')
     expect(text).not.toContain('Not charted')
     expect(text).not.toContain('isn’t reading')
   })

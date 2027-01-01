@@ -506,6 +506,18 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
     setFound(id)
   }
 
+  /** Panel > Background > Wallpaper: the tile goes with its section, so focus moves to the pictures' tab. */
+  const leaving = useRef(false)
+  useEffect(() => {
+    if (!leaving.current) return
+    leaving.current = false
+    frame()?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
+  }, [section])
+  function openWallpaper() {
+    leaving.current = !!tabFor('wallpaper')
+    go('wallpaper')
+  }
+
   /** A sidebar section. My Moments opens on the window's channel; picked again, it stays as it is. */
   function choose(id: PageSection) {
     if (id === 'moments' && section !== 'moments') setFrameAll(false)
@@ -660,7 +672,7 @@ function Window({ open, onClose, channel, anchor, page, allMoments, supporter, m
                   </div>
                   {lit ? <span className="pulse-sw-onpanel">{t('Changes show on your panel')}<Icon d={ON} /></span> : null}
                 </div>
-                <SectionBody section={current.id} preferences={preferences} openOnPage={target => void openOnPage(target)} opening={opening} parts={page?.parts} ChatPage={chatPage} member={member} panelUndo={panelUndo}
+                <SectionBody section={current.id} preferences={preferences} openOnPage={target => void openOnPage(target)} onWallpaper={openWallpaper} opening={opening} parts={page?.parts} ChatPage={chatPage} member={member} panelUndo={panelUndo}
                   momentsTab={framed} />
               </> : null}
               {showingFrame ? (

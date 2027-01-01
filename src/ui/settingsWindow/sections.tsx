@@ -10,7 +10,7 @@ import { CHANGELOG_URL } from '../../shared/siteUrls.ts'
 import { CURRENT_RELEASE, installedExtensionVersion } from '../../shared/releaseManifest.ts'
 import { getPanelLook, type PanelLook } from '../../shared/panelLook.ts'
 import { getPanelMotion, setPanelMotion, type PanelMotion } from '../../shared/panelMotion.ts'
-import { DEFAULT_CHART_LOOK, getMomentPicturesEnabled, getPanelLayout, getVodJumpChartPinEnabled, setMomentPicturesEnabled, setPanelLayout, setPanelLook, setVodJumpChartPinEnabled, type ChartColours, type ChartLook, type ChartStyle, type ChartWeight, type PanelLayout } from '../../shared/storage.ts'
+import { DEFAULT_CHART_LOOK, getMomentPicturesEnabled, getPanelLayout, getPulseWallpaper, getVodJumpChartPinEnabled, setMomentPicturesEnabled, setPanelLayout, setPanelLook, setVodJumpChartPinEnabled, type ChartColours, type ChartLook, type ChartStyle, type ChartWeight, type PanelLayout } from '../../shared/storage.ts'
 import { getChatEffectsMode, setChatEffectsMode, type ChatEffectsMode } from '../../shared/chatEffects.ts'
 import { getAwayLineEnabled, setAwayLineEnabled } from '../../shared/awayLine.ts'
 import { getChantLineEnabled, getChatVoteEnabled, setChantLineEnabled, setChatVoteEnabled } from '../../shared/chantLine.ts'
@@ -84,10 +84,12 @@ export function usePanelUndo(): PanelUndoState {
 }
 
 /** The open section's rows. Each row carries data-sw-row, which search lands on. */
-export function SectionBody({ section, preferences, openOnPage, opening, parts, ChatPage, member, momentsTab, panelUndo }: {
+export function SectionBody({ section, preferences, openOnPage, onWallpaper, opening, parts, ChatPage, member, momentsTab, panelUndo }: {
   section: SectionId
   preferences: Preferences
   openOnPage: OpenOnPage
+  /** Background > Wallpaper: opens the pictures, which are chosen on the Supporter page. */
+  onWallpaper: () => void
   opening: boolean
   /** On the StreamPulse page: its own rows, in place of the ↗ rows. */
   parts?: PageParts
@@ -101,7 +103,7 @@ export function SectionBody({ section, preferences, openOnPage, opening, parts, 
   panelUndo?: PanelUndoState
 }) {
   switch (section) {
-    case 'panel': return <>{parts?.legacyWatchlist}<PanelSection preferences={preferences} panelUndo={panelUndo} /></>
+    case 'panel': return <>{parts?.legacyWatchlist}<PanelSection preferences={preferences} onWallpaper={onWallpaper} panelUndo={panelUndo} /></>
     case 'chart': return <ChartSection />
     case 'watch': return (<>
       <div className="pulse-sw-card">
@@ -176,33 +178,55 @@ function LanguageField() {
   </div>
 }
 
-/** A small drawing of the panel in each look: its graph, two cards and the glass bar, on black or over the stream's colours. */
-const lookDrawing = (look: PanelLook) => <><span className="pulse-look-mini" data-look={look} aria-hidden="true">
+type Background = PanelLook | 'wallpaper'
+/**
+ * What is behind the panel now: one of three, and the last pick wins
+ * (storage.ts). A wallpaper only draws for a Supporter (PulseWallpaper.tsx),
+ * so one left from before counts as nothing.
+ */
+async function getBackground(): Promise<Background> {
+  if ((await getPulseWallpaper()).key) {
+    const seen = await sendBackgroundMessage({ type: 'SUPPORTER_APPEARANCE', held: true }).catch(() => null)
+    if (seen && 'perks' in seen && seen.perks) return 'wallpaper'
+  }
+  return getPanelLook()
+}
+/** Wallpaper is never saved here: picking it opens the pictures. */
+const setBackground = async (next: Background) => { if (next !== 'wallpaper') await setPanelLook(next) }
+
+/** A small drawing of the panel on each background: its graph, two cards and the glass bar, on black, over the stream's colours or over a picture. */
+const lookDrawing = (look: Background) => <><span className="pulse-look-mini" data-look={look} aria-hidden="true">
   <svg viewBox="0 0 120 34" preserveAspectRatio="none"><path d="M0 28 14 22 26 25 38 12 48 20 60 17 72 5 84 19 96 15 108 23 120 18" /></svg><i /><i /><b />
 </span><PickedTick /></>
-const LOOK_OPTIONS: ReadonlyArray<ChoiceOption<PanelLook>> = [
-  { value: 'floating', label: 'Floating glass', icon: lookDrawing('floating') },
+const BACKGROUND_OPTIONS: ReadonlyArray<ChoiceOption<Background>> = [
+  { value: 'floating', label: 'Plain', icon: lookDrawing('floating') },
   { value: 'light', label: 'Stream light', icon: lookDrawing('light') },
+  { value: 'wallpaper', label: 'Wallpaper', icon: lookDrawing('wallpaper'), opens: true },
 ]
 
 const MOTION_OPTIONS: ReadonlyArray<ChoiceOption<PanelMotion>> = [{ value: 'calm', label: 'Calm' }, { value: 'lively', label: 'Lively' }, { value: 'still', label: 'Still' }]
+/** Motion covers chat effects too, so a pick here replaces the No motion they once had of their own. */
+async function saveMotion(next: PanelMotion): Promise<void> {
+  await setPanelMotion(next)
+  if (await getChatEffectsMode() === 'colours') await setChatEffectsMode('all')
+}
 function MotionRow() {
-  const [motion, save, note] = useStoredSetting(getPanelMotion, setPanelMotion)
+  const [motion, save, note] = useStoredSetting(getPanelMotion, saveMotion)
   return (
     <div className="pulse-sw-card">
       <div className="pulse-sw-set pulse-sw-three" data-sw-row="motion">
         <span>{t(ROWS.motion.label)}<span className="pulse-sw-hint">{t(ROWS.motion.hint)}</span>{note}</span>
-        <ChoicePicker kind="density" groupLabel={ROWS.motion.label} options={MOTION_OPTIONS} value={motion} onChange={save} />
+        <ChoicePicker kind="density" groupLabel={ROWS.motion.label} options={MOTION_OPTIONS} value={motion} onChange={next => next === motion ? void saveMotion(next).catch(() => undefined) : save(next)} />
       </div>
     </div>
   )
 }
 
-function PanelSection({ preferences, panelUndo }: { preferences: Preferences; panelUndo?: PanelUndoState }) {
+function PanelSection({ preferences, onWallpaper, panelUndo }: { preferences: Preferences; onWallpaper: () => void; panelUndo?: PanelUndoState }) {
   const isSidebar = preferences.placement === 'sidebar'
   const panelTitle = usePanelTitle()
   const look = useChartLook()
-  const [panelLook, savePanelLook, panelLookNote] = useStoredSetting(getPanelLook, setPanelLook)
+  const [background, saveBackground, backgroundNote] = useStoredSetting(getBackground, setBackground)
   const [resetting, setResetting] = useState(false)
   const [failed, setFailed] = useState(false)
   // What Reset replaced, for the 20-second Undo beside it: the window's when it passes one.
@@ -216,7 +240,7 @@ function PanelSection({ preferences, panelUndo }: { preferences: Preferences; pa
     const { accent, placement, dock, density } = preferences
     const title = panelTitle.banner.value.title
     const before = look
-    const lookBefore = panelLook ?? 'floating'
+    const lookBefore = background === 'light' ? 'light' : 'floating'
     void getPanelLayout().catch(() => null).then(layout =>
       Promise.all([preferences.resetAppearanceAndLayout(), panelTitle.reset(), setPanelLook(null)]).then(([done, titleDone]) => {
         if (!done || !titleDone) return setFailed(true)
@@ -256,9 +280,10 @@ function PanelSection({ preferences, panelUndo }: { preferences: Preferences; pa
       <p className="pulse-sw-ct">{t(ROWS.look.label)}</p>
       <div className="pulse-sw-field" data-sw-row="look">
         {/* Picking the one already shown stores it, so a computer set to less transparency still gets the glass asked for. */}
-        <ChoicePicker kind="tile" groupLabel={ROWS.look.label} options={LOOK_OPTIONS} value={panelLook} onChange={next => next === panelLook ? void setPanelLook(next).catch(() => undefined) : savePanelLook(next)} />
+        <ChoicePicker kind="tile" groupLabel={ROWS.look.label} options={BACKGROUND_OPTIONS} value={background}
+          onChange={next => next === 'wallpaper' ? onWallpaper() : next === background ? void setPanelLook(next).catch(() => undefined) : saveBackground(next)} />
         <p className="pulse-sw-hint">{t(ROWS.look.hint)}</p>
-        {panelLookNote}
+        {backgroundNote}
       </div>
     </div>
     <MotionRow />
@@ -321,9 +346,15 @@ function FollowsRow() {
 function useStoredSetting<T>(read: () => Promise<T>, write: (value: T) => Promise<void>): [T | undefined, (next: T) => void, ReactNode] {
   const [value, setValue] = useState<T>()
   const [problem, setProblem] = useState<'load' | 'save'>()
+  // Only the newest read or pick is shown: a slow older read must not bring back what it replaced.
+  const turn = useRef(0)
   useEffect(() => {
     let live = true
-    const load = () => { read().then(next => { if (live) setValue(next) }, () => { if (live) setProblem('load') }) }
+    const load = () => {
+      const mine = ++turn.current
+      const current = () => live && mine === turn.current
+      read().then(next => { if (current()) setValue(next) }, () => { if (current()) setProblem('load') })
+    }
     load()
     // The StreamPulse page or another tab may change it while the window is open.
     const changed = (_changes: Record<string, chrome.storage.StorageChange>, area: string) => { if (area === 'sync' || area === 'local') load() }
@@ -337,6 +368,7 @@ function useStoredSetting<T>(read: () => Promise<T>, write: (value: T) => Promis
   const save = (next: T) => {
     if (next === value) return
     const before = value
+    turn.current++
     setValue(next)
     setProblem(undefined)
     // Shows what is stored, which a quicker second change may already have replaced.
@@ -357,11 +389,6 @@ function StoredToggleRow({ id, read, write }: { id: RowId; read: () => Promise<b
   return <ToggleRow id={id} checked={on === true} disabled={on === undefined} note={note} onChange={save} />
 }
 
-const CHAT_EFFECTS_OPTIONS: ReadonlyArray<ChoiceOption<ChatEffectsMode>> = [
-  { value: 'all', label: 'All' },
-  { value: 'colours', label: 'No motion' },
-  { value: 'off', label: 'Off' },
-]
 const CHAT_EFFECTS_SEEN: Record<ChatEffectsMode, string> = {
   all: 'You see colours, motion and frames.',
   colours: 'You see colours and frames. Nothing moves.',
@@ -369,22 +396,21 @@ const CHAT_EFFECTS_SEEN: Record<ChatEffectsMode, string> = {
 }
 
 /**
- * Chat (Aron's pick, 26 Dec): what you see of chat effects (All · No motion ·
- * Off), inside the page that shows them all. The row is here, not in that
- * page, so it is ready before the page loads and works if the page can't.
+ * Chat (Aron's picks, 26 and 31 Dec): chat effects on or off, inside the page
+ * that shows them all. Whether they move is Panel > Motion. The row is here,
+ * not in that page, so it is ready before the page loads and works if the page can't.
  */
 function ChatSection({ ChatPage, children }: { ChatPage?: ChatPageView | null; children?: ReactNode }) {
   const [mode, save, note] = useStoredSetting(getChatEffectsMode, setChatEffectsMode)
+  const [motion] = useStoredSetting(getPanelMotion, setPanelMotion)
+  const seen = mode === 'all' && motion === 'still' ? 'colours' : mode
   const row = (
     <div className="pulse-sw-card">
-      <div className="pulse-sw-set pulse-sw-three" data-sw-row="chatEffects">
-        <span>{t(ROWS.chatEffects.label)}{mode ? <span className="pulse-sw-hint" role="status">{t(CHAT_EFFECTS_SEEN[mode])}</span> : null}{note}</span>
-        {/* Nothing is picked, and nothing can be, until the stored value arrives. */}
-        <ChoicePicker kind="density" groupLabel={ROWS.chatEffects.label} options={CHAT_EFFECTS_OPTIONS} value={mode} onChange={save} />
-      </div>
+      {/* Nothing is claimed, and nothing can be picked, until the stored value arrives. */}
+      <ToggleRow id="chatEffects" hint={seen && CHAT_EFFECTS_SEEN[seen]} note={note} checked={mode === 'all' || mode === 'colours'} disabled={!mode} onChange={on => save(on ? 'all' : 'off')} />
     </div>
   )
-  return <>{ChatPage ? <ChatPage mode={mode ?? 'all'}>{row}</ChatPage> : row}{children}</>
+  return <>{ChatPage ? <ChatPage mode={seen ?? 'all'}>{row}</ChatPage> : row}{children}</>
 }
 
 /** Where Catch up is offered (Aron's pick, 30 Dec): the panel's card, the bar on the player, both or neither. */

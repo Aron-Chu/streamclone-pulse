@@ -198,6 +198,27 @@ describe('the Settings window’s sections', () => {
     expect(html).not.toContain('data-sw-row="chant"')
   })
 
+  it('keeps Catch up off after upgrading an away opt-out, until a placement is chosen', async () => {
+    const store: Record<string, unknown> = { awayLineEnabled: false }
+    const sync = { get: async () => ({ ...store }), set: async (items: Record<string, unknown>) => { Object.assign(store, items) } }
+    vi.stubGlobal('chrome', { storage: { sync, local: sync } })
+    const node = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(node)
+    const choice = () => node.querySelector('[data-sw-row="catchUp"] [aria-checked="true"]')?.textContent
+    try {
+      await act(async () => { root.render(<Section id="watch" />) })
+      expect(choice()).toBe('Off')
+      expect(store).toEqual({ awayLineEnabled: false })
+      await act(async () => { node.querySelector<HTMLButtonElement>('[data-sw-row="catchUp"] button')!.click() })
+      expect(choice()).toBe('Both')
+      expect(store).toEqual({ awayLineEnabled: false, catchUp: 'both' })
+    } finally {
+      act(() => root.unmount())
+      node.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('While you were away: on unless switched off, kept in sync storage', async () => {
     const store: Record<string, unknown> = {}
     const storage = { get: vi.fn(async (key: string) => ({ [key]: store[key] })), set: vi.fn(async (items: Record<string, unknown>) => { Object.assign(store, items) }) }
@@ -209,7 +230,32 @@ describe('the Settings window’s sections', () => {
       const toggle = node.querySelector<HTMLInputElement>('[data-sw-row="away"] input')!
       expect(toggle.checked).toBe(true)
       await act(async () => { toggle.click() })
-      expect(store).toEqual({ awayLineEnabled: false })
+      expect(store).toEqual({ awayLineEnabled: false, catchUp: 'both' })
+    } finally {
+      act(() => root.unmount())
+      node.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('Background: a slow read that started before a pick does not bring the old choice back', async () => {
+    let gate = Promise.resolve()
+    const listeners = new Set<(changes: object, area: string) => void>()
+    const storage = { get: vi.fn(async () => { await gate; return {} }), set: vi.fn(async () => {}), remove: vi.fn(async () => {}) }
+    vi.stubGlobal('chrome', { runtime: { id: 'test' }, storage: { sync: storage, local: storage, onChanged: { addListener: (on: never) => listeners.add(on), removeListener: (on: never) => listeners.delete(on) } } })
+    const node = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(node)
+    const picked = () => node.querySelector('[data-sw-row="look"] [role="radio"][aria-checked="true"]')?.textContent
+    try {
+      await act(async () => { root.render(<Section id="panel" />) })
+      expect(picked()).toBe('Plain')
+      let release!: () => void
+      gate = new Promise(resolve => { release = resolve })
+      await act(async () => { for (const on of listeners) on({}, 'sync') })
+      await act(async () => { [...node.querySelectorAll<HTMLElement>('[data-sw-row="look"] [role="radio"]')].find(radio => radio.textContent === 'Stream light')!.click() })
+      expect(picked()).toBe('Stream light')
+      await act(async () => { release(); await new Promise(resolve => setTimeout(resolve, 0)) })
+      expect(picked()).toBe('Stream light')
     } finally {
       act(() => root.unmount())
       node.remove()
@@ -266,25 +312,48 @@ describe('the Settings window’s sections', () => {
     }
   })
 
-  it('Chat: All, No motion or Off, and one line on what you will see', async () => {
+  it('Chat: one switch for chat effects, and one line on what you will see', async () => {
     const storage = { get: vi.fn(async () => ({})), set: vi.fn(async () => {}) }
     vi.stubGlobal('chrome', { storage: { sync: storage, local: storage, onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } })
     const node = document.body.appendChild(document.createElement('div'))
     const root = createRoot(node)
     try {
       await act(async () => { root.render(<Section id="chat" />) })
-      expect(node.textContent).toContain(ROWS.chatEffects.label)
-      const group = node.querySelector(`[role="radiogroup"][aria-label="${ROWS.chatEffects.label}"]`)!
-      const options = () => [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
-      expect(options().map(option => `${option.textContent}${option.getAttribute('aria-checked') === 'true' ? ' ✓' : ''}`)).toEqual(['All ✓', 'No motion', 'Off'])
-      await act(async () => { options()[1]!.click() })
-      expect(storage.set).toHaveBeenLastCalledWith({ chatEffectsEnabled: 'colours' })
-      expect(options()[1]!.getAttribute('aria-checked')).toBe('true')
-      expect(node.querySelector('[role="status"]')!.textContent).toBe('You see colours and frames. Nothing moves.')
-      await act(async () => { options()[2]!.click() })
-      expect(node.querySelector('[role="status"]')!.textContent).toBe('You see messages as they were typed.')
+      const row = node.querySelector('[data-sw-row="chatEffects"]')!
+      const toggle = row.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+      expect(row.textContent).toContain(ROWS.chatEffects.label)
+      expect(toggle.checked).toBe(true)
+      expect(row.textContent).toContain('You see colours, motion and frames.')
+      await act(async () => { toggle.click() })
+      expect(storage.set).toHaveBeenLastCalledWith({ chatEffectsEnabled: false })
+      expect(row.textContent).toContain('You see messages as they were typed.')
+      await act(async () => { toggle.click() })
+      expect(storage.set).toHaveBeenLastCalledWith({ chatEffectsEnabled: true })
       // The lesson went: Settings > Chat draws every effect (src/ui/ChatPage.tsx).
       expect(node.querySelector('details')).toBeNull()
+    } finally {
+      act(() => root.unmount())
+      node.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('Motion covers chat effects: Still is said on the Chat page, and a pick replaces an old No motion there', async () => {
+    const sync: Record<string, unknown> = { panelMotion: 'still' }
+    const area = (store: Record<string, unknown>) => ({ get: async () => ({ ...store }), set: async (items: Record<string, unknown>) => { Object.assign(store, items) } })
+    vi.stubGlobal('chrome', { storage: { sync: area(sync), local: area({}), onChanged: { addListener: vi.fn(), removeListener: vi.fn() } } })
+    const node = document.body.appendChild(document.createElement('div'))
+    let root = createRoot(node)
+    try {
+      await act(async () => { root.render(<Section id="chat" />) })
+      expect(node.querySelector('[data-sw-row="chatEffects"]')!.textContent).toContain('You see colours and frames. Nothing moves.')
+      act(() => root.unmount())
+      root = createRoot(node)
+      sync.chatEffectsEnabled = 'colours'
+      await act(async () => { root.render(<Section id="panel" />) })
+      const lively = [...node.querySelectorAll<HTMLButtonElement>('[data-sw-row="motion"] [role="radio"]')].find(option => option.textContent === 'Lively')!
+      await act(async () => { lively.click(); await new Promise(resolve => setTimeout(resolve, 20)) })
+      expect(sync).toEqual({ panelMotion: 'lively', chatEffectsEnabled: true })
     } finally {
       act(() => root.unmount())
       node.remove()
@@ -440,12 +509,13 @@ describe('the Settings window at work', () => {
 
   it('a found setting still loading its saved value takes focus once it loads', async () => {
     await type('chat effects')
-    expect([...node.querySelectorAll('.pulse-sw-hit span')].map(hit => hit.textContent)).toEqual([ROWS.chatEffects.label])
+    // Motion covers them too, so it is found second.
+    expect([...node.querySelectorAll('.pulse-sw-hit span')].map(hit => hit.textContent)).toEqual([ROWS.chatEffects.label, ROWS.motion.label])
     await key(search(), 'Enter')
     expect(selected()).toBe('chat')
-    // The saved choice (All when nothing is saved) takes it, not whichever option comes first.
-    const control = node.querySelector<HTMLButtonElement>('[data-sw-row="chatEffects"] [role="radio"][aria-checked="true"]')!
-    expect(control.textContent).toBe('All')
+    // On when nothing is saved.
+    const control = node.querySelector<HTMLInputElement>('[data-sw-row="chatEffects"] input')!
+    expect(control.checked).toBe(true)
     expect(control.disabled).toBe(false)
     expect(document.activeElement).toBe(control)
   })

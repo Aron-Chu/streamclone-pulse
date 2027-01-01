@@ -19,7 +19,7 @@ test('three new device bookmarks offer a neutral review request once; keyboard d
   const invitation = root.getByRole('region', { name: 'Review StreamPulse' })
   await expect(invitation).toHaveCount(0)
 
-  const rows = root.locator('.pulse-moment-row-button')
+  const rows = root.locator(':is(.pulse-moment-row-button, [data-recap-cover] .prb-li)')
   await expect(rows).toHaveCount(3)
   for (let index = 0; index < 3; index += 1) {
     await rows.nth(index).click()

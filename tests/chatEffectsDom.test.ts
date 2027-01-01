@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CHANT_MIN, CHAT_EFFECTS_STYLE_ID, ChatEffectsDecorator, FRAME_MS, MAX_MOVING, MAX_PLAYING_FRAMES, chatEffectsCss, decorateLine, undecorateEffects } from '../src/content/chatEffectsDom.ts'
+import { CHANT_MIN, CHAT_EFFECTS_STYLE_ID, ChatEffectsDecorator, FAST_LINES, FAST_MS, FRAME_MS, MAX_MOVING, MAX_PLAYING_FRAMES, chatEffectsCss, decorateLine, undecorateEffects } from '../src/content/chatEffectsDom.ts'
 import { chatFramesCss } from '../src/content/chatFramesCss.ts'
 import { chatRoomCss } from '../src/content/chatRoomCss.ts'
 import { CHAT_EFFECT_FRAMES } from '../src/shared/chatEffects.ts'
@@ -346,6 +346,33 @@ describe('chat effects: the chat', () => {
 
     decorator.stop()
     decorator = null
+  })
+
+  it('very fast chat comes in still, colour and frame kept; entrances come back when it slows down', async () => {
+    mount('native', [{ login: 'a', text: 'hi' }])
+    const clock = vi.spyOn(Date, 'now')
+    let now = 1_000_000
+    clock.mockImplementation(() => now)
+    decorator = new ChatEffectsDecorator(document)
+    decorator.start()
+    const container = document.querySelector('[role="log"]')!
+    const say = async (text: string) => {
+      container.insertAdjacentHTML('beforeend', chatLine('native', { login: 'v', text }))
+      await settle()
+      return Array.from(container.querySelectorAll(LINE.native)).at(-1)!
+    }
+    // Ten lines a second: the first ones play, then the chat counts as very fast.
+    for (let i = 1; i < FAST_LINES; i++) { await say(`line ${i}`); now += FAST_MS / FAST_LINES - 1 }
+    const fast = await say('gold:wave:sign: fast')
+    expect(fast.getAttribute('data-sp-fx-p')).toBe('s')
+    expect(fast.getAttribute('data-sp-fx-c')).toBe('gold')
+    expect(fast.getAttribute('data-sp-fx-a')).toBe('sign')
+    // Pointing at it still plays it.
+    fast.querySelector('.sp-fx-l')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    expect(fast.getAttribute('data-sp-fx-p')).toBe('a')
+    now += FAST_MS
+    expect((await say('gold:wave: calm again')).getAttribute('data-sp-fx-p')).toBe('a')
+    clock.mockRestore()
   })
 
   describe('chants', () => {

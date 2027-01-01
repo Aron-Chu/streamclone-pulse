@@ -225,7 +225,7 @@ describe('the StreamPulse page rows', () => {
     expect(page.querySelector('.pulse-settings-undo-pill')).toBeNull()
   })
 
-  it('lays out Panel as the window does: language, where Pulse sits, then the look, then Reset, with no sample beside it', async () => {
+  it('lays out Panel as the window does: language, where Pulse sits, then the background, then Reset, with no sample beside it', async () => {
     const page = await show('panel', 'chat')
     const panel = page.querySelector('[data-page-rows="panel"]')!
     const cards = panel.querySelectorAll(':scope > .pulse-sw-card')
@@ -238,9 +238,9 @@ describe('the StreamPulse page rows', () => {
     expect(cards[1]!.querySelector('.pulse-sw-ct')?.textContent).toBe(ROWS.placement.label)
     expect(cards[1]!.querySelectorAll('[role="radiogroup"][aria-label="Placement"] .pulse-placement-mini')).toHaveLength(3)
     expect(switchNamed(cards[1]!, DOCK_LABEL)).not.toBeNull()
-    // The look, drawn; then the accents, each with its name; then the panel title field. No Density (C1).
-    expect([...cards[2]!.querySelectorAll('[role="radio"] strong')].map(name => name.textContent)).toEqual(['Floating glass', 'Stream light'])
-    expect(cards[2]!.querySelectorAll('.pulse-look-mini')).toHaveLength(2)
+    // The background, drawn; then the accents, each with its name; then the panel title field. No Density (C1).
+    expect([...cards[2]!.querySelectorAll('[role="radio"] strong')].map(name => name.textContent)).toEqual(['Plain', 'Stream light', 'Wallpaper'])
+    expect(cards[2]!.querySelectorAll('.pulse-look-mini')).toHaveLength(3)
     expect([...cards[3]!.querySelectorAll('[role="radio"]')].map(choice => choice.textContent)).toEqual(['Calm', 'Lively', 'Still'])
     expect(cards[4]!.querySelector('[role="radiogroup"][aria-label="Accent"] [aria-checked="true"] strong')?.textContent).toBe('Volt')
     expect(panel.querySelector('[role="radiogroup"][aria-label="Density"]')).toBeNull()
@@ -249,10 +249,10 @@ describe('the StreamPulse page rows', () => {
     expect(panel.lastElementChild?.querySelector('button')?.textContent?.trim()).toBe(ROWS.reset.label)
     // No sample panel and no "?" help links (board: one window, no sample).
     expect(page.querySelector('.pulse-settings-preview, .pulse-settings-sample-tag, a.pulse-settings-helpq')).toBeNull()
-    // Chat: one page. Your message on top, then chat effects (All · No motion · Off), then the parts to pick.
+    // Chat: one page. Your message on top, then the chat effects switch, then the parts to pick.
     const chat = page.querySelector('[data-page-rows="chat"]')!
-    const effects = chat.querySelector(`[role="radiogroup"][aria-label="${ROWS.chatEffects.label}"]`)!
-    expect([...effects.querySelectorAll('[role="radio"]')].map(option => option.textContent)).toEqual(['All', 'No motion', 'Off'])
+    const effects = chat.querySelector('[data-sw-row="chatEffects"]')!
+    expect(effects.querySelectorAll('input[type="checkbox"]')).toHaveLength(1)
     const sample = chat.querySelector('[data-chat-page]')!
     const make = chat.querySelector('.pulse-cp-make')!
     expect(sample.compareDocumentPosition(effects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

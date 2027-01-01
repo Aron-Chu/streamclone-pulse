@@ -113,22 +113,26 @@ interactive pills with solid fills use `accentStrong` paired with `onAccent` (`#
 Volt and Azure, `#ffffff` for Aurora) ensuring all interactive text exceeds the WCAG AA
 4.5:1 threshold.
 
-### The panel's two looks (`src/shared/panelLook.ts`, `src/content/glass.ts`)
+### What is behind the panel (`src/shared/panelLook.ts`, `src/content/glass.ts`)
 
-Settings > Panel > Look. Both keep the same layout, cards and chart.
+Settings > Panel > Background: Plain, Stream light or Wallpaper, one at a time, and the last
+pick wins. All keep the same layout, cards and chart. Wallpaper opens the pictures on the
+Supporter page.
 
-| Look | Ground | Cards | Glass |
-|------|--------|-------|-------|
-| Floating glass (default) | Black, nothing behind it | `#141415` | The bottom bar only, over what scrolls under it |
+| Background | Ground | Cards | Glass |
+|------------|--------|-------|-------|
+| Plain (default) | Black, nothing behind it | `#141415` | The bottom bar only, over what scrolls under it |
 | Stream light | The colors on screen, 12 by 20, blurred, read every 2 seconds | Black at 42% | The bottom bar only |
+| Wallpaper (Supporter) | The picked picture | Frosted, 74% dark unless the person moves the slider | The cards and the bottom bar |
 
 - No outlines on cards or on the Settings window. Fills and space separate things.
 - Glass goes on controls that float over content, never on cards.
 - A color read from the stream is held under .085 relative luminance. Muted text
   goes to white at 82% on it, through `theme.textMuted`. Don't write a muted grey
   as a fixed hex, or it stays too dark there.
-- The last pick wins: a wallpaper turns Stream light off, and Stream light turns a
-  wallpaper off.
+- The last pick wins: a wallpaper turns Stream light off, and Plain or Stream light takes
+  a wallpaper off. In Settings the arrow keys never do that: while Wallpaper is on they only
+  move the focus, and Enter or a click picks.
 - With less transparency asked for by the device, the bar is solid until a look is
   picked by hand. With less motion, the colors step instead of drifting.
 - `tests/e2e/specs/panel-look.mocked.spec.ts` measures the text in both looks over

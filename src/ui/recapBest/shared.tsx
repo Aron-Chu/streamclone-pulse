@@ -28,24 +28,25 @@ export function usePicturesOn(): boolean {
   return on
 }
 
-/** The stream's VOD: the payload's, else, on a channel page, the row of the channel's past streams with this stream's id. */
-export function useVodId(payload: PulsePayload): string | null {
+/** The stream's VOD: the payload's, else, on a channel page, the row of the channel's past streams with this stream's id. Undefined while that is looked up. */
+export function useVodId(payload: PulsePayload): string | null | undefined {
   const { login, streamId, vodId } = payload
   const [found, setFound] = useState<{ streamId: string; vodId: string | null } | null>(null)
   useEffect(() => {
     if (vodId || !login || !streamId) return
     let current = true
     void sendBackgroundMessage({ type: 'LIST_PAST_VODS', login, liveStreamId: streamId, isLive: false }).then(history => {
-      if (!current || !('type' in history) || history.type !== 'PAST_VODS') return
-      setFound({ streamId, vodId: history.items.find(item => item.streamId === streamId && item.videoId)?.videoId ?? null })
-    }, () => undefined)
+      if (!current) return
+      const items = 'type' in history && history.type === 'PAST_VODS' ? history.items : []
+      setFound({ streamId, vodId: items.find(item => item.streamId === streamId && item.videoId)?.videoId ?? null })
+    }, () => { if (current) setFound({ streamId, vodId: null }) })
     return () => { current = false }
   }, [login, streamId, vodId])
-  return vodId || (found && found.streamId === streamId ? found.vodId : null)
+  return vodId || (!login || !streamId ? null : found?.streamId === streamId ? found.vodId : undefined)
 }
 
-export const pictureAt = (payload: PulsePayload, backendUrl: string, vodId: string | null): MomentPictureAt =>
-  ({ api: backendUrl, login: payload.login, key: payload.streamId, vodId, vodOriginDeltaSeconds: payload.vodOriginDeltaSeconds })
+export const pictureAt = (payload: PulsePayload, backendUrl: string, vodId: string | null | undefined): MomentPictureAt =>
+  ({ api: backendUrl, login: payload.login, key: payload.streamId, vodId: vodId ?? null, vodOriginDeltaSeconds: payload.vodOriginDeltaSeconds })
 
 interface PictureProps {
   point: LiveHeatPoint
@@ -53,6 +54,7 @@ interface PictureProps {
   /** The big ones ask for the sharper frame. */
   kind: 'card' | 'thumb'
   exact?: boolean
+  /** Chat's top emote then, in the picture's place when there is none (recapBestCss: `data-emote`). */
   emote?: string
   className: string
   /** Waits until it is nearly on screen. */
