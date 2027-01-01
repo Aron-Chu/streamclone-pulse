@@ -136,10 +136,10 @@ describe('Busiest now with Kick rows', () => {
     expect(tiles[0].querySelector('.hv5-vh')?.textContent).toContain('recent average, up to 35 minutes, partly counted')
     expect(strip.querySelector('a')).toBeNull()
     expect(container.querySelectorAll('[data-platform="twitch"] [data-login]')).toHaveLength(2)
-    // the two strips cover different times: the header speaks for neither, and each line names its own
-    expect(container.querySelector('.hv5-bzv-meta')?.textContent).toBe('Chat messages per minute')
+    // one strip of Twitch tiles, so the header is Twitch's; Kick's line under it names its own time
+    expect(container.querySelector('.hv5-bzv-meta')?.textContent).toBe('Chat messages a minute, last 5 minutes')
     expect(container.querySelector('.hv5-bzv-rh .hv5-bzv-cue')).toBeNull()
-    expect(container.querySelector('[data-platform="twitch"] .hv5-bzv-cue')?.textContent).toBe('Live · last 5 min')
+    expect(container.querySelector('[data-platform="twitch"] .hv5-bzv-cue')).toBeNull()
     expect(strip.querySelector('.hv5-bzv-cue')?.textContent).toBe('Recent average, up to 35 min')
     fireEvent.click(screen.getByRole('button', { name: 'About Busiest now' }))
     const tip = document.querySelector('.hv5-pre')!.textContent!.split('\n\n')
@@ -153,7 +153,6 @@ describe('Busiest now with Kick rows', () => {
   it('has nothing to compare in the (i) while Twitch has no window', () => {
     const kick = normalizePublicHub(hubInput([{ login: 'plain', platform: 'kick', chatPerMin: 3, coverageState: 'synced' }])).kickLiveChannels
     const { container } = busiest({ kick, live: [] })
-    expect(container.querySelector('.hv5-bzv-meta')?.textContent).toBe('Chat messages per minute')
     fireEvent.click(screen.getByRole('button', { name: 'About Busiest now' }))
     expect(document.querySelector('.hv5-pre')!.textContent).toMatch(/^Kick: each channel’s average chat per minute/)
   })
@@ -177,6 +176,16 @@ describe('Busiest now with Kick rows', () => {
     cleanup()
     // Kick alone: nothing pages the line, so it shows every channel
     expect(busiest({ kick, platform: 'kick' }).container.querySelector('ol.hp-line')?.hasAttribute('data-all')).toBe(true)
+  })
+
+  it('heads the line “Busiest on Kick” with no count, under Twitch’s one strip, which the header pages', () => {
+    const { container } = busiest({ kick: KICK, kickPoolSize: 25 })
+    const kick = container.querySelector<HTMLElement>('[data-platform="kick"]')!
+    expect(within(kick).getByRole('heading', { level: 3 }).textContent).toBe('Busiest on Kick')
+    expect(kick.querySelector('.hv5-bzp-n')).toBeNull()
+    expect(container.querySelector('#hv5-busy-track')).not.toBeNull()
+    expect(container.querySelector('.hv5-bzv-rh .hv5-bzc-pg')).not.toBeNull()
+    expect(container.querySelectorAll('.hv5-bzp-row')).toHaveLength(1)
   })
 
   it('turns from the line to tiles when pictures arrive, and keeps the tiles if a read comes without them', () => {
@@ -208,14 +217,14 @@ describe('Busiest now with Kick rows', () => {
     expect(address).toBe(LIVE)
     expect(minute).toMatch(/^\d+$/)
     expect(picture.hasAttribute('crossorigin')).toBe(false)
-    // Privacy says Kick never gets the page's address: the live picture and both faces
+    // Privacy says Kick never gets the page's address: the live picture and the face
     const sends = [...tile.querySelectorAll('img')].map((img) => img.getAttribute('referrerpolicy'))
-    expect(sends).toEqual(['no-referrer', 'no-referrer', 'no-referrer'])
+    expect(sends).toEqual(['no-referrer', 'no-referrer'])
     fireEvent.load(picture)
     expect(tile.querySelector('img.hv5-bzv-prev[data-shown]')).not.toBeNull()
-    expect(tile.querySelector('.hp-watch')?.textContent).toBe('25.9K watching')
+    expect(tile.querySelector('.hp-w')?.textContent).toBe('25.9K watching')
     expect(tile.querySelector('.hp-gm')?.textContent).toBe('Just Chatting')
-    expect(tile.querySelector<HTMLImageElement>('.hp-face img')?.getAttribute('src')).toBe(FACE)
+    expect(tile.querySelector<HTMLImageElement>('img.hv5-bzv-fa')?.getAttribute('src')).toBe(FACE)
     expect(tile.querySelector('.hv5-vh')?.textContent).toContain('Kick’s live picture, can be a few minutes old.')
     // the row sent neither still takes a picture's place, so the strip is one height
     const other = container.querySelector('[data-login="two"]')!
@@ -246,8 +255,9 @@ describe('Busiest now with Kick rows', () => {
   it('keeps the 5-minute line on Twitch alone, beside Kick averages', () => {
     const kick = normalizePublicHub(hubInput([{ login: 'plain', platform: 'kick', chatPerMin: 3, coverageState: 'synced' }])).kickLiveChannels
     const { container } = busiest({ kick, platform: 'twitch' })
-    expect(container.querySelector('.hv5-bzv-meta')?.textContent).toBe('Chat messages per minute · last 5 min')
-    expect(container.querySelector('.hv5-bzv-rh .hv5-bzv-cue')?.textContent).toBe('Live')
+    expect(container.querySelector('.hv5-bzv-meta')?.textContent).toBe('Chat messages a minute, last 5 minutes')
+    // live is the rule, so nothing says so
+    expect(container.querySelector('.hv5-bzv-rh .hv5-bzv-cue')).toBeNull()
     expect(container.querySelector('.hv5-bzp-sh .hv5-bzv-cue')).toBeNull()
   })
 
@@ -261,7 +271,7 @@ describe('Busiest now with Kick rows', () => {
     ])).kickLiveChannels
     const { container } = busiest({ kick, platform: 'kick' })
     expect([...container.querySelectorAll('[data-login]')].map((tile) => tile.getAttribute('data-login'))).toEqual(['partial'])
-    expect(container.querySelector('.hv5-bzv-meta')?.textContent).toBe('Chat messages per minute · recent average, up to 35 min')
+    expect(container.querySelector('.hv5-bzv-meta')?.textContent).toBe('Chat messages a minute, recent average, up to 35 minutes')
     expect(container.textContent).not.toMatch(/last 5 min|5-min counts unavailable|Live/)
   })
 
@@ -294,7 +304,7 @@ describe('Busiest now with Kick rows', () => {
     expect(busiest({ live: live.slice(1) }).container.querySelector('[data-ranking-coverage]')).toBeNull()
   })
 
-  it('draws a Twitch strip and a Kick strip with their own ids, chips and lines', () => {
+  it('draws a Twitch strip and a Kick strip with their own ids and lines, once Kick has pictures', () => {
     const { container } = busiest({ kick: KICK_TILES, kickPoolSize: 25 })
     expect(container.querySelector('#hv5-busy-track')).toBeNull()
     const ids = [...container.querySelectorAll('[id]')].map((el) => el.id)
@@ -308,18 +318,13 @@ describe('Busiest now with Kick rows', () => {
     // no /kick pages yet: no "All Kick channels" link to a Not found page (CodeRabbit, 11 Dec)
     expect(within(kick).queryByRole('link', { name: 'All Kick channels' })).toBeNull()
     expect(within(twitch).getByRole('link', { name: 'All Twitch channels' }).getAttribute('href')).toBe('#channels')
-    // both strips are as fresh as the header, so neither line repeats its cue
+    // both strips are as fresh as each other, so neither line says so
     expect(container.querySelector('.hv5-bzp-sh .hv5-bzv-cue')).toBeNull()
     // each strip pages on its own line; the section's header has no pager
     expect(container.querySelector('.hv5-bzv-rh .hv5-bzc-pg')).toBeNull()
     expect(within(kick).getByRole('button', { name: 'Next Kick channels' }).getAttribute('aria-controls')).toBe('hv5-busy-kk-track')
-    // initials carry no chip: it would cover them, and the strip's line names the site
-    expect(twitch.querySelector('.hv5-pchip')).toBeNull()
-    expect([...kick.querySelectorAll('.hp-face')].map((f) => [f.querySelector('.hv5-pchip')?.textContent, f.querySelector('.hp-mono') != null])).toEqual([['K', false], [undefined, true]])
-    cleanup()
-    const profileImageUrl = 'https://static-cdn.jtvnw.net/jtv_user_pictures/abc-profile_image-300x300.png'
-    const faces = busiest({ live: TWITCH.map((r) => ({ ...r, profileImageUrl })), kick: KICK }).container
-    expect([...faces.querySelectorAll('[data-platform="twitch"] .hp-face .hv5-pchip')].map((c) => c.textContent)).toEqual(['T', 'T'])
+    // the strip's line names the site, so no tile carries a chip for it
+    expect(container.querySelector('.hv5-pchip')).toBeNull()
   })
 
   it('keeps a Kick tile unlinked until the Kick pages exist, with no Twitch picture, and says once that counts may be partly missing', () => {
@@ -343,7 +348,7 @@ describe('Busiest now with Kick rows', () => {
       screenerV1: { ...r.screenerV1!, currentWindow: { ...r.screenerV1!.currentWindow!, start: END - 15 * MIN, end: END - 10 * MIN } },
     })
     const { container } = busiest({ kick: KICK.map(late), kickPoolSize: 25 })
-    expect(container.querySelector('.hv5-bzv-rh .hv5-bzv-cue')?.textContent).toBe('Live')
+    expect(container.querySelector('.hv5-bzv-rh .hv5-bzv-cue')).toBeNull()
     expect(container.querySelector('[data-platform="twitch"] .hv5-bzv-cue')).toBeNull()
     const own = container.querySelector('[data-platform="kick"] .hv5-bzp-sh .hv5-bzv-cue')
     expect(own?.getAttribute('data-cue')).toBe('stale')
@@ -365,7 +370,7 @@ describe('Busiest now with Kick rows', () => {
     try {
       const view = (kick?: HubLiveChannel[]) => <MemoryRouter><HubV5Busiest live={TWITCH} kick={kick} nowMs={END + MIN} poolSize={1000} /></MemoryRouter>
       const { container, rerender } = render(view())
-      rerender(view(KICK))
+      rerender(view(KICK_TILES))
       expect(container.querySelector('#hv5-busy-track')).toBeNull()
       rerender(view())
       const track = container.querySelector('#hv5-busy-track')

@@ -15,18 +15,6 @@ const PATHS = {
       <path d="m6 6 12 12" />
     </>
   ),
-  sortDown: (
-    <>
-      <path d="M12 5v14" />
-      <path d="m19 12-7 7-7-7" />
-    </>
-  ),
-  sortUp: (
-    <>
-      <path d="m5 12 7-7 7 7" />
-      <path d="M12 19V5" />
-    </>
-  ),
   zoom: (
     <>
       <circle cx="11" cy="11" r="6" />

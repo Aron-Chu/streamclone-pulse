@@ -69,6 +69,9 @@ export interface FeedUpRow {
   avatar: string | null
   x: number
   add: number
+  /** Messages a minute now, and its usual. */
+  now: number
+  usual: number
 }
 
 export interface FeedUp {
@@ -136,6 +139,7 @@ export function feedUp(hub: Pick<PublicHub, 'liveChannels'> | null | undefined):
     up: hot.map((c) => ({
       login: c.login.toLowerCase(), name: c.displayName || c.login, cat: c.category || null, streamId: c.streamId || '', avatar: c.profileImageUrl || null,
       x: c.screenerV1!.chat!.multiplier!, add: c.screenerV1!.chat!.absoluteDeltaPerMin!,
+      now: c.screenerV1!.chat!.currentPerMin, usual: c.screenerV1!.chat!.currentPerMin - c.screenerV1!.chat!.absoluteDeltaPerMin!,
     })),
     upWindow: commonWindow(hot),
   }

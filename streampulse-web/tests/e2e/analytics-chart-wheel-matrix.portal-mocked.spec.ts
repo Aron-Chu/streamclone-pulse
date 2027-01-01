@@ -283,9 +283,8 @@ for (const [surfaceName, open] of Object.entries(SURFACES)) {
     // (analytics-chart-wheel-zone spec).
     test('below the navigator bar the card still zooms: the navigator buttons, readout and hint', async ({ page }) => {
       const surface = await open(page)
-      // The stream chart keeps its hint in the navigator's (i) (d3-v2 session-original).
-      const hint = surface.name === 'stream' ? '[data-chart-navigator-info]' : '.hx-chart-navigator__hint'
-      for (const part of ['.hx-chart-navigator__zoom-buttons button', '.hx-chart-navigator__readout', hint]) {
+      // Both charts keep their hint in the navigator's (i).
+      for (const part of ['.hx-chart-navigator__zoom-buttons button', '.hx-chart-navigator__readout', '[data-chart-navigator-info]']) {
         await reset(surface)
         await page.waitForTimeout(650)
         const target = surface.navigator.locator(part).first()
@@ -301,14 +300,24 @@ for (const [surfaceName, open] of Object.entries(SURFACES)) {
       }
       await reset(surface)
       await page.waitForTimeout(650)
-      // The navigator track is a zoom surface.
+      // The navigator track is a zoom surface. The hub draws it once the graph is zoomed.
+      let count = surface.full
+      if (surface.name === 'hub') {
+        const plot = (await surface.plot.boundingBox())!
+        await page.mouse.move(plot.x + plot.width / 2, plot.y + plot.height / 2)
+        await page.mouse.wheel(0, -100)
+        await surface.settle()
+        count = (await windowOf(surface)).count
+        expect(count).toBeLessThan(surface.full)
+        await page.waitForTimeout(650)
+      }
       const track = (await surface.navigator.locator('.hx-chart-navigator__track').boundingBox())!
       await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2)
       await surface.arm()
       const before = await scrollYOf(page)
       await page.mouse.wheel(0, -100)
       await surface.settle()
-      expect((await windowOf(surface)).count).toBeLessThan(surface.full)
+      expect((await windowOf(surface)).count).toBeLessThan(count)
       expect(await scrollYOf(page)).toBe(before)
     })
 

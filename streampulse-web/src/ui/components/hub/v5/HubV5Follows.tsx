@@ -170,10 +170,11 @@ function FollowsRow({ follows, set, live, nowMs, loading = false, unavailable = 
       head={(
         <>
           {settled ? <HubToggletip tip={<span className="hv5-pre">{followsTip(set, follows)}</span>} label="About Your follows" /> : null}
-          {settled && set.counted > 0 && (avg || hasWindow) ? (
-            <span className="hv5-bzv-cue" data-cue={avg ? 'stale' : cue}>
+          {/* live is the rule, as in Busiest now: only what is not says so */}
+          {settled && set.counted > 0 && (avg || (hasWindow && cue === 'stale')) ? (
+            <span className="hv5-bzv-cue" data-cue="stale">
               <i aria-hidden="true" />
-              {avg ? '5-min counts unavailable' : cue === 'live' ? 'Live' : `Not updated since ${hubClock(set.windowEnd)}`}
+              {avg ? '5-min counts unavailable' : `Not updated since ${hubClock(set.windowEnd)}`}
             </span>
           ) : null}
           <p className="hv5-bzv-meta hv5-fol-meta">

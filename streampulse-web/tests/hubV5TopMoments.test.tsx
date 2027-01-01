@@ -271,10 +271,6 @@ describe('Picking up now, the rail (M1 + P1)', () => {
     screenerV1: screener({ multiplier: x, currentPerMin: now, baselinePerMin: usual, absoluteDeltaPerMin: now - usual }),
   }) as unknown as HubLiveChannel
   const hubWith = (channels: HubLiveChannel[]) => ({ ...capture, liveChannels: channels })
-  const wide = (on: boolean) => vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
-    matches: on && query.includes('1536px'), media: query, onchange: null,
-    addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
-  }) as MediaQueryList)
 
   it('lists only what is heating up now, strongest × first, with how many more a minute beside it', () => {
     vi.stubEnv('VITE_PUBLIC_MOMENTS_FEED', '')
@@ -303,28 +299,17 @@ describe('Picking up now, the rail (M1 + P1)', () => {
     expect(strength.map((el) => el.querySelector('b')!.textContent)).toEqual([3, 2, 1.6].map((x) => `${formatLiftRatio(x)}×`))
   })
 
-  it('shows every row in the right column from 1536 px (L1, 11-16); narrower, the first 6 and Show all in place (B1, 11-11)', () => {
+  it('shows the first 6, and Show all opens the rest in place', () => {
     vi.stubEnv('VITE_PUBLIC_MOMENTS_FEED', '')
     const many = hubWith(Array.from({ length: 8 }, (_, i) => hot(`c${i}`, 2 + i / 10, 120, 60)))
-    const mq = wide(true)
-    const { unmount } = render(view({ attempt: 1, hub: many, nowMs: at }))
+    render(view({ attempt: 1, hub: many, nowMs: at }))
+    expect(upRows()).toHaveLength(UP_FIRST)
+    const all = within(rail()).getByRole('button', { name: 'Show all 8' })
+    expect(all.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(all)
     expect(upRows()).toHaveLength(8)
-    expect(within(rail()).queryByRole('button', { name: /^Show / })).toBeNull()
-    unmount()
-    mq.mockRestore()
-    const narrow = wide(false)
-    try {
-      render(view({ attempt: 1, hub: many, nowMs: at }))
-      expect(upRows()).toHaveLength(UP_FIRST)
-      const all = within(rail()).getByRole('button', { name: 'Show all 8' })
-      expect(all.getAttribute('aria-expanded')).toBe('false')
-      fireEvent.click(all)
-      expect(upRows()).toHaveLength(8)
-      fireEvent.click(within(rail()).getByRole('button', { name: 'Show fewer' }))
-      expect(upRows()).toHaveLength(UP_FIRST)
-    } finally {
-      narrow.mockRestore()
-    }
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Show fewer' }))
+    expect(upRows()).toHaveLength(UP_FIRST)
   })
 
   it('says when nothing is picking up, and waits for the hub’s first answer', () => {
@@ -368,41 +353,6 @@ describe('Picking up now, the rail (M1 + P1)', () => {
     render(view({ attempt: 1, hub: outage, nowMs: Date.parse(outage.generatedAt) }))
     expect(rail().querySelector('[data-up-down]')!.textContent).toBe(UP_DOWN)
     expect(within(rail()).queryByText('Loading channels picking up')).toBeNull()
-  })
-
-  it('fades the list’s bottom only while more of it is below (the sticky column from 1536 px, L1 11-16)', () => {
-    vi.stubEnv('VITE_PUBLIC_MOMENTS_FEED', '')
-    let scrolled = 0
-    const own = (el: Element, n: number) => (el.classList.contains('hv5-tm-body') ? n : 0)
-    const sh = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) { return own(this, 900) })
-    const ch = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) { return own(this, 600) })
-    const st = vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(() => scrolled)
-    // measured only in the column (S1, 11-19), by a ResizeObserver, which reports once as it starts observing
-    const mq = wide(true)
-    vi.stubGlobal('ResizeObserver', class { constructor(private readonly cb: () => void) {} observe() { this.cb() } unobserve() {} disconnect() {} })
-    try {
-      render(view({ attempt: 1, hub: hubWith([hot('alpha', 2, 120, 60)]), nowMs: at }))
-      const body = rail().querySelector<HTMLElement>('.hv5-tm-body')!
-      expect(body.hasAttribute('data-more')).toBe(true)
-      scrolled = 300
-      fireEvent.scroll(body)
-      expect(body.hasAttribute('data-more')).toBe(false)
-      scrolled = 120
-      fireEvent.scroll(body)
-      expect(body.hasAttribute('data-more')).toBe(true)
-    } finally {
-      sh.mockRestore()
-      ch.mockRestore()
-      st.mockRestore()
-      mq.mockRestore()
-      vi.unstubAllGlobals()
-    }
-    // the CSS masks only a body with more below, and only in the column from 1536 px, so the last line never sits in the fade
-    const css = readFileSync(resolve(__dirname, '../src/ui/components/hub/v5/hub-v5.css'), 'utf8')
-    const column = css.slice(css.indexOf('@media (min-width: 1536px) {'))
-    expect(column.match(/\.hv5-up \.hv5-tm-body \{([^}]*)\}/)![1]).not.toContain('mask-image')
-    expect(column).toMatch(/\.hv5-up \.hv5-tm-body\[data-more\] \{ mask-image: linear-gradient\(180deg/)
-    expect(css.slice(0, css.indexOf('@media (min-width: 1536px) {'))).not.toMatch(/\.hv5-tm-body\[data-more\]/)
   })
 })
 
@@ -601,7 +551,7 @@ describe('Picking up now on an old answer (H01, 11-13)', () => {
   })
   it('drops the old rows, the count and "Show all N" in place of the line (round 2)', () => {
     const asOf = NOW - 16 * MIN
-    const up = Array.from({ length: 8 }, (_, i) => ({ login: `c${i}`, name: `C${i}`, cat: null, streamId: `s${i}`, avatar: null, x: 6, add: 300 }))
+    const up = Array.from({ length: 8 }, (_, i) => ({ login: `c${i}`, name: `C${i}`, cat: null, streamId: `s${i}`, avatar: null, x: 6, add: 300, now: 360, usual: 60 }))
     render(<MemoryRouter><HubV5PickingUp nowMs={NOW} top={{ shown: null, up: { up, upWindow: '' }, upAsOf: asOf, upSaved: false, art: new Map() }} /></MemoryRouter>)
     expect(rail().querySelector('[data-up-down]')!.textContent).toBe(upOld(feedClockFloor(asOf)))
     expect(rail().querySelectorAll('li')).toHaveLength(0)

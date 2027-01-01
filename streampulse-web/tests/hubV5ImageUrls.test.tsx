@@ -7,7 +7,6 @@ import type { MomentsFeedItem, MomentsFeedSnapshot } from '../src/lib/momentsFee
 import type { HubActivityPoint, HubLiveChannel, HubLivePulseMoment, PublicHub } from '../src/lib/publicHub'
 import { HubV5Avatar } from '../src/ui/components/hub/v5/HubV5Avatar'
 import { HubV5Busiest } from '../src/ui/components/hub/v5/HubV5Busiest'
-import { HubV5Conveyor, type HubV5ConveyorRefs } from '../src/ui/components/hub/v5/HubV5Conveyor'
 import { HubV5EmoteMap } from '../src/ui/components/hub/v5/HubV5EmoteMap'
 import { HubV5Rack } from '../src/ui/components/hub/v5/HubV5Rack'
 import { HubV5TopList, useTopToday } from '../src/ui/components/hub/v5/HubV5TopMoments'
@@ -209,41 +208,6 @@ describe('Where chat is card avatars', () => {
     expect(imgSrcs(top)).toEqual([PROFILE_70])
     fireEvent.error(top.querySelector('img')!)
     expect(imgSrcs(top)).toEqual([PROFILE])
-  })
-})
-
-describe('Conveyor pictures', () => {
-  const points = (urls: ReadonlyArray<string>) => [{
-    t: W1,
-    bucketComplete: true,
-    topEmotes: urls.map((imageUrl, i) => ({ name: `E${i}`, count: 50 - i, imageUrl })),
-  }] as unknown as HubActivityPoint[]
-  /** The picture URLs the conveyor loads to bake its sprites, once the page is idle (jsdom: a timer). */
-  function loads(urls: ReadonlyArray<string>) {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const set = vi.spyOn(HTMLImageElement.prototype, 'src', 'set')
-    const ctx = { setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, drawImage() {} }
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
-    const mast = document.body.appendChild(document.createElement('header'))
-    const refs: HubV5ConveyorRefs = { mast: { current: mast }, title: { current: null }, field: { current: null }, tryRow: { current: null }, foot: { current: null } }
-    render(<HubV5Conveyor points={points(urls)} refs={refs} />)
-    const before = set.mock.calls.length
-    act(() => { vi.advanceTimersByTime(1000) })
-    mast.remove()
-    return { before, urls: set.mock.calls.map((c) => c[0]) }
-  }
-
-  it('asks for the small still of an allowlisted picture, and only once the page is idle', () => {
-    const SMALL = 'https://cdn.7tv.app/emote/01HXYZ/2x_static.webp'
-    const TW = 'https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/3.0'
-    const TW_STILL = 'https://static-cdn.jtvnw.net/emoticons/v2/25/static/dark/2.0'
-    const got = loads([SAFE, TW])
-    expect(got.before).toBe(0)
-    expect(got.urls).toEqual([SMALL, TW_STILL])
-  })
-
-  it('leaves out every picture the allowlist rejects', () => {
-    expect(loads([SAFE, ...REJECTED.map(([, url]) => url)]).urls).toEqual(['https://cdn.7tv.app/emote/01HXYZ/2x_static.webp'])
   })
 })
 

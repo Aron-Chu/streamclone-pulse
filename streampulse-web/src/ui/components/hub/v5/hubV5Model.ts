@@ -83,6 +83,9 @@ export function hubClockRange(a: number, b: number): string {
     : `${hubClock(a)}–${hubClock(b)}`
 }
 
+/** "12.3K", "1.2M": who is watching, where the exact figure is not needed. */
+export const formatHubShort = (n: number) => (n >= 999_500 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1).replace(/\.0$/, '')}K` : formatHubInt(n))
+
 /** "1.7×", "10×+". */
 export function formatHubMultiplier(x: number): string {
   return x >= 10 ? '10×+' : `${(Math.round(x * 10) / 10).toFixed(1)}×`
@@ -319,19 +322,7 @@ export function boxArtAt(url: string, w: number, h: number): string {
 
 export type HubChannelSort = 'viewers' | 'chat' | 'emotes' | 'trend' | 'vs'
 
-/** The table's columns in order (real products board C1, 29 Nov: Emotes/min back after Chat/min, then Activity change). */
-export const HUB_CHANNEL_SORTS: ReadonlyArray<readonly [HubChannelSort, string]> = [
-  ['viewers', 'Viewers'],
-  ['chat', 'Chat/min'],
-  ['emotes', 'Emotes/min'],
-  ['trend', 'Activity change'],
-  ['vs', 'vs usual'],
-]
-
-/**
- * The sort chips above the table (board C1): each is a column sorted high to low. Picking up is Activity change
- * high to low.
- */
+/** The switch over the list: each sorts high to low. Picking up is the backend's trendPct (HUB_TREND_COVERS). */
 export const HUB_CHANNEL_CHIPS: ReadonlyArray<readonly [HubChannelSort, string]> = [
   ['viewers', 'Most watched'],
   ['chat', 'Most chat'],
@@ -455,8 +446,8 @@ export function hubTrendWords(pct: number): string {
 /** Up by a tenth or more, as the figure reads (rounded): it is drawn in the up colour (board C1, m-tr.up). */
 export const isHubTrendUp = (pct: number) => Math.round(pct) >= 10
 
-/** What Activity change covers, said before anyone reads it as a five-minute change (the audit, 29 Nov). */
-export const HUB_TREND_COVERS = 'Activity change compares chat and emotes in the last 5 minutes with the 5 minutes before. A new stream reads 0% until it has 4 minutes, and a dash means under 10 messages a minute.'
+/** What Picking up covers, said before anyone reads it as a five-minute change (the audit, 29 Nov). */
+export const HUB_TREND_COVERS = 'Picking up compares chat and emotes in the last 5 minutes with the 5 minutes before. A new stream reads 0% until it has 4 minutes, and a dash means under 10 messages a minute.'
 
 export type HubChannelVs = { x: number } | { why: string }
 
@@ -499,8 +490,8 @@ export interface HubChannelQuery {
   basis?: HubChatBasis
 }
 
-/** Rows on one page of Channels (small ideas board, 31 Dec, pick 6A). */
-export const HUB_CHANNELS_PER_PAGE = 25
+/** Rows on one page of Channels: three columns of eight or two of twelve, one column on a tablet, a phone. */
+export const HUB_CHANNELS_PER_PAGE = { wide: 24, column: 12, phone: 8 } as const
 
 /**
  * The page numbers to draw: the first and last page, this page with one either side, and the first four at the start
@@ -540,8 +531,8 @@ export function channelRows(live: readonly HubLiveChannel[], query: HubChannelQu
 export function channelsTip(basis: HubChatBasis = 'five_min', sort?: HubChannelSort): string {
   if (sort === 'trend') return HUB_TREND_COVERS
   return basis === 'avg_35'
-    ? 'Chat and emotes here are averages over up to the last 35 minutes. A dash means not measured.'
-    : '“vs usual” compares the last 5 minutes of chat with that stream’s own average so far. A dash means not measured.'
+    ? 'Chat a minute here is an average over up to the last 35 minutes. A dash means not measured.'
+    : 'Chat a minute is the average of the last 5 minutes. A dash means not measured.'
 }
 
 /* ---------- Moments (R5-2) ---------- */

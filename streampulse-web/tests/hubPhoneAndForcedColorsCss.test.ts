@@ -6,15 +6,6 @@ const read = (file: string) => readFileSync(resolve(process.cwd(), 'src/ui/compo
 /** The rules inside every at-rule that starts with `head`, joined. */
 const inside = (css: string, head: string) => css.split(`${head} {`).slice(1).map((rest) => rest.slice(0, rest.indexOf('\n}'))).join('\n')
 
-describe('the Hub on the narrowest phones', () => {
-  it('drops the vs usual column under 375 px, head, cell and column together, so names stay readable', () => {
-    const rules = inside(read('v5/hub-v5.css'), '@media (max-width: 374px)')
-    expect(rules).toMatch(/col\.k-vs[^{]*\{[^}]*display: none/)
-    expect(rules).toMatch(/\.c-vs[^{]*\{[^}]*display: none/)
-  })
-
-})
-
 describe('the Hub and Emotes page in forced colours', () => {
   const forced = (file: string) => inside(read(file), '@media (forced-colors: active)')
   it('keeps the colours that are the only key to a chart', () => {

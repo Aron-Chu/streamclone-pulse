@@ -68,6 +68,8 @@ export type HubActivityPanelV5Props = FigmaGlobalActivityPanelProps & {
   extraLayers?: readonly SpLayer[];
   /** The streamers who can stand on the graph's bars. */
   people?: readonly HubFacePerson[];
+  /** Told of the bar under the pointer on the graph, its start (epoch ms) or null. Keep it stable. */
+  onBarHover?: (startMs: number | null) => void;
   /** Told of the place under the graph where a picked bar's panel opens. */
   onBarSlot?: (slot: HTMLElement | null) => void;
 };
@@ -135,6 +137,7 @@ export function HubActivityPanelV5({
   minutesMissingNote = false,
   extraLayers,
   people,
+  onBarHover,
   onBarSlot,
 }: HubActivityPanelV5Props) {
   const labels = useCommandCenterLabels();
@@ -302,6 +305,7 @@ export function HubActivityPanelV5({
           saved={saved}
           extraLayers={extraLayers}
           people={people}
+          onBucketHover={onBarHover}
           onBarSlot={onBarSlot}
           usualPoints={hub.activity.usual}
         />

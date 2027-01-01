@@ -21,7 +21,7 @@ function hero({ waiting = false, live = [] as HubLiveChannel[] } = {}) {
   return render(
     <HubV5SearchContext.Provider value={createHubV5SearchStore()}>
       <MemoryRouter>
-        <HubV5Hero live={live} points={[]} waiting={waiting} />
+        <HubV5Hero live={live} waiting={waiting} />
       </MemoryRouter>
     </HubV5SearchContext.Provider>,
   )

@@ -129,7 +129,7 @@ export const windowOf = async (surface: ChartSurface) => stepsOf(await surface.n
 export const scrollYOf = (page: Page) => page.evaluate(() => window.scrollY)
 
 export async function resetZoom(surface: ChartSurface) {
-  // At the full range Reset is disabled (hub) or hidden (stream, d3-v2 session-original).
+  // At the full range Reset is hidden.
   if ((await surface.navigator.getAttribute('data-hub-chart-navigator-window')) !== `0:${surface.full - 1}`) {
     await surface.navigator.getByRole('button', { name: 'Reset zoom' }).click()
   }
@@ -138,13 +138,12 @@ export async function resetZoom(surface: ChartSurface) {
 }
 
 /**
- * The Scroll zoom toggle. On the stream chart it sits in the navigator's (i)
- * popover (d3-v2 session-original), hidden until opened, so this is a plain
- * selector: it reads the toggle's state whether or not the popover is open.
+ * The Scroll zoom toggle. It sits in the navigator's (i) popover, hidden until
+ * opened, so this is a plain selector: it reads the toggle's state whether or not the popover is open.
  */
 export const scrollZoomToggleOf = (surface: ChartSurface) => surface.navigator.locator('.hx-chart-navigator__scroll-toggle')
 
-/** The stream chart's (i), which holds the hint and Scroll zoom; the hub has none. */
+/** The navigator's (i), which holds the hint and Scroll zoom. */
 export const navigatorInfoOf = (surface: ChartSurface) => surface.navigator.locator('[data-chart-navigator-info]')
 
 /** Opens the (i) popover when the chart has one, so its hint and Scroll zoom are visible. */

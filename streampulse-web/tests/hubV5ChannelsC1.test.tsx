@@ -40,7 +40,7 @@ beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
     configurable: true,
     get(this: HTMLElement) {
-      return this.tagName === 'TR' && this.parentElement ? Array.from(this.parentElement.children).indexOf(this) * ROW_H : 0
+      return this.tagName === 'LI' && this.parentElement ? Array.from(this.parentElement.children).indexOf(this) * ROW_H : 0
     },
   })
   ;(Element.prototype as unknown as { animate: unknown }).animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
@@ -64,8 +64,8 @@ const table = () => (
     <HubV5Channels live={live} poolSize={500} nowMs={Date.parse(hub.generatedAt)} game={null} onClearGame={() => {}} windowKey="24h" />
   </MemoryRouter>
 )
-const logins = () => Array.from(document.querySelectorAll<HTMLTableRowElement>('tbody tr[data-login]')).map((tr) => tr.dataset.login)
-const rowOf = (login: string) => document.querySelector<HTMLTableRowElement>(`tbody tr[data-login="${login}"]`)!
+const logins = () => Array.from(document.querySelectorAll<HTMLElement>('.hp-ch > li[data-login]')).map((li) => li.dataset.login)
+const rowOf = (login: string) => document.querySelector<HTMLElement>(`.hp-ch > li[data-login="${login}"]`)!
 const arrowOf = (login: string) => within(rowOf(login)).getByRole('button', { name: /^Last 30 minutes of / })
 
 /** 30 made-up closed minutes ending at 07:19 UTC, one not measured, as the backend's minutes route sends them. */
@@ -80,27 +80,32 @@ function reply(over: Partial<PortalStreamMinutesResponse> = {}): PortalStreamMin
   return { streamId: 's', channel: 'xqc', startedAt: new Date(started).toISOString(), minutes, updatedAt: Date.parse('2026-10-30T07:19:20Z'), ...over }
 }
 
-describe('Channels: the C1 columns and chips (real products board, 29 Nov)', () => {
-  it('puts Emotes/min right after Chat/min, then Activity change, each a sort button, and vs usual last', () => {
+describe('Channels: a row’s figures and the switch over the list (C1, 29 Nov; sides 2, 1 Jan)', () => {
+  it('shows each channel as one link: its name, its game, who is watching and its chat a minute', () => {
     render(table())
-    const heads = screen.getAllByRole('columnheader').map((th) => th.textContent)
-    expect(heads).toEqual(['Channel', 'Game', 'Viewers', 'Chat/min', 'Emotes/min', 'Activity change', 'vs usual(the channel’s own average)'])
-    expect(screen.getByRole('button', { name: 'Emotes/min' })).toBeTruthy()
-    // Activity change says what it covers to a screen reader and on hover, not "Last 5 min"
-    const trend = screen.getByRole('button', { name: 'Activity change' })
-    expect(trend.getAttribute('aria-describedby')).toBe('hv5-ch5-tr-covers')
-    expect(document.getElementById('hv5-ch5-tr-covers')!.textContent).toMatch(/compares chat and emotes in the last 5 minutes with the 5 minutes before/)
-    expect(trend.getAttribute('title')).toMatch(/until it has 4 minutes/)
-    expect(document.body.textContent).not.toMatch(/Last 5 min/)
+    const link = within(rowOf('xqc')).getByRole('link')
+    expect(link.querySelector('.hv5-ch5-nm')!.textContent).toBe('xQc')
+    expect(link.querySelector('.hv5-ch5-gn')!.textContent).toBe('Grand Theft Auto V')
+    // the figure is short; the whole count is its title
+    const viewers = live.find((c) => c.login === 'xqc')!.viewers
+    expect(link.querySelector('.hv5-ch5-vw')!.textContent).toMatch(/^[\d.]+K$/)
+    expect(link.querySelector('.hv5-ch5-vw')!.getAttribute('title')).toBe(viewers.toLocaleString('en-US'))
+    expect(link.querySelector('.hp-ch-q')!.textContent).toMatch(/ watching244 chat\/min$/)
+    expect(screen.queryByRole('table')).toBeNull()
   })
 
-  it('sorts Emotes/min and Activity change from their headers, missing values last', () => {
+  it('leads the row with the change while Picking up sorts by it, and with who is watching otherwise', () => {
     render(table())
-    fireEvent.click(screen.getByRole('button', { name: 'Emotes/min' }))
-    expect(logins().slice(0, 3)).toEqual(['aldo_geo', 'supertf', 'yuyuta0702'])
-    fireEvent.click(screen.getByRole('button', { name: 'Activity change' }))
+    expect(rowOf('xqc').querySelector('.hv5-ch5-tr')).toBeNull()
+    const chip = screen.getByRole('button', { name: 'Picking up' })
+    // it says what it covers to a screen reader and on hover
+    expect(chip.getAttribute('aria-describedby')).toBe('hv5-ch5-tr-covers')
+    expect(document.getElementById('hv5-ch5-tr-covers')!.textContent).toMatch(/compares chat and emotes in the last 5 minutes with the 5 minutes before/)
+    expect(chip.getAttribute('title')).toMatch(/until it has 4 minutes/)
+    fireEvent.click(chip)
     expect(logins().slice(0, 6)).toEqual(['xqc', 'summit1g', 'yuyuta0702', 'supertf', 'yourragegaming', 'aldo_geo'])
     expect(logins().slice(6).sort()).toEqual(['astana666santa', 'hazlanz'])
+    expect(rowOf('xqc').querySelector('.hv5-ch5-vw')).toBeNull()
     // the arrow is hidden; the words are said (aria-label on a plain span isn't read)
     expect(within(rowOf('xqc')).getByText('activity up 171%').className).toBe('hv5-vh')
     expect(rowOf('xqc').querySelector('.hv5-ch5-tr [aria-hidden="true"]')!.textContent).toBe('▲ 171%')
@@ -118,13 +123,13 @@ describe('Channels: the C1 columns and chips (real products board, 29 Nov)', () 
     expect(screen.getByRole('button', { name: 'Picking up' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Most watched' }).getAttribute('aria-pressed')).toBe('false')
     // every row that changed place slides from where it was, in 620 ms
-    const moved = calls.filter((c) => String(c.frames[0]?.transform ?? '').startsWith('translateY'))
+    const moved = calls.filter((c) => String(c.frames[0]?.transform ?? '').startsWith('translate('))
     const changed = logins().filter((login, i) => before[i] !== login)
     expect(moved.map((c) => (c.el as HTMLElement).dataset.login).sort()).toEqual(changed.sort())
     expect(moved.every((c) => c.timing.duration === 620)).toBe(true)
   })
 
-  it('shows a dash for Activity change under 10 chat a minute and sorts it last, so a few messages can’t top Picking up', () => {
+  it('shows a dash for the change under 10 chat a minute and sorts it last, so a few messages can’t top Picking up', () => {
     // hosted, 29 Nov: 12 rows read exactly +100% on 0.03–0.91 chat/min
     // this hub's 5-minute counts are down, so Chat/min shows each row's recent average: 0.4 here
     const quiet = live.map((c) => (c.login === 'xqc' ? { ...c, chatPerMin: 0.4, trendPct: 100 } : c))
@@ -132,9 +137,9 @@ describe('Channels: the C1 columns and chips (real products board, 29 Nov)', () 
     fireEvent.click(screen.getByRole('button', { name: 'Picking up' }))
     expect(logins()[0]).toBe('summit1g')
     expect(logins().slice(5).sort()).toEqual(['astana666santa', 'hazlanz', 'xqc'])
-    const cell = rowOf('xqc').querySelector('td.c-trend')!
+    const cell = rowOf('xqc').querySelector('.hv5-ch5-tr')!
     expect(cell.textContent).toBe('—too little chat to compare')
-    expect(rowOf('hazlanz').querySelector('td.c-trend')!.textContent).toBe('—viewers only')
+    expect(rowOf('hazlanz').querySelector('.hv5-ch5-tr')!.textContent).toBe('—viewers only')
   })
 
   it('judges that dash on the Chat/min the row shows, not the longer average (the review, 29 Nov)', () => {
@@ -144,7 +149,8 @@ describe('Channels: the C1 columns and chips (real products board, 29 Nov)', () 
       ? { ...c, chatPerMin: 0.5, screenerV1: { ...c.screenerV1!, currentWindow: { ...c.screenerV1!.currentWindow!, measuredMinutes: 5 }, chat: { ...c.screenerV1!.chat!, currentPerMin: 30 } } }
       : c))
     render(<MemoryRouter><HubV5Channels live={woke} poolSize={500} game={null} onClearGame={() => {}} windowKey="24h" /></MemoryRouter>)
-    const cell = rowOf('xqc').querySelector('td.c-trend')!
+    fireEvent.click(screen.getByRole('button', { name: 'Picking up' }))
+    const cell = rowOf('xqc').querySelector('.hv5-ch5-tr')!
     expect(cell.querySelector('[aria-hidden="true"]')!.textContent).toBe('▲ 171%')
   })
 
@@ -156,7 +162,8 @@ describe('Channels: the C1 columns and chips (real products board, 29 Nov)', () 
       return c
     })
     render(<MemoryRouter><HubV5Channels live={young as never} poolSize={500} game={null} onClearGame={() => {}} windowKey="24h" /></MemoryRouter>)
-    expect(rowOf('xqc').querySelector('td.c-trend')!.textContent).toBe('—no full 5 minutes yet')
+    fireEvent.click(screen.getByRole('button', { name: 'Picking up' }))
+    expect(rowOf('xqc').querySelector('.hv5-ch5-tr')!.textContent).toBe('—no full 5 minutes yet')
   })
 
   it('colours a change up as the figure reads, rounded', () => {
@@ -212,7 +219,7 @@ describe('Channels: the arrow opens a stream’s last 30 minutes (C1)', () => {
     expect(region.textContent).toContain('Latest minute: chat 229/min, emotes 79/min')
     // the open row sits right under its channel and its lines are drawn (one gap: two runs on each line)
     expect(rowOf('xqc').nextElementSibling!.className).toBe('hv5-ch5-otr')
-    expect(rowOf('xqc').nextElementSibling!.querySelector('td')!.colSpan).toBe(6)
+    expect(rowOf('xqc').nextElementSibling!.contains(region)).toBe(true)
     const chat = region.querySelector<SVGPathElement>('.hv5-cm-ln.ch')!.getAttribute('d')!
     expect(chat.match(/M/g)).toHaveLength(2)
     fireEvent.click(arrowOf('xqc'))
@@ -222,53 +229,6 @@ describe('Channels: the arrow opens a stream’s last 30 minutes (C1)', () => {
     expect(fetchMinutes).toHaveBeenCalledTimes(2)
   })
 
-  it('spans only the columns a phone shows, so the hidden ones never come back', () => {
-    fetchMinutes.mockResolvedValue(reply())
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 719px'), media: q, addEventListener() {}, removeEventListener() {} }))
-    render(table())
-    fireEvent.click(arrowOf('xqc'))
-    // Channel, Viewers, Chat/min and vs usual: Game and Emotes/min are hidden there
-    expect(rowOf('xqc').nextElementSibling!.querySelector('td')!.colSpan).toBe(4)
-  })
-
-  it('spans one column fewer in a narrow window, where the game rides under the name', () => {
-    fetchMinutes.mockResolvedValue(reply())
-    const at = (width: number) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: width <= Number(/max-width: (\d+)px/.exec(q)?.[1] ?? 0), media: q, addEventListener() {}, removeEventListener() {} }))
-    for (const [width, columns] of [[1440, 6], [860, 6], [859, 5], [720, 5], [719, 4], [375, 4], [374, 3], [320, 3]] as const) {
-      at(width)
-      render(table())
-      fireEvent.click(arrowOf('xqc'))
-      expect(rowOf('xqc').nextElementSibling!.querySelector('td')!.colSpan, `${width} px`).toBe(columns)
-      cleanup()
-    }
-  })
-
-  it('leaves Emotes/min out while no channel has a count, and keeps it while one does', () => {
-    const heads = () => screen.getAllByRole('columnheader').map((th) => th.textContent)
-    const none = live.map((c) => ({ ...c, emotesPerMin: undefined, screenerV1: undefined }))
-    const of = (rows: typeof live) => (
-      <MemoryRouter>
-        <HubV5Channels live={rows} poolSize={500} nowMs={Date.parse(hub.generatedAt)} game={null} onClearGame={() => {}} windowKey="24h" />
-      </MemoryRouter>
-    )
-    fetchMinutes.mockResolvedValue(reply())
-    const view = render(of(none))
-    expect(document.querySelector('table.hv5-ch5')!.classList.contains('no-emotes')).toBe(true)
-    fireEvent.click(arrowOf('xqc'))
-    expect(rowOf('xqc').nextElementSibling!.querySelector('td')!.colSpan).toBe(5)
-    view.rerender(of(live))
-    expect(document.querySelector('table.hv5-ch5')!.classList.contains('no-emotes')).toBe(false)
-    expect(heads()).toContain('Emotes/min')
-  })
-
-  it('has one change column: vs usual, or the activity change while Picking up sorts by it (Hub parts, 30 Dec)', () => {
-    render(table())
-    const grid = () => document.querySelector('table.hv5-ch5')!
-    expect(grid().getAttribute('data-hp-sort')).not.toBe('trend')
-    fireEvent.click(screen.getByRole('button', { name: 'Picking up' }))
-    expect(grid().getAttribute('data-hp-sort')).toBe('trend')
-  })
-
   it('stays under its channel through a sort', async () => {
     fetchMinutes.mockResolvedValue(reply())
     render(table())
@@ -276,7 +236,7 @@ describe('Channels: the arrow opens a stream’s last 30 minutes (C1)', () => {
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: 'Picking up' }))
     expect(rowOf('summit1g').nextElementSibling!.querySelector('#hv5-ch5-open-summit1g')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Viewers' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Most watched' }))
     expect(rowOf('summit1g').nextElementSibling!.querySelector('#hv5-ch5-open-summit1g')).toBeTruthy()
     expect(fetchMinutes).toHaveBeenCalledTimes(1)
   })

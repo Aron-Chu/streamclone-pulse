@@ -4,7 +4,7 @@ import { installHubUxMock } from './helpers/hubUxMock'
 // The hub activity graph on the shared SpChart core (L1, picked 30 Dec): one
 // plot of bars on whole served buckets, one line over them, no peak caps or
 // ticks (F3), the three numbers above it that read the bar under the pointer,
-// and the time axis and navigator on the plot's edges.
+// and the time axis on the plot's edges. The small zoom bar shows once it is zoomed.
 
 const CARD = '.figma-global-activity__hub-chart'
 const PLOT = `${CARD} svg[data-bench-plot]`
@@ -20,7 +20,7 @@ async function chartGeometry(card: Locator) {
   return card.evaluate((root) => {
     const plot = root.querySelector('svg[data-bench-plot]')!.getBoundingClientRect()
     const surface = root.querySelector('[data-hub-plot-box]')!.getBoundingClientRect()
-    const rows = ['[data-bench-axis]', '.hx-chart-navigator__track-shell']
+    const rows = ['[data-bench-axis]']
       .map((selector) => {
         const rect = root.querySelector(selector)!.getBoundingClientRect()
         return { selector, left: rect.left, right: rect.right }
@@ -43,7 +43,7 @@ async function chartGeometry(card: Locator) {
 
 type ChartGeometry = Awaited<ReturnType<typeof chartGeometry>>
 
-/** The axis and navigator track share the plot's edges; the bars and the line share one plot. */
+/** The axis shares the plot's edges; the bars and the line share one plot. */
 function expectChartLayout(geometry: ChartGeometry) {
   for (const row of geometry.rows) {
     expect(Math.abs(row.left - geometry.surface.left), row.selector).toBeLessThanOrEqual(1)
@@ -90,13 +90,13 @@ test('the numbers read the bar under the pointer and return to the newest one', 
   await expect(readout).toHaveAttribute('data-hub-readout-mode', 'now')
 })
 
-test('the plot is 320 px on desktop and 270 px on a phone, with its rows on the plot edges', async ({ page }) => {
+test('the plot is 340 px on desktop, 440 px where it is very wide and 270 px on a phone, with its axis on the plot edges', async ({ page }) => {
   await installHubUxMock(page)
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 2560, height: 1440 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport)
     await openHub(page)
     const geometry = await chartGeometry(page.locator(CARD))
-    expect(Math.round(geometry.plot.height)).toBe(viewport.width < 720 ? 270 : 320)
+    expect(Math.round(geometry.plot.height)).toBe(viewport.width < 720 ? 270 : viewport.width < 2000 ? 340 : 440)
     // The value-axis column is 68 px (44 px on a phone) to the right of the plot area.
     expect(Math.round(geometry.plot.right - geometry.surface.right)).toBe(viewport.width < 720 ? 44 : 68)
     expectChartLayout(geometry)
@@ -121,10 +121,10 @@ test('7d diurnal fixture draws bars on the served 10-minute floor, and the numbe
 })
 
 for (const window of ['30m', '24h', '7d', '1m', '3m', '1y']) {
-  test(`all-range layout: ${window} at desktop and mobile widths`, async ({ page }) => {
+  test(`all-range layout: ${window} at desktop and mobile widths, and reading a bar moves nothing`, async ({ page }) => {
     await installHubUxMock(page, { matchActivityWindow: true })
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    for (const width of [1440, 390]) {
+    for (const width of [1440, 500, 390]) {
       await page.setViewportSize({ width, height: 900 })
       const response = page.waitForResponse((res) => new URL(res.url()).searchParams.get('activityWindow') === window && res.ok())
       await openHub(page, `/analytics?window=${window}`)
@@ -141,7 +141,7 @@ for (const window of ['30m', '24h', '7d', '1m', '3m', '1y']) {
       const minutes = Number(await plot.getAttribute('data-activity-bucket-minutes'))
       expect(minutes % payload.activity.bucketMinutes).toBe(0)
       const geometry = await chartGeometry(page.locator(CARD))
-      expect(Math.round(geometry.plot.height)).toBe(width < 720 ? 270 : 320)
+      expect(Math.round(geometry.plot.height)).toBe(width < 720 ? 270 : 340)
       expectChartLayout(geometry)
 
       await plot.scrollIntoViewIfNeeded()
@@ -157,7 +157,8 @@ for (const window of ['30m', '24h', '7d', '1m', '3m', '1y']) {
         expect(Math.abs(plotBox.y - beforeHover.y)).toBeLessThan(1)
         expect(Math.abs(plotBox.height - beforeHover.height)).toBeLessThan(1)
         expect(Math.abs(readoutBox.height - readoutBefore.height)).toBeLessThan(1)
-        expect(await readout.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+        // 4 px: a number's press area reaches that far under its words
+        expect(await readout.evaluate((el) => el.scrollHeight <= el.clientHeight + 5 && el.scrollWidth <= el.clientWidth + 1)).toBe(true)
       }
       await page.mouse.move(0, 0)
       await expect(readout).toHaveAttribute('data-hub-readout-mode', 'now')

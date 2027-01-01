@@ -1,6 +1,6 @@
 /**
- * The Hub with and without its live wire (VITE_PUBLIC_HUB_WIRE). Off, the page is as shipped: Top moments today,
- * Picking up now and the emote map. On, the wire stands beside the activity graph in place of both lists; with
+ * The Hub with and without its live wire (VITE_PUBLIC_HUB_WIRE). Off, the page is one column: Top moments today,
+ * Picking up now and the emote map. On, the wire stands beside the whole page in place of both lists; with
  * the Emotes page on too (VITE_PUBLIC_EMOTES_PAGE), "Emotes right now" takes the emote map's place and a picked
  * emote, or ?emote= on open, goes to the Emotes page. The hub hook is mocked: no live API.
  */
@@ -154,30 +154,26 @@ describe('the Hub and its live wire', () => {
     }
   })
 
-  it('is as shipped with the switch off', () => {
+  it('keeps its two lists, and the emote map, with the switch off', () => {
     vi.stubEnv('VITE_PUBLIC_HUB_WIRE', '')
     vi.stubEnv('VITE_PUBLIC_EMOTES_PAGE', 'on')
     render(page())
     expect(root().hasAttribute('data-hub-wire')).toBe(false)
     expect(document.getElementById('wire')).toBeNull()
-    expect(document.querySelector('[data-hub-wire-stage]')).toBeNull()
     expect(document.getElementById('top-moments')).not.toBeNull()
     expect(document.getElementById('latest')).not.toBeNull()
     expect(document.getElementById('emotes')!.classList.contains('hv5-emotes')).toBe(true)
     expect(document.querySelector('.hv5-emr')).not.toBeNull()
-    // #activity is the grid's own section, as before
-    expect(document.getElementById('activity')!.parentElement).toBe(root())
+    expect(document.getElementById('activity')).not.toBeNull()
   })
 
-  it('puts the wire beside the graph in place of Top moments today and Picking up now', () => {
+  it('puts the wire on the page in place of Top moments today and Picking up now', () => {
     vi.stubEnv('VITE_PUBLIC_HUB_WIRE', 'on')
     vi.stubEnv('VITE_PUBLIC_EMOTES_PAGE', '')
     render(page())
     expect(root().hasAttribute('data-hub-wire')).toBe(true)
-    const stage = document.querySelector<HTMLElement>('[data-hub-wire-stage]')!
-    expect(stage.querySelector('#activity')).not.toBeNull()
-    expect(stage.querySelector('#wire')).not.toBeNull()
-    expect(within(stage).getByRole('heading', { name: 'Live wire' })).toBeTruthy()
+    expect(document.getElementById('activity')).not.toBeNull()
+    expect(within(document.getElementById('wire')!).getByRole('heading', { name: 'Live wire' })).toBeTruthy()
     expect(document.getElementById('top-moments')).toBeNull()
     expect(document.getElementById('latest')).toBeNull()
     // the Emotes page is off: the emote map stays, and so does the Top emotes row
@@ -193,7 +189,7 @@ describe('the Hub and its live wire', () => {
     expect(strip.hasAttribute('data-hub-emote-strip')).toBe(true)
     expect(document.querySelector('.hv5-emotes')).toBeNull()
     expect(within(strip).getByRole('heading', { name: 'Emotes right now' })).toBeTruthy()
-    expect(within(strip).getByRole('link', { name: 'Open the Emotes page →' }).getAttribute('href')).toBe('/analytics/emotes')
+    expect(within(strip).getByRole('link', { name: 'All emotes' }).getAttribute('href')).toBe('/analytics/emotes')
     // the strip ranks the emotes with pictures, so the Top emotes row steps out (call 29)
     expect(document.querySelector('.hv5-emr')).toBeNull()
   })

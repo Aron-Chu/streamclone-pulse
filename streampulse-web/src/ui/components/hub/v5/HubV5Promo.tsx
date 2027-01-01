@@ -1,22 +1,16 @@
 /**
- * What the extension does, under the hub search (direction A of the 11-01 board, "Beside chat"): a
- * sample stream with the Pulse tab beside it plays five beats (chat goes wild, Pulse marks the
- * spike, Top moments, open one and press Jump, the player lands just before it), at most twice
- * while half of it is on screen, then rests on the last. Hover plays it once more; reduced motion
- * and a hidden tab show the last beat still. The panel pictures are 2× captures of the real panel
- * (0.3.4 on a made-up replay); the stream is drawn sample art. One install button, for the
- * visitor's own browser.
+ * What the extension does, near the foot of the Hub (1 Jan 2027; until then it sat under the search, closed on
+ * phones): a sample stream with the Pulse tab beside it plays five beats (chat goes wild, Pulse marks the spike, Top
+ * moments, open one and press Jump, the player lands just before it), at most twice while half of it is on screen,
+ * then rests on the last. Hover plays it once more; reduced motion and a hidden tab show the last beat still. The
+ * panel pictures are 2× captures of the real panel (0.3.4 on a made-up replay); the stream is drawn sample art. One
+ * install button, for the visitor's own browser; a phone gets the line that says where it runs instead.
  *
- * Phones (A, 11-02, a named change from 11-01's "panel alone" there only) get no install button but a compact card:
- * the title, that it is a free desktop extension, and "See how it works", which opens the panel and the line under it
- * in place and plays it once.
- *
- * Desktop and tablet show one slim bar (Hub parts, 30 Dec): a still of the panel, the title, the line and the button.
- * The stage is the phone card's only.
+ * The search's slim bar (HubV5ExtBar) brings a phone here.
  *
  * The same synthetic replay and panel as the home page. Never load a real chat or recorded viewer data.
  */
-import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { formatMomentOffset } from '@streampulse/pulse-core'
 import catSetup from '../../../../demo/pictures/cat-setup.webp'
 import catOpener from '../../../../demo/pictures/cat-opener.webp'
@@ -29,7 +23,6 @@ import pulseHype from '../../../../demo/pictures/emotes/pulseHype.svg'
 import wowPop from '../../../../demo/pictures/emotes/wowPop.svg'
 import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { DesktopInstallLinks, InstallCta } from '../../InstallCta'
-import { HubV5Icon } from './HubV5Icon'
 
 const EMOTES = {
   lolWave,
@@ -65,16 +58,6 @@ const JUMP = { x: 65.5, y: 357 }
 /** The pictured player's clock, h:mm:ss through pulse-core (K1, 11-13). */
 const clock = (s: number) => formatMomentOffset(s)
 
-/** Desktop and tablet: one still of the panel. Phones render none of it, so their card loads no picture. */
-function PanelStill() {
-  if (!useMatchMedia('(min-width: 720px)')) return null
-  return (
-    <div className="hv5-pr-frames" aria-hidden="true">
-      <img {...{ fetchpriority: 'low' }} src={sceneCard} alt="" width={PANEL_W} height={529} decoding="async" />
-    </div>
-  )
-}
-
 function chatLine([color, name, says]: readonly [string, string, string | readonly Emote[]]): HTMLElement {
   const line = document.createElement('div')
   line.className = 'hv5-pr-cl'
@@ -99,15 +82,9 @@ function chatLine([color, name, says]: readonly [string, string, string | readon
   return line
 }
 
-export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props, ref) {
+export function HubV5Promo() {
   const reduce = useMatchMedia('(prefers-reduced-motion: reduce)')
   const stageRef = useRef<HTMLDivElement>(null)
-  const uid = useId()
-  const stageId = `${uid}stage`
-  const bodyId = `${uid}body`
-  // phones: the compact card opens on "See how it works"; wider screens always show the stage
-  const [open, setOpen] = useState(false)
-  const playOnce = useRef<(() => void) | null>(null)
 
   // The beats run on timers that write to the stage directly: nothing re-renders while it plays.
   useLayoutEffect(() => {
@@ -177,7 +154,7 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       lines.replaceChildren()
       cursor.style.opacity = '0'
       time.textContent = clock(TO_S)
-      // A closed phone card's stage is not drawn yet: it keeps the CSS shift until it opens.
+      // not laid out yet: it keeps the CSS shift
       if (side.clientWidth > 0) fit()
       snap(LAST)
     }
@@ -229,15 +206,12 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
 
     if (reduce || typeof IntersectionObserver === 'undefined') {
       still()
-      // A phone card opened later is drawn then, so its still is placed again for its width.
-      playOnce.current = still
       // The still stays up, so it is placed again whenever the side or the scene window changes size.
       const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (side.clientWidth > 0) fit() })
       sizes?.observe(side)
       sizes?.observe(vp)
       return () => {
         sizes?.disconnect()
-        playOnce.current = null
         halt()
       }
     }
@@ -262,13 +236,8 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
         still()
       }
     }
-    // a closed phone card's stage is not drawn: a tap on the card plays nothing until it opens
     const onEnter = () => {
-      if (running || !stage.getClientRects().length) return
-      loops = MAX_LOOPS - 1
-      play()
-    }
-    playOnce.current = () => {
+      if (running) return
       loops = MAX_LOOPS - 1
       play()
     }
@@ -278,19 +247,19 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
       io.disconnect()
       document.removeEventListener('visibilitychange', onVisibility)
       card.removeEventListener('pointerenter', onEnter)
-      playOnce.current = null
       halt()
     }
   }, [reduce])
-  // opened on a phone: the stage is drawn now, so it plays once (reduced motion places the still)
-  useEffect(() => {
-    if (open) playOnce.current?.()
-  }, [open])
 
   return (
-    <div className="hv5-promo" ref={ref} data-open={open ? '' : undefined}>
-      <PanelStill />
-      <div className="hv5-pr-stage" id={stageId} ref={stageRef} data-beat={LAST} aria-hidden="true">
+    <section id="extension" className="hv5-promo" aria-labelledby="hv5-pr-h">
+      <div className="hv5-pr-copy">
+        <h2 className="hv5-pr-h" id="hv5-pr-h">See chat’s big moments on Twitch</h2>
+        <p className="hv5-pr-p">The Pulse tab sits beside Twitch chat. Pick a spike and it jumps you to just before it happened.</p>
+        <InstallCta className="hwl-white" label="short" icon="mark" data-cta="chrome-install-hub-demo" />
+        <DesktopInstallLinks className="hv5-pr-sub">{(chrome, edge, firefox) => <>Free for {chrome}, {edge} and {firefox} on desktop</>}</DesktopInstallLinks>
+      </div>
+      <div className="hv5-pr-stage" ref={stageRef} data-beat={LAST} aria-hidden="true">
         <div className="hv5-pr-player">
           <img className="hv5-pr-scene" loading="lazy" src={catOpener} alt="" width={320} height={180} decoding="async" />
           <img className="hv5-pr-scene hv5-pr-cave" loading="lazy" src={catSetup} alt="" width={320} height={180} decoding="async" />
@@ -327,22 +296,6 @@ export const HubV5Promo = forwardRef<HTMLDivElement>(function HubV5Promo(_props,
         </div>
         <svg className="hv5-pr-cursor" viewBox="0 0 24 24"><path d="M4 2l15 11-6.5 1 3.6 7.2-2.7 1.3-3.6-7.2L5 20z" fill="#fff" stroke="#111" strokeWidth="1.2" strokeLinejoin="round" /></svg>
       </div>
-      <div className="hv5-pr-copy">
-        <p className="hv5-pr-h">See chat's big moments on Twitch</p>
-        <button
-          className="hv5-pr-more"
-          type="button"
-          aria-expanded={open}
-          aria-controls={`${stageId} ${bodyId}`}
-          onClick={() => setOpen((was) => !was)}
-        >
-          See how it works
-          <HubV5Icon name="down" />
-        </button>
-        <p className="hv5-pr-p" id={bodyId}>The Pulse tab sits beside Twitch chat. Pick a spike and it jumps you to just before it happened.</p>
-        <InstallCta className="hv5-hero-install" label="short" icon="mark" data-cta="chrome-install-hub-hero" />
-        <DesktopInstallLinks className="hv5-pr-sub">{(chrome, edge, firefox) => <>Free for {chrome}, {edge} and {firefox} on desktop</>}</DesktopInstallLinks>
-      </div>
-    </div>
+    </section>
   )
-})
+}

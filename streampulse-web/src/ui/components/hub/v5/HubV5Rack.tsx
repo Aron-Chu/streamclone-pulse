@@ -1,13 +1,13 @@
 /**
- * Where chat is (Hub parts, 30 Dec: tiles). The top seven games as tiles of
- * their covers, each as wide as its share of chat, then one line for the rest.
- * A tile is a button: it lists the game's channels in Channels (pressed),
- * again shows every channel. Hover (after 90 ms) or keyboard focus shows the
- * game's card. A game with no cover shows its initials.
+ * Where chat is (sides 2, 1 Jan 2027: posters). The top games by chat, each its cover with its share, name and
+ * channels under it, then one line for the rest: four while the box is half the page, else six. A poster is a button:
+ * it lists the game's channels in Channels (pressed), again shows every channel. Hover (after 90 ms) or keyboard focus
+ * shows the game's card. A game with no cover shows its initials.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { askGameArt, gameArtFor, missGameArt, subscribeGameArt } from '../../../../lib/hubGameArt'
+import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { HubToggletip } from '../d3/HubToggletip'
 import { HubV5Avatar } from './HubV5Avatar'
 // the leaf module, not the console entry, so the hub chunk stays without the console (fix, 10-30)
@@ -29,8 +29,9 @@ import {
 import { isFocusVisible, placeHubV5Card } from './hubV5HoverCard'
 
 const H_ID = 'hv5-gm-h'
-/** Games with a tile: three wide ones, then four. */
-const TILES = 7
+/** Games with a poster, in a box as wide as the page; four where it shares its row with the emotes (hub-wall.css). */
+const POSTERS = 6
+const HALF_BOX = '(min-width: 1800px)'
 
 /**
  * A game's cover: the vetted art, else Twitch's box art by name, else one a
@@ -130,7 +131,7 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
   /** The numbers are past the 3-minute live rule: the line names their minute, not "live" (14 Dec, call 4A). */
   staleAt?: string
 }) {
-  const list = games.all.slice(0, TILES)
+  const list = games.all.slice(0, useMatchMedia(HALF_BOX) ? 4 : POSTERS)
   const foot = rackFoot(games, list.length)
   const secRef = useRef<HTMLElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -196,8 +197,8 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
       <div className="hv5-rh hv5-gm-rh">
         <h2 id={H_ID}>Where chat is</h2>
         <HubToggletip tip={whereChatIsTip(games)} label="About Where chat is" />
-        {/* the recent average says so (candidate, 10-30) */}
-        <span className="hv5-meta hv5-gm-meta">{games.basis === 'avg_35' ? 'share of chat across the live channels shown · recent average' : staleAt ? `share of chat across the channels shown · 5 min to ${staleAt}` : 'share of chat across the live channels shown · last 5 min'}</span>
+        {/* the recent average says so (candidate, 10-30); which channels it is a share of is in the (i) */}
+        <span className="hv5-meta hv5-gm-meta">{games.basis === 'avg_35' ? 'Share of chat, recent average' : staleAt ? `Share of chat, 5 minutes to ${staleAt}` : 'Share of chat, last 5 minutes'}</span>
       </div>
       {list.length ? (
         <>
@@ -206,11 +207,11 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
               const pressed = game === g.name
               const n = g.rows.length
               return (
-                <li key={g.name} style={{ '--w': g.chatShare } as CSSProperties}>
+                <li key={g.name}>
                   <button type="button" className="hv5-gr" data-game={g.name} aria-pressed={pressed} onClick={onRow(g)}>
                     <span className="hv5-gr-art"><GameArt url={art.get(g.name)} name={g.name} w={285} h={380} tile streamIds={g.rows.map((c) => c.streamId)} /></span>
-                    <span className="hv5-gr-nm" aria-hidden="true">{g.name}</span>
                     <span className="hv5-gr-v" aria-hidden="true">{g.chatShare.toFixed(1)}%</span>
+                    <span className="hv5-gr-nm" aria-hidden="true">{g.name}</span>
                     <span className="hv5-gr-c" aria-hidden="true">{formatHubInt(n)} {n === 1 ? 'channel' : 'channels'}</span>
                     {/* Its words for screen readers; an aria-label would not match the row's own text (WCAG 2.5.3). */}
                     <span className="hv5-vh">{gameAria(g, pressed, games.basis)}</span>

@@ -59,7 +59,7 @@ import { EmptyState, Skeleton } from './primitives'
 import { HubRangeMenu, type HubActivityRangeControl } from './HubRangeMenuV5'
 import { HubChartNavigator, type HubChartNavigatorPreset } from './HubChartNavigator'
 import { HubToggletip } from './d3/HubToggletip'
-import { HubActivityKey } from './HubActivityKey'
+import { HubActivityKey, HubActivityLine } from './HubActivityKey'
 import { HubActivityReadout, type HubReadoutLock } from './HubActivityReadout'
 import { hubKickOnGrid } from './hubKickSeries'
 import { hubMarkersLayer } from './HubActivityLayers'
@@ -151,7 +151,9 @@ export interface HubActivityBars {
 
 /** Phone layout (d3-v2 hub.html @media (max-width:719px)). */
 const HUB_CHART_COMPACT_MQ = '(max-width: 719px)'
-const PLOT_HEIGHT = { wide: 320, compact: 270 } as const
+/** `large`: a plot wider than WIDE_PLOT, so a graph that fills a big screen does not turn into a strip. */
+const PLOT_HEIGHT = { large: 440, wide: 340, compact: 270 } as const
+const WIDE_PLOT = 1400
 /** Room over the tallest bar for a face with its name. */
 const FACE_ROOM = { wide: 88, compact: 78 } as const
 const TICK_COLUMN = { wide: 68, compact: 44 } as const
@@ -322,27 +324,26 @@ function levelAt(levels: readonly SpBarLevel[], minutes: number): SpBarLevel | n
 
 /* ---------- header ---------- */
 
-interface HeaderProps {
+interface TopProps {
   windowMinutes: number
   rangeControl?: HubActivityRangeControl
-  bucketMinutes?: number
-  levelMinutes?: number
-  onOpenMeasured?: () => void
+  /** The line's switch. */
+  line?: ReactNode
+  info?: ReactNode
+  /** The numbers and the key. They name the box, so its heading is for a screen reader once they are there. */
+  children?: ReactNode
 }
 
-function HubActivityHeader({ windowMinutes, rangeControl, bucketMinutes, levelMinutes, onOpenMeasured }: HeaderProps) {
-  const step = bucketMinutes && levelMinutes ? Math.max(1, Math.round(levelMinutes / bucketMinutes)) : 1
+function HubActivityTop({ windowMinutes, rangeControl, line, info, children }: TopProps) {
   return (
-    <div className="rh hx-chart-summary" data-hub-activity-header="">
-      <h2 aria-label={hubActivityHeading(windowMinutes)}>Activity</h2>
-      {rangeControl ? <HubRangeMenu control={rangeControl} /> : null}
-      {bucketMinutes && levelMinutes ? (
-        <>
-          <span className="hub-act-info">
-            <HubToggletip label="About this chart" tip={hubActivityTip(bucketMinutes, step)} onOpenMeasured={onOpenMeasured} />
-          </span>
-        </>
-      ) : null}
+    <div className="hub-act-top hx-chart-summary" data-hub-activity-header="">
+      <h2 className={children ? 'hv5-vh' : undefined} aria-label={hubActivityHeading(windowMinutes)}>Activity</h2>
+      {children ? <div className="hub-act-read">{children}</div> : null}
+      <div className="rh">
+        {line}
+        {rangeControl ? <HubRangeMenu control={rangeControl} /> : null}
+        {info}
+      </div>
     </div>
   )
 }
@@ -391,6 +392,8 @@ function HubActivityNavigator({ model, store, windowMinutes, minVisibleCount, wh
       // The header already says how many minutes a bar covers, so the counts are for a screen reader only.
       unitLabel={`${model.bucketMinutes}-minute intervals in view`}
       readoutCount="screen-reader"
+      // How to zoom and the wheel's switch stand behind an (i), and the small bar shows once the graph is zoomed (hub-activity-d3.css).
+      infoDisclosure
     />
   )
 }
@@ -442,7 +445,6 @@ function HubActivityReady({ model, twitch, kick, sites, onSites, people, usualFo
   // Kick alone: the server keeps no viewers or streams for its bars, so the graph shows chat and emotes only and no bar opens.
   const kickOnly = !sites.twitch
   const compact = useHubChartCompact()
-  const plotHeight = compact ? PLOT_HEIGHT.compact : PLOT_HEIGHT.wide
   const tickColumn = compact ? TICK_COLUMN.compact : TICK_COLUMN.wide
   const [pickedBars, setPickedBars] = useState<HubBarKey>('chat')
   const [pickedLine, setPickedLine] = useState<HubLineKey>('viewers')
@@ -512,6 +514,7 @@ function HubActivityReady({ model, twitch, kick, sites, onSites, people, usualFo
     return () => observer.disconnect()
   }, [])
   const plotWidth = stackWidth > 0 ? Math.max(40, stackWidth - tickColumn) : 0
+  const plotHeight = PLOT_HEIGHT[compact ? 'compact' : plotWidth > WIDE_PLOT ? 'large' : 'wide']
 
   // The wheel-surface hook goes on the plot rows themselves (SpChart's `.spc-plot`),
   // so it contains the plot's hit targets: `closest('[data-hub-chart-wheel-surface]')`
@@ -794,15 +797,15 @@ function HubActivityReady({ model, twitch, kick, sites, onSites, people, usualFo
 
   return (
     <>
-      <HubActivityHeader
+      <HubActivityTop
         windowMinutes={windowMinutes}
         rangeControl={rangeControl}
-        bucketMinutes={model.bucketMinutes}
-        levelMinutes={levelMinutes}
-        onOpenMeasured={onOpenMeasured}
-      />
-      <HubActivityReadout model={model} kick={sites.twitch && sites.kick ? kick : null} hover={hover} bars={bars} onBars={setPickedBars} noViewers={kickOnly} usual={line === 'usual' ? usual : null} saved={saved} locked={locked} onClearRange={onClearRange} />
-      <HubActivityKey twitch={twitch} kick={kick} sites={sites} onSites={onSites} bars={bars} line={line} lines={lines} onLine={setPickedLine} hover={hover} held={heldRange} gap={kickGap.gap} since={kickGap.since} onGap={onGap} />
+        line={<HubActivityLine line={line} lines={lines} onLine={setPickedLine} />}
+        info={<span className="hub-act-info"><HubToggletip label="About this chart" tip={hubActivityTip(model.bucketMinutes, levelStep)} onOpenMeasured={onOpenMeasured} /></span>}
+      >
+        <HubActivityReadout model={model} kick={sites.twitch && sites.kick ? kick : null} hover={hover} bars={bars} onBars={setPickedBars} noViewers={kickOnly} usual={line === 'usual' ? usual : null} saved={saved} locked={locked} onClearRange={onClearRange} />
+        <HubActivityKey twitch={twitch} kick={kick} sites={sites} onSites={onSites} bars={bars} line={line} hover={hover} held={heldRange} gap={kickGap.gap} since={kickGap.since} onGap={onGap} />
+      </HubActivityTop>
       {annotationLane}
       <div ref={stackRef} className="hx-plot-stack hub-act-stack" data-hub-chart-state="ready" data-hub-bars={bars} data-hub-line={line} data-hub-chart-wheel-zone="" onKeyDownCapture={onPlotKeyCapture}>
         <SpChart
@@ -931,7 +934,7 @@ export function HubActivityChart({
     })
     return values.some((value) => value > 0) ? values : null
   }, [usualPoints, kickUsual, model, kick, sites])
-  const header = <HubActivityHeader windowMinutes={windowMinutes} rangeControl={rangeControl} />
+  const header = <HubActivityTop windowMinutes={windowMinutes} rangeControl={rangeControl} />
 
   if (loading) {
     return (

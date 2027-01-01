@@ -3,9 +3,9 @@ import { installHubUxMock, READY_FEATURED_SESSION, type HubUxMockOptions } from 
 import { switchOn } from './helpers/momentWatchMock'
 import { openV5Hub } from './helpers/openV5Hub'
 
-// The page around the chart (d3-v5 mockup, round 5; its reading order since H1, 11-19): the search hero,
-// Busiest now, the Top emotes row, the chart, Top moments today (five still rows) beside or over Picking
-// up now, the emote map, Where chat is, Channels and How this is measured. The shared mock has no
+// The page around the chart (d3-v5 mockup, round 5; its look since 1 Jan): the search over the wall of live
+// pictures, Busiest now, the Top emotes row, the chart, Top moments today (five still rows), Picking up now,
+// the emote map, Where chat is, Channels, the extension and How this is measured. The shared mock has no
 // screener windows, so this spec serves the same reply with one per channel: three games, one channel
 // with viewers only and one whose average is too short to compare. With the check working, the reply
 // also names xQc as its featured stream, as production's replies do (picks I1 and I1b, 10-30). Since H1
@@ -36,10 +36,9 @@ const box = async (page: Page, selector: string) => (await page.locator(selector
 // below moves (about 36 px at 1440), so each layout check retries until the boxes agree.
 const SETTLED = { timeout: 10_000 }
 
-// Since H1 (11-19) one set of grid templates: the Featured stream card is gone, so a reply with or without a featured
-// stream reads in the same order.
+// Since H1 (11-19) a reply with or without a featured stream reads in the same order.
 for (const [label, featuredSession] of [['with', READY_FEATURED_SESSION], ['without', undefined]] as const) {
-  test(`sections stack in the reading order on a phone and sit in their columns on desktop, ${label} a featured stream`, async ({ page }) => {
+  test(`sections stack in the reading order at every width, ${label} a featured stream`, async ({ page }) => {
     test.skip(wireOn, NO_LISTS)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 390, height: 844 })
@@ -47,51 +46,22 @@ for (const [label, featuredSession] of [['with', READY_FEATURED_SESSION], ['with
     await expect(page.getByRole('heading', { level: 1, name: 'Live chat stats for Twitch and Kick' })).toBeVisible()
     await expect(page.locator('.hv5-most, #big-moments')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Featured stream' })).toHaveCount(0)
-    const order = ['.hv5-mast', '#busiest', '.hv5-emr', '#activity', '#top-moments', '#latest', '#emotes', '#games', '#channels', '#measured']
-    await expect(async () => {
-      const tops: number[] = []
-      for (const selector of order) tops.push((await box(page, selector)).y)
-      expect(tops).toEqual([...tops].sort((a, b) => a - b))
-    }).toPass(SETTLED)
-    await noSideScroll(page)
-
-    // from 1200 px Top moments today and Picking up now share the row under the chart (H1); from 1536 px they are the
-    // column on the right (L1, 11-16): Top moments today beside Busiest now, then Picking up now, sticky (A, 11-28)
-    for (const [width, height] of [[1440, 900], [1920, 1000]] as const) {
+    const order = ['.hwl-top', '#busiest', '.hv5-emr', '#activity', '#top-moments', '#latest', '#emotes', '#games', '#channels', '#extension', '#measured']
+    for (const [width, height] of [[390, 844], [1440, 900], [1920, 1000], [2560, 1300]] as const) {
       await page.setViewportSize({ width, height })
-      const column = width >= 1536
-      const flow = column ? order.filter((selector) => selector !== '#latest' && selector !== '#top-moments') : order
       await expect(async () => {
-        const ys: number[] = []
-        for (const selector of flow) ys.push((await box(page, selector)).y)
+        const boxes = await Promise.all(order.map((selector) => box(page, selector)))
+        const ys = boxes.map((b) => b.y)
         expect(ys).toEqual([...ys].sort((a, b) => a - b))
-        const [busiest, row, activity, top, rail, emotes, games] = await Promise.all(['#busiest', '.hv5-emr', '#activity', '#top-moments', '#latest', '#emotes', '#games'].map((selector) => box(page, selector)))
-        // the Top emotes row is as wide as the chart, between Busiest now and the chart
-        expect(Math.abs(row.x - activity.x)).toBeLessThanOrEqual(1)
-        expect(Math.abs(row.width - activity.width)).toBeLessThanOrEqual(1)
-        expect(row.y).toBeGreaterThanOrEqual(busiest.y + busiest.height - 1)
-        expect(activity.y).toBeGreaterThanOrEqual(row.y + row.height - 1)
-        if (column) {
-          // Top moments today heads the right column, level with Busiest now; Picking up now follows under it
-          expect(Math.abs(top.width - 380)).toBeLessThanOrEqual(1)
-          expect(Math.abs(top.y - busiest.y)).toBeLessThanOrEqual(1)
-          expect(top.x).toBeGreaterThanOrEqual(activity.x + activity.width + 23)
-          expect(Math.abs(rail.width - 380)).toBeLessThanOrEqual(1)
-          expect(Math.abs(rail.x - top.x)).toBeLessThanOrEqual(1)
-          expect(rail.y).toBeGreaterThanOrEqual(top.y + top.height + 23)
-          expect(rail.x).toBeGreaterThanOrEqual(activity.x + activity.width + 23)
-          expect(games.x + games.width).toBeLessThanOrEqual(rail.x - 23)
-        } else {
-          expect(Math.abs(top.x - activity.x)).toBeLessThanOrEqual(1)
-          expect(top.y).toBeGreaterThanOrEqual(activity.y + activity.height - 1)
-          expect(Math.abs(rail.y - top.y)).toBeLessThanOrEqual(1)
-          expect(rail.x).toBeGreaterThanOrEqual(top.x + top.width + 1)
-          expect(emotes.y).toBeGreaterThanOrEqual(Math.max(top.y + top.height, rail.y + rail.height) - 1)
-        }
-        expect(Math.abs(emotes.y - games.y)).toBeLessThanOrEqual(1)
-        expect(emotes.x + emotes.width).toBeLessThanOrEqual(games.x + 1)
+        // one column, every box as wide as the next, but for the emotes and the games, which share a row from 1800 px
+        const [top, ...rest] = boxes
+        const [emotes, games] = [boxes[order.indexOf('#emotes')]!, boxes[order.indexOf('#games')]!]
+        for (const b of rest) if (b !== emotes && b !== games) expect([Math.round(b.x), Math.round(b.width)]).toEqual([Math.round(top!.x), Math.round(top!.width)])
+        if (width >= 1800) {
+          expect(Math.abs(emotes.y - games.y)).toBeLessThanOrEqual(1)
+          expect(emotes.x + emotes.width).toBeLessThan(games.x)
+        } else expect(games.y).toBeGreaterThanOrEqual(emotes.y + emotes.height)
       }).toPass(SETTLED)
-      await expect(page.locator('#latest')).toHaveCSS('position', column ? 'sticky' : 'static')
       await noSideScroll(page)
     }
   })
@@ -363,7 +333,7 @@ test('Where chat is filters Channels to one game and the chip clears it', async 
   const channels = page.locator('#channels')
   await expect(channels.locator('[data-chip="game"]')).toContainText('Minecraft')
   await expect(channels.locator('[data-hv5-channel-count]')).toHaveText('4 channels')
-  await expect(channels.locator('tbody tr')).toHaveCount(4)
+  await expect(channels.locator('li[data-login]')).toHaveCount(4)
   await channels.getByRole('button', { name: 'Remove the Minecraft filter' }).click()
   await expect(channels.locator('[data-chip="game"]')).toHaveCount(0)
   await expect(minecraft).toHaveAttribute('aria-pressed', 'false')
@@ -375,25 +345,25 @@ test('Channels sorts, filters and marks what is not measured', async ({ page }) 
   await page.setViewportSize({ width: 1440, height: 900 })
   await openV5Hub(page)
   const channels = page.locator('#channels')
-  const rows = channels.locator('tbody tr')
+  const rows = channels.locator('li[data-login]')
   // 14 channels are one page of 25, so there are no page numbers (31 Dec, pick 6A).
   await expect(rows).toHaveCount(14)
   await expect(rows.first()).toHaveAttribute('data-login', 'xqc')
   await expect(channels.getByRole('navigation', { name: 'Channel pages' })).toHaveCount(0)
-  // Viewers only, and an average under 10 measured minutes: a dash with its reason. Viewers only dashes Chat/min,
-  // Emotes/min, Activity change and vs usual (C1, 29 Nov); vs usual is the seventh column.
-  await expect(channels.locator('tr[data-login="channel13"] .hv5-na')).toHaveCount(4)
-  await expect(channels.locator('tr[data-login="channel12"] td').nth(6).locator('.hv5-na')).toHaveCount(1)
+  // Viewers only: a dash with its reason in the chat's place.
+  await expect(channels.locator('li[data-login="channel13"] .hv5-na')).toHaveCount(1)
+  await expect(channels.locator('li[data-login="channel13"] .hv5-ch5-vw')).toHaveText(/\d/)
 
-  const vs = channels.locator('[data-sort="vs"]')
-  // Its name starts with the words it shows, then says what "usual" is.
-  await expect(vs).toHaveAccessibleName('vs usual (the channel’s own average)')
-  await vs.click()
-  await expect(vs).toBeFocused()
-  await expect(channels.locator('th.c-vs')).toHaveAttribute('aria-sort', 'descending')
-  await expect(rows.first()).toHaveAttribute('data-login', 'channel2')
-  await vs.click()
-  await expect(channels.locator('th.c-vs')).toHaveAttribute('aria-sort', 'ascending')
+  const sorts = channels.getByRole('group', { name: 'Sort channels' })
+  const most = sorts.getByRole('button', { name: 'Most chat' })
+  await most.click()
+  await expect(most).toBeFocused()
+  await expect(most).toHaveAttribute('aria-pressed', 'true')
+  await expect(sorts.locator('[aria-pressed="true"]')).toHaveCount(1)
+  // high to low, what is not measured last
+  const rates = (await channels.locator('.hv5-ch5-cv').allTextContents()).map((text) => Number(text.replace(/,/g, '')))
+  expect(rates).toEqual([...rates].sort((a, b) => b - a))
+  await expect(rows.last()).toHaveAttribute('data-login', 'channel13')
 
   await channels.getByRole('textbox', { name: 'Filter channels or games' }).fill('valorant')
   await expect(channels.locator('[data-hv5-channel-count]')).toHaveText('3 channels')
@@ -506,44 +476,54 @@ test('with every bucket there, the page says nothing about buckets either', asyn
   await expect(page.getByText(/Activity coverage|buckets missing|A few minutes/)).toHaveCount(0)
 })
 
-// Phone round (11-02): on a phone the promo is a compact card (title, the desktop line, See how it works) that opens to
-// the scene and the line under it (A); Find emote has a × that clears it (X1); the hero search says what it finds (Q1).
-test('on a phone the promo opens on See how it works, and Find emote clears with its ×', async ({ page }) => {
-  test.skip(stripOn, NO_MAP)
+// The extension on the Hub (1 Jan): a slim bar under the search, and its own section near the foot. On a phone, where
+// it can't be installed, the bar leads to that section.
+test('the extension bar under the search installs on a desktop and leads to its section on a phone', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openV5Hub(page)
+  const bar = page.locator('.hwl-top .hwl-ext')
+  const section = page.locator('#extension')
+  const how = bar.getByRole('link', { name: 'See how it works' })
+  await expect(bar.locator('[data-cta="chrome-install-hub-hero"]')).toBeVisible()
+  await expect(how).toBeHidden()
+  await expect(section.locator('[data-cta="chrome-install-hub-demo"]')).toBeVisible()
+  await expect(async () => {
+    const [channels, demo] = await Promise.all([box(page, '#channels'), box(page, '#extension')])
+    expect(demo.y).toBeGreaterThanOrEqual(channels.y + channels.height)
+  }).toPass(SETTLED)
+  await noSideScroll(page)
+
   await page.setViewportSize({ width: 390, height: 844 })
-  await openV5Hub(page, { bucketEmoteDetail: true })
-  const promo = page.locator('.hv5-mast .hv5-promo')
-  const more = promo.getByRole('button', { name: 'See how it works' })
-  await expect(promo.locator('.hv5-pr-h')).toBeVisible()
-  await expect(promo.locator('.hv5-pr-sub')).toHaveText('Free for Chrome, Edge and Firefox on desktop')
-  await expect(more).toHaveAttribute('aria-expanded', 'false')
-  for (const selector of ['.hv5-pr-stage', '.hv5-pr-p', '.hv5-hero-install']) await expect(promo.locator(selector)).toBeHidden()
-  expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  expect((await promo.boundingBox())!.height).toBeLessThanOrEqual(120)
-  await more.click()
-  await expect(more).toHaveAttribute('aria-expanded', 'true')
-  await expect(promo).toHaveAttribute('data-open', '')
-  await expect(promo.locator('.hv5-pr-stage')).toBeVisible()
-  await expect(promo.locator('.hv5-pr-p')).toBeVisible()
+  await expect(bar.locator('[data-cta="chrome-install-hub-hero"]')).toBeHidden()
+  await expect(section.locator('[data-cta="chrome-install-hub-demo"]')).toBeHidden()
+  await expect(how).toBeVisible()
+  expect((await how.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await how.click()
+  await expect(section).toBeInViewport()
   await noSideScroll(page)
   // The still puts Jump 52 px above the scene window's foot, as the play does (P1, 1 Dec). Jump's centre is at y 357 of
   // the 338-wide card picture.
-  const jumpFromFoot = () => promo.locator('.hv5-pr-stage').evaluate((stage) => {
+  const jumpFromFoot = () => section.locator('.hv5-pr-stage').evaluate((stage) => {
     const vp = stage.querySelector('.hv5-pr-vp')!.getBoundingClientRect()
     const card = stage.querySelector('.hv5-pr-card img')!.getBoundingClientRect()
     return Math.round(vp.bottom - (card.top + (357 * card.width) / 338))
   })
   await expect.poll(jumpFromFoot).toBeGreaterThanOrEqual(50)
   expect(await jumpFromFoot()).toBeLessThanOrEqual(54)
-  // The still stays up, so a narrower screen places it again. Until it does, Jump sits about 126 px up.
+  // a narrower screen places the still again; until it does, Jump sits about 126 px up
   await page.setViewportSize({ width: 320, height: 844 })
   await expect.poll(jumpFromFoot).toBeLessThanOrEqual(54)
   expect(await jumpFromFoot()).toBeGreaterThanOrEqual(50)
+  await noSideScroll(page)
+})
+
+// Phone round (11-02): Find emote has a × that clears it (X1); the hero search says what it finds (Q1).
+test('on a phone Find emote clears with its ×', async ({ page }) => {
+  test.skip(stripOn, NO_MAP)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 390, height: 844 })
-  await more.click()
-  await expect(more).toHaveAttribute('aria-expanded', 'false')
-  await expect(promo.locator('.hv5-pr-stage')).toBeHidden()
+  await openV5Hub(page, { bucketEmoteDetail: true })
 
   const input = page.getByRole('combobox', { name: 'Search streamers or games' })
   await expect(input).toHaveAttribute('placeholder', 'Streamers or games')
@@ -560,25 +540,6 @@ test('on a phone the promo opens on See how it works, and Find emote clears with
   await expect(find).toBeFocused()
   await expect(clear).toHaveCount(0)
   await expect(emotes.locator('.hv5-em-ly:not([data-out]) > .hv5-em-t[data-found]')).toHaveCount(0)
-  await noSideScroll(page)
-
-  // a desktop gets the original card again (O1, 11-16): the panel's pictures beside the title, the line and the same
-  // install button; no scene, no phone line or button. Reduced motion keeps the first picture and shows no dots.
-  await page.setViewportSize({ width: 1440, height: 900 })
-  const frames = promo.locator('.hv5-pr-frames')
-  await expect(frames).toBeVisible()
-  await expect(frames.locator('img')).toHaveCount(3)
-  await expect(frames.locator('img.on')).toHaveCount(1)
-  await expect(frames.locator('img').first()).toHaveClass('on')
-  await expect(frames.locator('.hv5-pr-frame-dots')).toHaveCount(0)
-  await expect(promo.locator('.hv5-pr-h')).toBeVisible()
-  await expect(promo.locator('.hv5-pr-p')).toBeVisible()
-  await expect(promo.locator('.hv5-hero-install')).toBeVisible()
-  await expect(promo.locator('.hv5-hero-install')).toHaveAttribute('data-cta', 'chrome-install-hub-hero')
-  await expect(promo.locator('.hv5-pr-stage')).toBeHidden()
-  await expect(promo.locator('.hv5-pr-sub a:visible')).toHaveCount(3)
-  await expect(more).toBeHidden()
-  expect((await promo.boundingBox())!.height).toBeLessThanOrEqual(216)
   await noSideScroll(page)
 })
 

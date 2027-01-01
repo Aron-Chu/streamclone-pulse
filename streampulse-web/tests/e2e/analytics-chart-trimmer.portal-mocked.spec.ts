@@ -44,6 +44,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(end).not.toHaveAttribute('aria-valuetext', was!)
     await expect(end).toBeFocused()
     await info.attach('picked', { body: await card.screenshot({ path: info.outputPath('picked.png') }), contentType: 'image/png' })
+    // the small bar and its grips come with the first zoom
+    await card.getByRole('button', { name: 'Zoom in' }).click()
     await card.getByRole('slider', { name: 'Chart view start' }).focus()
     await card.screenshot({ path: info.outputPath('nav-focus.png') })
     await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
@@ -135,7 +137,9 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       const edge = el.getBoundingClientRect()
       return {
         edge: { left: edge.left, right: edge.right },
-        row: ['[data-hub-readout-clear]', '[data-k=chat] .hn-s', '[data-k=emotes] .hn-s', '[data-k=viewers] .hn-s'].map(s => text(`[data-hub-readout] ${s}`)),
+        row: ['[data-hub-readout-clear]', '[data-k=chat] .hn-s', '[data-k=emotes] .hn-s', '[data-k=viewers] .hn-s'].map(s => text(`[data-hub-readout] ${s}`))
+          // the dates stand once, under the big number: a small one hides its own
+          .filter(b => b.right > b.left),
         labels: [...el.querySelectorAll<HTMLElement>('.spc-trim .spc-tl')].filter(x => x.style.visibility !== 'hidden').map(x => {
           const b = x.firstElementChild!.getBoundingClientRect()
           return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }

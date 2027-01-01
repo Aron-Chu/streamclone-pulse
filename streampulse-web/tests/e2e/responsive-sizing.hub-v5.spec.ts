@@ -71,8 +71,8 @@ test('analytics uses one readable number per series and the design plot height',
     for (const chip of await chips.all()) {
       expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height >= 24)).toBe(true)
     }
-    // L1 (30 Dec): a 320 px plot from 720 px up, 270 px on a phone.
-    expect(Math.round((await plot.boundingBox())!.height)).toBe(width < 720 ? 270 : 320)
+    // a 340 px plot from 720 px up, 270 px on a phone
+    expect(Math.round((await plot.boundingBox())!.height)).toBe(width < 720 ? 270 : 340)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
   }
 })

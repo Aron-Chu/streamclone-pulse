@@ -118,16 +118,15 @@ test('at 1440px Busiest now takes the whole row, with no Top today beside it (2B
   await page.setViewportSize({ width: 1440, height: 900 })
   await openV5Hub(page)
   const busy = page.locator('.hv5-busiest')
-  // With the live wire on (call 49) the graph shares its row with the folded wire's tab (12 px gap, 44 px tab):
-  // the stage, graph and tab together, is what spans the row.
-  const chart = page.locator(wireOn ? '[data-hub-wire-stage]' : '.hv5-activity')
+  // With the live wire on, both stand in the column beside it: Busiest now is as wide as the graph's box.
+  const chart = page.locator(wireOn ? '.hw-graph' : '.hv5-activity')
   await expect(busy).toBeVisible()
   await expect(page.locator('.hv5-f3-peek')).toHaveCount(0)
   const row = (await busy.boundingBox())!, below = (await chart.boundingBox())!
   expect(Math.abs(row.x - below.x)).toBeLessThanOrEqual(1)
   expect(Math.abs(row.width - below.width)).toBeLessThanOrEqual(1)
   // whole tiles only: the pager says what shows
-  await expect(busy.locator('.hv5-bzc-pos')).toHaveText(/^1–6 of \d+$/)
+  await expect(busy.locator('.hv5-bzc-pos')).toHaveText(/^1–4 of \d+$/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   await page.screenshot({ path: testInfo.outputPath('busiest-across.png') })
 })

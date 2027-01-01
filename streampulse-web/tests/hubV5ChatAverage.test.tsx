@@ -136,17 +136,18 @@ describe('the lists on the recent average (HUB-1 candidate, 10-30)', () => {
     expect(byChat.slice(0, 3).map((c) => c.login)).toEqual(['yuyuta0702', 'aldo_geo', 'xqc'])
     const oneGame = channelRows(live, { q: '', game: 'Just Chatting', sort: 'viewers', dir: -1, basis: 'avg_35' })
     expect(oneGame.map((c) => c.login)).toEqual(['yuyuta0702', 'summit1g'])
-    expect(channelsTip('avg_35')).toBe('Chat and emotes here are averages over up to the last 35 minutes. A dash means not measured.')
-    // C1: what Activity change covers, in the column's own words
+    expect(channelsTip('avg_35')).toBe('Chat a minute here is an average over up to the last 35 minutes. A dash means not measured.')
+    // what Picking up covers, in its own words
+    expect(channelsTip('avg_35', 'trend')).toBe(HUB_TREND_COVERS)
     expect(HUB_TREND_COVERS).toMatch(/compares chat and emotes in the last 5 minutes with the 5 minutes before/)
     expect(HUB_TREND_COVERS).toMatch(/0% until it has 4 minutes/)
   })
 })
 
 describe('the sections on the recent average (HUB-1 candidate, 10-30)', () => {
-  it('Busiest now says recent average and swaps Live for "5-min counts unavailable"', () => {
+  it('Busiest now says recent average and "5-min counts unavailable"', () => {
     const { container } = render(<MemoryRouter><HubV5Busiest live={live} nowMs={nowMs} windowKey="24h" /></MemoryRouter>)
-    expect(screen.getByText('Chat messages per minute · recent average')).toBeTruthy()
+    expect(screen.getByText('Chat messages a minute, recent average')).toBeTruthy()
     expect(screen.getByText('5-min counts unavailable')).toBeTruthy()
     expect(screen.queryByText('Live')).toBeNull()
     expect(screen.queryByText(/last 5 min/)).toBeNull()
@@ -166,7 +167,7 @@ describe('the sections on the recent average (HUB-1 candidate, 10-30)', () => {
 
   it('Where chat is says recent average', () => {
     const { container } = render(<MemoryRouter><HubV5Rack games={whereChatIs(live, 10, '24h')} game={null} onGame={() => {}} art={new Map()} avatars={new Map()} /></MemoryRouter>)
-    expect(screen.getByText('share of chat across the live channels shown · recent average')).toBeTruthy()
+    expect(screen.getByText('Share of chat, recent average')).toBeTruthy()
     expect(screen.queryByText(/last 5 min/)).toBeNull()
     expect(container.textContent).not.toMatch(FIXED_35)
   })
@@ -175,17 +176,10 @@ describe('the sections on the recent average (HUB-1 candidate, 10-30)', () => {
     const { container } = render(<MemoryRouter>
       <HubV5Channels live={live} poolSize={1000} game={null} onClearGame={() => {}} windowKey="24h" />
     </MemoryRouter>)
-    // C1 (29 Nov): Emotes/min sits beside Chat/min on the same recent average, so the header names both.
-    expect(screen.getByText('Chat/min and Emotes/min = recent average')).toBeTruthy()
+    expect(screen.getByText('Chat/min = recent average')).toBeTruthy()
     expect(container.textContent).not.toMatch(FIXED_35)
-    // Chat/min and vs avg, as before the C1 columns
-    const cells = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] td.r:not(.c-emotes):not(.c-trend)`)].slice(1).map((td) => td.textContent)
-    expect(cells('xqc')).toEqual(['244', '—comparison unavailable right now'])
-    expect(cells('hazlanz')).toEqual(['—viewers only', '—viewers only'])
-    // C1: Emotes/min is the row's own recent average; Activity change is the backend's trendPct, a dash with no chat count
-    const added = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] :is(td.c-emotes, td.c-trend)`)].map((td) => td.textContent)
-    expect(added('xqc')).toEqual(['6.2', '▲ 171%activity up 171%'])
-    expect(added('aldo_geo')).toEqual(['321', '▼ 64%activity down 64%'])
-    expect(added('hazlanz')).toEqual(['—viewers only', '—viewers only'])
+    const chat = (login: string) => container.querySelectorAll(`li[data-login="${login}"] .hp-ch-q > *`)[1]!.textContent
+    expect(chat('xqc')).toBe('244 chat/min')
+    expect(chat('hazlanz')).toBe('—viewers only')
   })
 })

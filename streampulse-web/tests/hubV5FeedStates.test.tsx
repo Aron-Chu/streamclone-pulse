@@ -163,8 +163,8 @@ function expectCardsWaiting(container: HTMLElement) {
   expect(pagerRoom.getAttribute('aria-hidden')).toBe('true')
   expect(pagerRoom.querySelectorAll('.hv5-ib')).toHaveLength(2)
   expect(pagerRoom.querySelector('button')).toBeNull()
-  // So are the (i) and the Live cue's (F2, 11-19), so the line beside them doesn't move either.
-  expect([...container.querySelectorAll('#busiest header [data-wait][aria-hidden="true"]')].map((el) => el.className)).toEqual(['hub-tip', 'hv5-bzv-cue'])
+  // So is the (i)'s (F2, 11-19), so the line beside it doesn't move either.
+  expect([...container.querySelectorAll('#busiest header [data-wait][aria-hidden="true"]')].map((el) => el.className)).toEqual(['hub-tip'])
   expect(container.querySelector('#channels')!.getAttribute('aria-busy')).toBe('true')
   expect(screen.queryByText('Measured activity unavailable')).toBeNull()
   expect(within(container.querySelector<HTMLElement>('.hub-v5')!).queryAllByText('Unavailable right now.')).toHaveLength(0)

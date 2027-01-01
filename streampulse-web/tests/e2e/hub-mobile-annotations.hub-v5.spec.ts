@@ -31,12 +31,12 @@ async function visibleBox(locator: Locator) {
   return box
 }
 
-// The hub activity card's header row (heading, window seg, series chips),
-// the Now/hover readout and the plot stack in order and stay inside the card
-// at every width: nothing overlaps the plot and nothing runs past the card.
+// The hub activity card's top holds the Now/hover readout and the switches
+// (line, window, (i)), the plot is under both, and all of it stays inside the
+// card at every width: nothing overlaps and nothing runs past the card.
 test.describe('hub mobile annotations', () => {
   for (const viewport of VIEWPORTS) {
-    test(`header row, readout and plot stay stacked and in-frame at ${viewport.width}px`, async ({ page }) => {
+    test(`readout, switches and plot stay apart and in-frame at ${viewport.width}px`, async ({ page }) => {
       await page.setViewportSize(viewport)
       const hostedHits = attachHostedApiGuard(page)
       await installHubUxMock(page)
@@ -52,15 +52,17 @@ test.describe('hub mobile annotations', () => {
       await expect(readout).toHaveCount(1)
 
       const headerBox = await visibleBox(header)
+      const switchesBox = await visibleBox(header.locator('.rh'))
       const readoutBox = await visibleBox(readout)
       const plotBox = await visibleBox(plot)
       expect(headerBox).toBeTruthy()
+      expect(switchesBox).toBeTruthy()
       expect(readoutBox).toBeTruthy()
       expect(plotBox).toBeTruthy()
       expect(overlap(headerBox!, plotBox!)).toBeFalsy()
       expect(overlap(readoutBox!, plotBox!)).toBeFalsy()
-      expect(overlap(headerBox!, readoutBox!)).toBeFalsy()
-      expect(headerBox!.y + headerBox!.height).toBeLessThanOrEqual(readoutBox!.y + 1)
+      expect(overlap(switchesBox!, readoutBox!)).toBeFalsy()
+      expect(headerBox!.y + headerBox!.height).toBeLessThanOrEqual(plotBox!.y + 1)
       expect(readoutBox!.y + readoutBox!.height).toBeLessThanOrEqual(plotBox!.y + 1)
 
       // Every header control and every readout slot stays inside the card.

@@ -1,7 +1,8 @@
 /**
  * The row under the hub's numbers (L1, picked 30 Dec): which site is which
- * colour, each site's part of the bar being read, and the line over the bars.
- * A site is a switch, and one always stays on.
+ * colour, each site's part of the bar being read, and what the line is. A site
+ * is a switch, and one always stays on. The line's own switch stands with the
+ * graph's other controls (sides 2, picked 1 Jan).
  */
 import { useSyncExternalStore } from 'react'
 import type { SpHoverStore } from '@streampulse/pulse-charts/spchart'
@@ -16,8 +17,6 @@ export interface HubActivityKeyProps {
   onSites: (next: HubSites) => void
   bars: HubBarKey
   line: HubLineKey
-  lines: readonly HubLineKey[]
-  onLine: (next: HubLineKey) => void
   hover: SpHoverStore
   /** The locked bar's or range's samples. */
   held: { from: number; to: number } | null
@@ -36,7 +35,7 @@ export function kickGapWords(gap: HubGap, nowMs = Date.now()): string {
   return `Kick gap, ${sameDay(gap.startMs, nowMs) ? '' : `${day(gap.startMs)}, `}${hubCardClockRange(gap.startMs, gap.endMs)}`
 }
 
-export function HubActivityKey({ twitch, kick, sites, onSites, bars, line, lines, onLine, hover, held, gap, since, onGap }: HubActivityKeyProps) {
+export function HubActivityKey({ twitch, kick, sites, onSites, bars, line, hover, held, gap, since, onGap }: HubActivityKeyProps) {
   const hit = useSyncExternalStore(hover.subscribe, hover.get, noHit)
   const from = hit?.bar?.fromIndex ?? held?.from ?? twitch.latest?.index ?? 0
   const to = hit?.bar?.toIndex ?? held?.to ?? from + 1
@@ -69,17 +68,18 @@ export function HubActivityKey({ twitch, kick, sites, onSites, bars, line, lines
             : since != null ? <span className="hk-since">Kick counted from {sameDay(since, Date.now()) ? hubCardClock(since) : day(since)}</span> : null}
         </div>
       ) : null}
-      <div className="hk-line" role="group" aria-label="Line over the bars">
-        <span className="hk-l" aria-hidden="true">Line</span>
-        <div className="seg hk-seg">
-          {lines.map((key) => (
-            <button key={key} type="button" aria-pressed={line === key} data-line={key} onClick={() => onLine(key)}>
-              {line === key && key !== 'off' ? <i aria-hidden="true" /> : null}
-              {HUB_LINE_NAMES[key]}
-            </button>
-          ))}
-        </div>
-      </div>
+      {line !== 'off' ? <span className="hk-ln" data-line={line}><i aria-hidden="true" />{HUB_LINE_NAMES[line]}</span> : null}
+    </div>
+  )
+}
+
+/** Which line runs over the bars. */
+export function HubActivityLine({ line, lines, onLine }: { line: HubLineKey; lines: readonly HubLineKey[]; onLine: (next: HubLineKey) => void }) {
+  return (
+    <div className="seg hk-seg" role="group" aria-label="Line over the bars">
+      {lines.map((key) => (
+        <button key={key} type="button" aria-pressed={line === key} data-line={key} onClick={() => onLine(key)}>{HUB_LINE_NAMES[key]}</button>
+      ))}
     </div>
   )
 }

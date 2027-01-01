@@ -19,6 +19,8 @@ export interface WireMarkState {
   /** The hovered or focused row's time (epoch ms). */
   hover: number | null
   ev: WireMarkEvent | null
+  /** The bar under the pointer on the graph, from and to (epoch ms): the wire lights the rows in it, and Picking up on the newest. */
+  bar?: { from: number; to: number; newest: boolean } | null
 }
 
 export interface WireMarkStore {
@@ -28,13 +30,13 @@ export interface WireMarkStore {
 }
 
 export function createWireMarkStore(): WireMarkStore {
-  let state: WireMarkState = { hover: null, ev: null }
+  let state: WireMarkState = { hover: null, ev: null, bar: null }
   const listeners = new Set<() => void>()
   return {
     get: () => state,
     set(patch) {
       const next = { ...state, ...patch }
-      if (next.hover === state.hover && next.ev === state.ev) return
+      if (next.hover === state.hover && next.ev === state.ev && next.bar === state.bar) return
       state = next
       for (const listener of [...listeners]) listener()
     },
