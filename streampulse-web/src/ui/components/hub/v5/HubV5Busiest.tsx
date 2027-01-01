@@ -46,6 +46,13 @@ const FIRST_TILES = 2
 const HIGH = { fetchpriority: 'high' }
 const LOW = { fetchpriority: 'low' }
 
+/**
+ * Kick's live picture is one fixed address that answers 400 to any query, so the 5-minute bucket goes after a #, which is
+ * never sent: a new bucket asks again, and Kick's own 60-second cache life decides whether that reaches Kick.
+ */
+const kickLivePicture = (url: string | undefined, nowMs: number): string | null =>
+  url ? `${url}#${Math.floor(nowMs / 300_000)}` : null
+
 /** Only a real rise is said on a tile; the rest stay quiet. */
 const SAYS_USUAL = 1.25
 /** "12.3K", "1.2M" for the picture's watching line. */
@@ -68,14 +75,14 @@ function SmallFaceMark({ mark, children }: { mark?: PlatformMark; children: Reac
  * proven picture stays up while the next one is checked under it, fully drawn, so the swap never shows the face.
  * A failed or offline picture drops back to the face tile until the next bucket, and a check that ends after its
  * bucket has passed changes nothing. Under the picture (Hub parts, 30 Dec) the caption has the channel's face, or its
- * initials, then the name, the game and chat a minute, with "1.8× usual" (`vs`) only on a real rise. A Kick row is the
- * caption alone: Kick sends no picture. Your follows uses it too: a row with no chat rate Busiest now would count shows
- * its viewers.
+ * initials, then the name, the game and chat a minute, with "1.8× usual" (`vs`) only on a real rise. A Kick tile is
+ * the same, once the server sends Kick's picture and face; until then the Kick row is `KickLine`. Your follows uses it
+ * too: a row with no chat rate Busiest now would count shows its viewers.
  */
 export function BusiestTile({ row, total, tab, nowMs, mark, first = false, vs, onPicture }: { row: HubBusiestRow; vs?: number | null; total: number; tab: boolean; nowMs: number; mark?: PlatformMark; first?: boolean; onPicture?: () => void }) {
   const [width, height] = livePictureSize()
-  // Twitch's live picture is Twitch's: a Kick row keeps its face tile
-  const src = row.platform === 'kick' ? null : liveNowPreviewUrl(row.login, nowMs, width, height)
+  const kick = row.platform === 'kick'
+  const src = kick ? kickLivePicture(row.picture, nowMs) : liveNowPreviewUrl(row.login, nowMs, width, height)
   const [shown, setShown] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [failedSmallFace, setFailedSmallFace] = useState<string | null>(null)
@@ -93,11 +100,9 @@ export function BusiestTile({ row, total, tab, nowMs, mark, first = false, vs, o
   }
   const visible = src != null ? shown : null
   const checking = src != null && src !== shown && src !== failed ? src : null
-  const kick = row.platform === 'kick'
   const watching = row.viewers ? `${short(row.viewers)} watching` : null
   const body = (
     <>
-      {kick ? null : (
       <span className="hp-pic">
       <span className="hv5-bzv-face" style={{ background: `radial-gradient(120% 90% at 50% 40%, ${hubAvatarTone(row.login)} 0%, #101012 100%)` }}>
         <ResilientImage
@@ -125,12 +130,13 @@ export function BusiestTile({ row, total, tab, nowMs, mark, first = false, vs, o
           decoding="async"
           loading={first ? 'eager' : 'lazy'}
           {...(first ? HIGH : null)}
-          crossOrigin="anonymous"
+          /* Twitch's is read for its offline picture, which needs this; Kick's refuses it */
+          crossOrigin={kick ? undefined : 'anonymous'}
           referrerPolicy="no-referrer"
           src={pic}
           data-shown={pic === visible ? '' : undefined}
           data-under={pic !== visible && visible != null ? '' : undefined}
-          onLoad={pic === visible ? undefined : (event) => {
+          onLoad={pic === visible ? undefined : kick ? () => settle(pic, true) : (event) => {
             void isTwitchOfflinePreview(event.currentTarget)
               .then((offline) => settle(pic, !offline))
               .catch(() => settle(pic, true))
@@ -140,7 +146,6 @@ export function BusiestTile({ row, total, tab, nowMs, mark, first = false, vs, o
       ))}
       {watching && !row.viewersOnly ? <span className="hp-watch" aria-hidden="true">{watching}</span> : null}
       </span>
-      )}
       <span className="hp-cap" aria-hidden="true">
         <span className="hp-face">
           {/* initials carry no chip: it would cover them, and the strip's line names the site */}
@@ -162,8 +167,7 @@ export function BusiestTile({ row, total, tab, nowMs, mark, first = false, vs, o
           </SmallFaceMark>
         </span>
         <span className="hp-nm" title={row.displayName}>{row.displayName}</span>
-        {/* Kick sends no category, so its tile says who is watching */}
-        <span className="hp-gm" title={row.category || undefined}>{row.category || (kick ? watching ?? 'Kick' : 'No category')}</span>
+        <span className="hp-gm" title={row.category || undefined}>{row.category || (kick ? 'Kick' : 'No category')}</span>
         <span className="hp-n">
           <b>{row.fig}</b> {row.viewersOnly ? (row.viewers === 1 ? 'viewer' : 'viewers') : 'chat/min'}
           {vs != null && vs >= SAYS_USUAL ? <em>{vs.toFixed(1)}× usual</em> : null}
@@ -179,6 +183,30 @@ export function BusiestTile({ row, total, tab, nowMs, mark, first = false, vs, o
     : <Link className="hp-tile hv5-bzc-c" data-kick={kick ? '' : undefined} to={row.href} tabIndex={tab ? 0 : -1}>{body}</Link>
 }
 
+/**
+ * Kick's channels as one line of names and chat a minute, for a Kick row that was sent no picture and no face: all the
+ * server sends today (Aron's pick "Line", 1 Jan). The CSS shows the first six, as many as one line holds (four on a
+ * phone), so a re-rank never moves the page under it; `all`, for Kick alone, shows every one. The names link once the
+ * /kick pages exist.
+ */
+function KickLine({ rows, all, labelledBy }: { rows: readonly HubBusiestRow[]; all: boolean; labelledBy: string }) {
+  return (
+    <ol className="hp-line" data-all={all ? '' : undefined} aria-labelledby={labelledBy}>
+      {rows.map((row) => (
+        <li key={row.login} data-rank={row.rank} data-login={row.login}>
+          <span className="hp-line-r" aria-hidden="true">{row.rank}</span>
+          {KICK_PAGES_LIVE
+            ? <Link className="hp-nm" to={row.href} title={row.displayName}>{row.displayName}</Link>
+            : <span className="hp-nm" aria-hidden="true" title={row.displayName}>{row.displayName}</span>}
+          <b aria-hidden="true">{row.fig}</b>
+          <span className="hp-line-u" aria-hidden="true">chat/min</span>
+          <span className="hv5-vh">{busiestAria(row, rows.length)}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /** A strip's cue as the section's header draws it: the recent average, else Live or Not updated since; none without a window. */
 function busiestCueOf(set: HubBusiestSet, nowMs: number): { key: string; cue: 'live' | 'stale'; text: string } | null {
   if (set.kickAverage) return { key: 'kick-average', cue: 'stale', text: 'Recent average, up to 35 min' }
@@ -192,14 +220,17 @@ function busiestCueOf(set: HubBusiestSet, nowMs: number): { key: string; cue: 'l
 /**
  * One platform's strip in the two-strip view (board pick 2C): a line with the platform, the channels tracked, a link
  * to all of them and its own ‹ ›, then today's strip with its own ids. Each tile carries its platform's chip.
+ * `alone`: the switch shows this platform only.
  */
-function BusiestPlatformRow({ which, set, head, pool, nowMs, none, apart = false, vsOf, onPicture }: { vsOf?: ReadonlyMap<string, number | null>; which: keyof typeof PLATFORM_ROWS; set: HubBusiestSet; head: string; pool: number; nowMs: number; none: string; apart?: boolean; onPicture?: () => void }) {
+function BusiestPlatformRow({ which, set, head, pool, nowMs, none, apart = false, alone = false, vsOf, onPicture }: { vsOf?: ReadonlyMap<string, number | null>; which: keyof typeof PLATFORM_ROWS; set: HubBusiestSet; head: string; pool: number; nowMs: number; none: string; apart?: boolean; alone?: boolean; onPicture?: () => void }) {
   const ids = PLATFORM_ROWS[which]
   const rows = set.rows
   const N = rows.length
   const [held, setHeld] = useState(false)
-  if (N && !held) setHeld(true)
-  const { trackRef, pos, prevOff, nextOff, more, rove, page, onTrackKeyDown } = useHubStrip(N, rows.map((row) => row.login).join(' '))
+  // one picture or face is enough for tiles, and once they have shown they stay, so the row keeps its height
+  const line = which === 'kick' && N > 0 && !held && !rows.some((row) => row.picture || row.avatar)
+  if (N && !line && !held) setHeld(true)
+  const { trackRef, pos, prevOff, nextOff, more, rove, page, onTrackKeyDown } = useHubStrip(line ? 0 : N, line ? '' : rows.map((row) => row.login).join(' '))
   // The section's cue speaks for the strip it was read from; a strip whose freshness or basis differs says its own.
   const own = busiestCueOf(set, nowMs)
   const showOwn = own != null && own.key !== head
@@ -222,7 +253,7 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none, apart = false
         {which === 'kick'
           ? KICK_PAGES_LIVE ? <Link className="hv5-bzp-all" to="/kick" aria-label="All Kick channels">{all}</Link> : null
           : <a className="hv5-bzp-all" href="#channels" aria-label="All Twitch channels">{all}</a>}
-        {N ? (
+        {line ? null : N ? (
           <div className="hv5-bzc-pg">
             <span className="hv5-bzc-pos" aria-live="polite">{pos}</span>
             <button className="hv5-ib" type="button" aria-label={`Previous ${ids.name} channels`} aria-controls={ids.track} aria-disabled={prevOff} onClick={() => page(-1)}>
@@ -238,7 +269,9 @@ function BusiestPlatformRow({ which, set, head, pool, nowMs, none, apart = false
           </div>
         ) : null}
       </div>
-      {N ? (
+      {line ? (
+        <KickLine rows={rows} all={alone} labelledBy={`${H_ID} ${ids.h}`} />
+      ) : N ? (
         <div className={`hv5-bzc-vp hv5-bzs-vp${more.l ? ' more-l' : ''}${more.r ? ' more-r' : ''}`}>
           <ol ref={trackRef} id={ids.track} className="hv5-bzc-track" aria-labelledby={`${H_ID} ${ids.h}`} onKeyDown={onTrackKeyDown}>
             {rows.map((row, i) => (
@@ -361,7 +394,7 @@ export function HubV5Busiest({ live, kick, poolSize = 0, kickPoolSize = 0, platf
         {split ? (
           <>
             {showTwitch ? <BusiestPlatformRow vsOf={vsOf} which="twitch" set={twitchSet} head={head} pool={poolSize} nowMs={nowMs} none={twitchNone} apart={apart} onPicture={onPicture} /> : null}
-            {showKick && kickSet ? <BusiestPlatformRow which="kick" set={kickSet} head={head} pool={kickPoolSize} nowMs={nowMs} none="No recent Kick chat counts available." /> : null}
+            {showKick && kickSet ? <BusiestPlatformRow which="kick" alone={!showTwitch} set={kickSet} head={head} pool={kickPoolSize} nowMs={nowMs} none="No recent Kick chat counts available." /> : null}
           </>
         ) : N ? (
           // keyed, so the tiles' frame is a new element and not the placeholder moved up 4 px (a layout shift)

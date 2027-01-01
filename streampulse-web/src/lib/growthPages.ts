@@ -1,3 +1,7 @@
+/** A new page's robots: out of search until its day (scripts/search-schedule.mjs). Vitest has no build day, so every page is open there. */
+const searchRobots = (path: string) => typeof __WAITING_FOR_SEARCH__ !== 'undefined' && __WAITING_FOR_SEARCH__.includes(path)
+  ? 'noindex,nofollow' as const : 'index,follow' as const
+
 /** Public pages with a useful job before an extension install. */
 export const GROWTH_PAGES = [
   { path: 'guides/find-twitch-moments', canonicalPath: '/guides/find-twitch-moments',
@@ -11,25 +15,25 @@ export const GROWTH_PAGES = [
     description: 'Paste a Twitch VOD and a time to create a link that starts at that moment. See how long replays last and what to do if the video is gone.', robots: 'index,follow' as const },
   { path: 'guides', canonicalPath: '/guides',
     title: 'Twitch Guides: Save, Rewind and Rewatch Streams | StreamPulse',
-    description: 'Short guides to saving Twitch streams, watching old ones, rewinding live, seeing old chat and linking to an exact second.', robots: 'index,follow' as const },
+    description: 'Short guides to saving Twitch streams, watching old ones, rewinding live, seeing old chat and linking to an exact second.', robots: searchRobots('/guides') },
   { path: 'guides/save-twitch-streams', canonicalPath: '/guides/save-twitch-streams',
     title: 'How to Save Streams on Twitch (VODs) | StreamPulse',
-    description: 'Turn on Store past broadcasts so Twitch saves your streams, see how long VODs last, and keep a copy before they expire.', robots: 'index,follow' as const },
+    description: 'Turn on Store past broadcasts so Twitch saves your streams, see how long VODs last, and keep a copy before they expire.', robots: searchRobots('/guides/save-twitch-streams') },
   { path: 'guides/watch-old-twitch-streams', canonicalPath: '/guides/watch-old-twitch-streams',
     title: 'How to Watch Old Twitch Streams and VODs | StreamPulse',
-    description: 'Find a streamer’s past broadcasts, see how long Twitch keeps them, and what to try when a VOD has been deleted.', robots: 'index,follow' as const },
+    description: 'Find a streamer’s past broadcasts, see how long Twitch keeps them, and what to try when a VOD has been deleted.', robots: searchRobots('/guides/watch-old-twitch-streams') },
   { path: 'guides/rewind-twitch-stream', canonicalPath: '/guides/rewind-twitch-stream',
     title: 'How to Rewind a Twitch Stream While It’s Live | StreamPulse',
-    description: 'Use Stream Rewind to go back in a live Twitch stream, see why it may be missing, and what to do instead.', robots: 'index,follow' as const },
+    description: 'Use Stream Rewind to go back in a live Twitch stream, see why it may be missing, and what to do instead.', robots: searchRobots('/guides/rewind-twitch-stream') },
   { path: 'guides/twitch-chat-history', canonicalPath: '/guides/twitch-chat-history',
     title: 'Twitch Chat History: How to See Old Chat | StreamPulse',
-    description: 'See old Twitch chat with Chat Replay, request your own messages, and check a viewer’s messages as a mod.', robots: 'index,follow' as const },
+    description: 'See old Twitch chat with Chat Replay, request your own messages, and check a viewer’s messages as a mod.', robots: searchRobots('/guides/twitch-chat-history') },
   { path: 'docs', canonicalPath: '/docs',
     title: 'Twitch Chat Stats API for Developers | StreamPulse',
-    description: 'Read live Twitch chat counts, top emotes and stream moments from your own script. Free, read-only, no key and no sign-up.', robots: 'index,follow' as const },
+    description: 'Read live Twitch chat counts, top emotes and stream moments from your own script. Free, read-only, no key and no sign-up.', robots: searchRobots('/docs') },
   { path: 'docs/api', canonicalPath: '/docs/api',
     title: 'API Reference: Live Twitch Chat Counts as JSON | StreamPulse',
-    description: 'Every StreamPulse API address with its fields, an example in JavaScript, Python and curl, error codes and how often you can ask.', robots: 'index,follow' as const },
+    description: 'Every StreamPulse API address with its fields, an example in JavaScript, Python and curl, error codes and how often you can ask.', robots: searchRobots('/docs/api') },
   // Not open yet, so it stays out of search and out of the sitemap until it is.
   { path: 'docs/connector', canonicalPath: '/docs/connector',
     title: 'AI Connector for Twitch Chat Stats | StreamPulse',

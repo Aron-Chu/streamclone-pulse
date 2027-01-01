@@ -122,7 +122,7 @@ async function bootstrap() {
   keepPrerenderedRecapSummary(root)
   still?.keepEmotesStill()
   // The build marks a page it rendered as its route does (scripts/prerender.mjs). Hydrate it in place, so focused
-  // links, open lists and the first paint survive startup: the same text drawn anew in Geist, a little larger
+  // links, open lists and the first paint survive startup: the same text drawn anew in the page font, a little larger
   // than its stand-in, counts as a second, later largest paint. Help's old addresses (?from=) redirect instead.
   // The mark names the page it was made for: a host that answers another address with it gets a fresh start.
   const hydrate = root.dataset.hydrate === (window.location.pathname.replace(/\/+$/, '') || '/')

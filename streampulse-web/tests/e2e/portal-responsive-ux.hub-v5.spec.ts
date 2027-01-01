@@ -341,7 +341,7 @@ test('Top moments and Channels render while a legacy successful history reply aw
     const momentsBefore = await rows.allTextContents()
     const count = page.locator('#channels [data-hv5-channel-count]')
     await expect(count).toHaveText('Showing 14 live')
-    await expect(page.locator('#channels tbody tr')).toHaveCount(10)
+    await expect(page.locator('#channels tbody tr')).toHaveCount(14)
     releaseRepair()
     await expect(chart.getByText('Loading measured activity…', { exact: true })).toHaveCount(0)
     await expect(chart.locator('.spc-bar')).toHaveCount(30)

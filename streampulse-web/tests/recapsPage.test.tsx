@@ -44,7 +44,7 @@ describe('/recaps', () => {
     expect(within(poster).getByAltText('KEKW emote').getAttribute('src')).toBe('https://cdn.7tv.app/emote/1/4x.webp')
     expect(poster.querySelector('.recap-poster__time')!.textContent).toBe('Top moment at 0:20:02')
     expect(poster.querySelector('p')!.textContent).toBe('Dec 8, 2026 · 2h 1m')
-    expect(plain.querySelector('.recap-poster__initials')!.textContent).toBe('OT')
+    expect(plain.querySelector('.recap-picture__initials')!.textContent).toBe('OT')
     // With no recorded length, the last measured minute stands in for it.
     expect(short.querySelector('p')!.textContent).toBe('Oct 1, 2026 · 30m')
   })
@@ -54,7 +54,18 @@ describe('/recaps', () => {
     fireEvent.error(within(poster).getByAltText('KEKW emote'))
     fireEvent.error(poster.querySelector('img.recap-poster__face')!)
     expect(poster.querySelector('img')).toBeNull()
-    expect(poster.querySelector('.recap-poster__initials')!.textContent).toBe('FC')
+    expect(poster.querySelector('.recap-picture__initials')!.textContent).toBe('FC')
+  })
+
+  it('shows the stream at its top minute with the emote in the corner, and the emote alone once the recording is gone', async () => {
+    const [poster] = await page({ ...watchable, frame: { sheet: 'https://example.cloudfront.net/a_1/storyboards/1-high-0.jpg', tile: 38 } })
+    const still = poster.querySelector<HTMLImageElement>('.recap-picture__frame img')!
+    // Frame 38 of a sheet five across: the fourth in the eighth row.
+    expect([still.style.left, still.style.top]).toEqual(['-300%', '-700%'])
+    expect(within(poster).getByAltText('KEKW emote').className).toBe('recap-picture__badge')
+    fireEvent.error(still)
+    expect(poster.querySelector('.recap-picture__frame')).toBeNull()
+    expect(within(poster).getByAltText('KEKW emote').className).toBe('recap-picture__emote')
   })
 
   it('offers Watch only where the replay was checked, at its own time', async () => {

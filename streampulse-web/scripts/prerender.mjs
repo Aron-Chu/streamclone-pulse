@@ -13,6 +13,7 @@ import { ACCOUNT_SHELLS } from './public-page-list.mjs'
 import { recordBuild, structuredDataTag } from './published-pages.mjs'
 import { readBuildPilot, readRecapPictures, recapFile, renderRecapDocument, recapRedirects, sitemapWithRecaps } from './recap-pilot.mjs'
 import { sitemapWithStatedDates, statedUpdateDate } from './sitemap-lastmod.mjs'
+import { SEARCH_START, sitemapWithoutWaiting, waitingForSearch } from './search-schedule.mjs'
 import { accountMomentsOn, accountRedirects } from './account-redirects.mjs'
 import { momentPageRedirects } from './moment-page-redirects.mjs'
 import { emotesPageListed, emotesPageOn, emotesPageRedirects, sitemapWithEmotes } from './emotes-page-build.mjs'
@@ -120,9 +121,9 @@ writeFileSync(join(dist, hubEarlyPath), hubEarly)
 // with the document. No crossorigin: the pictures load as plain images.
 const imagePreconnects = ['https://static-cdn.jtvnw.net', 'https://cdn.7tv.app']
   .map(href => `<link rel="preconnect" href="${href}" />`).join('\n    ')
-// No preload for the page font (Geist): the size-matched stand-in in portal-fonts.css already keeps its swap from
-// moving text. A preload (tried 11-23) took bandwidth from the stylesheets, and Geist then often landed before the app
-// mounted; the app's fresh headline, a little larger in Geist than the stand-in, became a second largest paint about
+// No preload for the page font: the size-matched stand-in in portal-fonts.css already keeps its swap from
+// moving text. A preload (tried 11-23) took bandwidth from the stylesheets, and the font then often landed before the
+// app mounted; the app's fresh headline, a little larger than in the stand-in, became a second largest paint about
 // 0.5 s after the first on phones and tablets.
 // Pictures a prerendered page imports render with their source paths on the
 // server; the document must name the files the build emitted.
@@ -506,10 +507,14 @@ function slashRedirects(source, paths) {
   return rules.length ? `# Inserted at build time: one URL per prerendered page.\n${rules.join('\n')}\n\n${source}` : source
 }
 
+// New pages open to search one a day. One still waiting keeps its picture for shared links.
+const waiting = waitingForSearch()
+if (waiting.length) console.log(`Kept out of search for now (start date ${SEARCH_START ?? 'not set'}): ${waiting.join(', ')}`)
+
 // The date each page states it was last updated (privacy, terms, refunds), for the sitemap's <lastmod>.
 const statedDates = new Map()
 for (const route of routes) {
-  if (route.robots === 'index,follow' || route.data) await renderCard(dist, route.canonicalPath, route.title)
+  if (route.robots === 'index,follow' || route.data || waiting.includes(route.canonicalPath)) await renderCard(dist, route.canonicalPath, route.title)
   const html = renderShell(route)
   const stated = route.robots === 'index,follow' ? statedUpdateDate(html) : null
   if (route.path === 'changelog') {
@@ -632,7 +637,7 @@ for (const page of pilotPages) {
 // /analytics/emotes is the Hub's old alias, or the Emotes page's own rewrite in a build that has the page.
 const redirects = emotesPageRedirects(accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(buildEnv)), emotesPage)
 writeFileSync(join(dist, '_redirects'), slashRedirects(recapRedirects(redirects, pilotPages), routes.map((route) => route.path).filter(Boolean)))
-writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithDataPages(sitemapWithRecaps(sitemapWithEmotes(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), emotesListed), pilotPages), dataPages), statedDates))
+writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithDataPages(sitemapWithRecaps(sitemapWithEmotes(sitemapWithoutWaiting(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), waiting), emotesListed), pilotPages), dataPages), statedDates))
 
 // Each document, once its markup is final, carries its first screen's styles and no longer waits for its sheets.
 const sheets = new Map()

@@ -362,7 +362,8 @@ function recapStrip(page) {
  * The pictures a recap may show, each looked at by a person. `emotes` by channel and code
  * (content/recap-emote-pictures.json): a code means another picture in another chat, so a picture is never borrowed
  * from one channel for another. `faces` by channel, and `frames` by replay and moment: which Twitch preview sheet and
- * which of its 50 frames (content/recap-stream-pictures.json).
+ * which of its 50 frames (content/recap-stream-pictures.json). `recordings` by stream: the recording whose frame a
+ * recap with no checked replay may show on its card. It offers nothing to watch.
  */
 export function readRecapPictures(root) {
   const read = name => {
@@ -375,7 +376,7 @@ export function readRecapPictures(root) {
       if (!RECAP_PICTURE_HOSTS.some(provider => ownPicture(provider, url))) throw new Error(`recap-emote-pictures: ${login}.${code} must be the emote service's own picture`)
     }
   }
-  const { faces = {}, frames = {} } = read('recap-stream-pictures')
+  const { faces = {}, recordings = {}, frames = {} } = read('recap-stream-pictures')
   for (const [login, url] of Object.entries(faces)) if (!AVATAR_URL.test(url)) throw new Error(`recap-stream-pictures: faces.${login} must be Twitch's own profile picture`)
   for (const [vodId, moments] of Object.entries(frames)) {
     for (const [offset, { sheet, tile }] of Object.entries(moments)) {
@@ -383,7 +384,10 @@ export function readRecapPictures(root) {
       if (!Number.isInteger(tile) || tile < 0 || tile >= SHEET.columns * SHEET.rows) throw new Error(`recap-stream-pictures: frames.${vodId}.${offset} has no such frame`)
     }
   }
-  return { emotes, faces, frames }
+  for (const [streamId, vodId] of Object.entries(recordings)) {
+    if (!/^\d+$/.test(streamId) || !Object.hasOwn(frames, vodId)) throw new Error(`recap-stream-pictures: recordings.${streamId} needs a recording with frames`)
+  }
+  return { emotes, faces, recordings, frames }
 }
 /**
  * The one emote a recap's poster shows: the most used one with a known picture in the minute that stood out most, or
@@ -397,6 +401,11 @@ function recapCover(page, top, pictures) {
   }
   return pick(top?.topEmotes, 'minute') ?? pick(page.topEmotes, 'stream')
 }
+/** The stream itself at the minute that stood out most, or null once there is no recording to take it from. */
+function recapFrame(page, top, pictures, playable) {
+  const vodId = playable ? page.replay.vodId : pictures.recordings?.[page.streamId ?? page.channelSample?.streamId]
+  return pictures.frames?.[vodId]?.[top.offsetSeconds] ?? null
+}
 /** Newest first, for /recaps: what its posters show, all from the manifest. */
 export function recapIndex(pages, pictures = {}) {
   return pages.filter(page => !page.localOnly).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt) || (a.path < b.path ? -1 : 1))
@@ -406,6 +415,7 @@ export function recapIndex(pages, pictures = {}) {
       const top = moments[0]
       const replayLink = replayUrl(page, top)
       const cover = recapCover(page, top, pictures)
+      const frame = recapFrame(page, top, pictures, Boolean(replayLink))
       return {
         path: page.path, heading: recapHeading(page), description: page.description,
         kind: page.kind, login: page.login, name: page.displayName,
@@ -415,6 +425,7 @@ export function recapIndex(pages, pictures = {}) {
         tone: recapTone(page.login),
         ...(page.avatarUrl ?? pictures.faces?.[page.login] ? { avatarUrl: page.avatarUrl ?? pictures.faces[page.login] } : {}),
         ...(cover ? { cover } : {}),
+        ...(frame ? { frame } : {}),
         coverage: page.coverage.state, measuredMinutes: page.nonMissingRollupMinutes,
         ...chatTotals(page),
         strip: recapStrip(page),

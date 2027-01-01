@@ -85,14 +85,12 @@ export function MomentRow({
   model,
   selected,
   previewed = false,
-  expanded = false,
   onSelect,
   onPreview,
 }: {
   model: MomentRowModel
   selected: boolean
   previewed?: boolean
-  expanded?: boolean
   onSelect: () => void
   onPreview?: (hovering: boolean) => void
 }) {
@@ -108,7 +106,6 @@ export function MomentRow({
       type="button"
       data-moment-row
       data-moment-rank={model.rank}
-      aria-expanded={expanded}
       aria-current={selected ? 'true' : undefined}
       onClick={onSelect}
       onMouseEnter={() => onPreview?.(true)}

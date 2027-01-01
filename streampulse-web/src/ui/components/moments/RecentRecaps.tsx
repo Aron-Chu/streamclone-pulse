@@ -1,24 +1,21 @@
 /** Fills the space on Moments while its past days are away (pick 4A, 31 Dec): the newest reviewed recap of up to four streamers. */
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useMomentProfiles } from '../../../hooks/useMomentProfiles'
 import { formatStreamOffset } from '../../../lib/formatStreamOffset'
 import { localDay } from '../../../lib/localDay'
-import { Face, RECAPS, initials, newestFirst, span, streamer, type RecapEntry } from '../recaps/recapParts'
+import { Face, RECAPS, RecapPicture, newestFirst, span, streamer, type RecapEntry } from '../recaps/recapParts'
 import './recent-recaps.css'
 
 const picks = [...RECAPS].sort(newestFirst).filter((recap, at, all) => all.findIndex(other => other.login === recap.login) === at).slice(0, 4)
 const faces = picks.map(recap => ({ login: recap.login, profileImageUrl: recap.avatarUrl }))
 
 function Card({ recap, face }: { recap: RecapEntry; face?: string }) {
-  const [emoteFailed, setEmoteFailed] = useState(false)
   const name = streamer(recap)
   const top = recap.moments[0]
   const day = localDay(recap.startedAt, false)
   return <li className="mr-rr-card">
     <div className="mr-rr-art" style={{ background: recap.tone }}>
-      {recap.cover && !emoteFailed
-        ? <img loading="lazy" decoding="async" src={recap.cover.imageUrl} alt={`${recap.cover.code} emote`} width="112" height="112" onError={() => setEmoteFailed(true)} />
-        : <span className="mr-rr-letters" aria-hidden="true">{initials(name)}</span>}
+      <RecapPicture recap={recap} name={name} />
       {top ? <span className="mr-rr-time"><span className="mr-sr">Top moment at </span>{formatStreamOffset(top.offsetSeconds)}</span> : null}
     </div>
     <div className="mr-rr-who">

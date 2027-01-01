@@ -2,6 +2,8 @@
 
 /** Whether this build was prepared with the dated data pages (vite.config.ts, scripts/data-pages.mjs). Undefined under Vitest. */
 declare const __DATA_PAGES__: boolean
+/** The new pages this build keeps out of search (vite.config.ts, scripts/search-schedule.mjs). Undefined under Vitest. */
+declare const __WAITING_FOR_SEARCH__: readonly string[]
 
 interface ImportMetaEnv {
   readonly VITE_BACKEND_URL: string

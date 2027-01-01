@@ -1,9 +1,8 @@
-import { useState } from 'react'
 import { Play } from 'lucide-react'
 import { useLocalDay } from '../../lib/localDay'
 import { DATA_PAGE_LINKS as across } from '../../lib/dataPageLinks'
 import { PublicLayout } from '../../ui/components/PublicLayout'
-import { Face, RECAPS, initials, newestFirst, span, streamer, type RecapEntry } from '../../ui/components/recaps/recapParts'
+import { Face, RECAPS, RecapPicture, newestFirst, span, streamer, type RecapEntry } from '../../ui/components/recaps/recapParts'
 import { formatStreamOffset as clock } from '../../lib/formatStreamOffset'
 import { useMomentProfiles } from '../../hooks/useMomentProfiles'
 import { Link } from 'react-router-dom'
@@ -16,17 +15,14 @@ const NUMBERS = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 
 const recaps = [...RECAPS].sort((a, b) => Number(Boolean(b.replay)) - Number(Boolean(a.replay)) || newestFirst(a, b))
 const faces = recaps.map((recap) => ({ login: recap.login, profileImageUrl: recap.avatarUrl }))
 
-/** One stream: the emote chat used, the time it stood out most, whose it was. The poster opens the recap; Watch opens Twitch. */
+/** One stream at the minute it stood out most, and whose it was. The poster opens the recap; Watch opens Twitch. */
 function Poster({ recap, face }: { recap: RecapEntry; face?: string }) {
-  const [emoteFailed, setEmoteFailed] = useState(false)
   const name = streamer(recap)
   const top = recap.moments[0]
   const date = useLocalDay()(recap.startedAt)
   return <li className="recap-poster">
     <div className="recap-poster__art" style={{ background: recap.tone }}>
-      {recap.cover && !emoteFailed
-        ? <img className="recap-poster__emote" loading="lazy" src={recap.cover.imageUrl} alt={`${recap.cover.code} emote`} width="112" height="112" decoding="async" onError={() => setEmoteFailed(true)} />
-        : <span className="recap-poster__initials" aria-hidden="true">{initials(name)}</span>}
+      <RecapPicture recap={recap} name={name} />
       {top && <span className="recap-poster__time"><span className="sr-only">Top moment at </span>{clock(top.offsetSeconds)}</span>}
     </div>
     <div className="recap-poster__who">
@@ -60,7 +56,7 @@ export default function Recaps() {
         <h2 id="recaps-method">How we count</h2>
         <div>
           <p>We count messages and emotes each minute. We never quote chat. The time on a poster is the minute that stood out most from the rest of that stream, so it isn’t always the busiest one.</p>
-          <p>Each picture is one of chat’s most used emotes, from that minute where we kept it and from the whole stream where we didn’t. Minutes we missed are left out, not counted as quiet.</p>
+          <p>Each picture is the stream around that minute, while Twitch still has the recording. The emote is one of chat’s most used, from that minute where we kept it and from the whole stream where we didn’t. Minutes we missed are left out, not counted as quiet.</p>
           <p>A person checks every recap before it goes up. Twitch or the streamer can remove a replay at any time.</p>
         </div>
       </section>

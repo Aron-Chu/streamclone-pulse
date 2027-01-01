@@ -10,6 +10,7 @@ import { readEmoteSnapshot } from './emote-snapshot.mjs'
 import { EMOTES_ALIAS_RULES, EMOTES_PAGE_RULES, emotesPageListed, emotesPageOn } from './emotes-page-build.mjs'
 import { policyResults } from './audit-ai-crawl.mjs'
 import { STATIC_PAGES } from './public-page-list.mjs'
+import { SEARCH_ORDER, waitingForSearch } from './search-schedule.mjs'
 import { builtPageBlockers, strayDocuments } from './published-pages.mjs'
 import { readBuildPilot, metadataForPage, recapFile } from './recap-pilot.mjs'
 import { textContainsHostedApiOrigin } from '../../scripts/lib/hosted-api-origin.mjs'
@@ -18,7 +19,9 @@ const root = dirname(fileURLToPath(import.meta.url))
 const dist = join(root, '..', 'dist')
 
 const pilotPages = readBuildPilot(join(root, '..'))
-const expected = [...STATIC_PAGES]
+// A new page is out of search until its day; the list says how each ends up.
+const waiting = waitingForSearch().map(path => `https://streampulse.stream${path}`)
+const expected = STATIC_PAGES.map(([file, title, robots, canonical]) => [file, title, waiting.includes(canonical) ? 'noindex,nofollow' : robots, canonical])
 
 // The Emotes page, only in a build with its switch on (the env the build read).
 const emotesPage = emotesPageOn(loadEnv('production', join(root, '..'), ['VITE_']))
@@ -195,6 +198,9 @@ if (existsSync(join(dist, 'sitemap.xml'))) {
   const sitemap = readFileSync(join(dist, 'sitemap.xml'), 'utf8')
   for (const [, loc] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
     if (!indexable.has(loc)) failures.push(`sitemap.xml: ${loc} is not an indexable page`)
+  }
+  for (const url of SEARCH_ORDER.map(path => `https://streampulse.stream${path}`)) {
+    if (!waiting.includes(url) && !sitemap.includes(`<loc>${url}</loc>`)) failures.push(`sitemap.xml: ${url} is open to search but not listed`)
   }
   // A <lastmod> is a W3C date no later than today; pages that state no date carry none (scripts/sitemap-lastmod.mjs).
   for (const [, lastmod] of sitemap.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)) {

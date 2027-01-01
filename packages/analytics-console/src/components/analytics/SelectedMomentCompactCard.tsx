@@ -114,6 +114,8 @@ export interface SelectedMomentCompactCardProps {
    * h:mm with no "about" (session review ★A). Off: "Bucket selected" and "about h:mm:ss" as shipped.
    */
   layoutV2?: boolean
+  /** The session layout v2: seconds into the stream of its busiest chat minute, so that minute is named on its card (31 Dec, pick 9A). */
+  busiestOffsetSeconds?: number | null
 }
 
 const ICON = {
@@ -344,7 +346,7 @@ export function gapWords(span: ReturnType<typeof untrackedSpanAround>): string {
  * 11 Dec) adds the game after the time, as the board's line does, and says a wider bar's figures are averages
  * ("Average viewers 19,455"), as its labels do.
  */
-export function stripSummary(model: SessionBarStripModel, layoutV2 = false, gapLine = 'Not measured'): string {
+export function stripSummary(model: SessionBarStripModel, layoutV2 = false, gapLine = 'Not measured', noMoment?: string): string {
   const t = model.title.replace('–', ' to ')
   const name = layoutV2 ? selectedUnitWords(model.span.levelMinutes) : 'Bucket selected'
   const game = layoutV2 && model.category ? `, ${model.category.name}` : ''
@@ -357,7 +359,7 @@ export function stripSummary(model: SessionBarStripModel, layoutV2 = false, gapL
     const said = avg ? `Average ${what}` : `${what.charAt(0).toUpperCase()}${what.slice(1)}`
     parts.push(fig.key === 'viewers' ? `${said} ${stripInt(fig.value)}` : `${said} ${stripInt(fig.value)} per minute`)
   }
-  const momentSaid = layoutV2 ? c2MomentSaid(model) : null
+  const momentSaid = layoutV2 ? c2MomentSaid(model, noMoment) : null
   if (momentSaid) parts.push(momentSaid)
   else if (model.moments.length) parts.push(`${model.moments.length} moment${model.moments.length === 1 ? '' : 's'}`)
   else if (model.nearest) parts.push(`No moment in this ${model.span.levelMinutes === 1 ? 'minute' : 'bar'}. Nearest · ${model.nearest.gapLabel}`)
@@ -568,8 +570,15 @@ function c2Who(items: SessionBarStripModel['moments']): string {
     : many ? `${items.length} moments` : 'A moment'
 }
 
+/** What the line says for a minute without a moment: the stream's busiest minute is named as that. */
+function c2NoMoment(model: SessionBarStripModel, busiestOffsetSeconds: number | null | undefined, live: boolean): string {
+  const { startSec, levelMinutes } = model.span
+  const busiest = levelMinutes === 1 && busiestOffsetSeconds != null && Math.abs(busiestOffsetSeconds - startSec) < 30
+  return busiest ? `Busiest minute of the stream${live ? ' so far' : ''}` : `No moment in this ${levelMinutes === 1 ? 'minute' : 'bar'}`
+}
+
 /** The moment line in words, for the live summary (v2). */
-function c2MomentSaid(model: SessionBarStripModel): string | null {
+function c2MomentSaid(model: SessionBarStripModel, noMoment = c2NoMoment(model, null, false)): string | null {
   const unit = model.span.levelMinutes === 1 ? 'minute' : 'bar'
   const items = model.moments
   if (items.length) return `${c2Who(items)} ${items.length > 1 ? 'are' : 'is'} in this ${unit}`
@@ -577,11 +586,11 @@ function c2MomentSaid(model: SessionBarStripModel): string | null {
   if (!near) return null
   const gap = near.gapLabel.replace(/ (before|after)$/, '')
   const side = /before$/.test(near.gapLabel) ? 'earlier' : 'later'
-  return `No moment in this ${unit}. Nearest: ${near.rank != null ? `moment #${near.rank}` : 'a moment'}, ${gap} ${side}`
+  return `${noMoment}. Nearest: ${near.rank != null ? `moment #${near.rank}` : 'a moment'}, ${gap} ${side}`
 }
 
 /** One line: the moments in this minute, or a button that moves the lock to the nearest one. */
-function C2MomentLine({ model, onLockMoment }: { model: SessionBarStripModel; onLockMoment?: (offsetSeconds: number) => void }) {
+function C2MomentLine({ model, noMoment, onLockMoment }: { model: SessionBarStripModel; noMoment: string; onLockMoment?: (offsetSeconds: number) => void }) {
   const items = model.moments
   if (items.length) {
     const many = items.length > 1
@@ -593,14 +602,14 @@ function C2MomentLine({ model, onLockMoment }: { model: SessionBarStripModel; on
     )
   }
   const near = model.nearest
-  if (!near) return <p className="c2-mo" data-c2-slide data-c2-moment-line>No moment in this minute</p>
+  if (!near) return <p className="c2-mo" data-c2-slide data-c2-moment-line>{noMoment}</p>
   const earlier = /before$/.test(near.gapLabel)
   const gap = near.gapLabel.replace(/ (before|after)$/, '')
   const content = (
     <>
       {earlier ? ICON.earlier : null}
       <span>
-        <span className="q">No moment in this minute ·</span>{' '}
+        <span className="q">{noMoment} ·</span>{' '}
         <b>{near.rank != null ? `Nearest: #${near.rank}` : 'Nearest moment'}</b>, <span className="c2-nw">{gap} {earlier ? 'earlier' : 'later'}</span>
       </span>
       {earlier ? null : ICON.later}
@@ -830,6 +839,7 @@ export function SelectedMomentCompactCard({
   revealPlayer = false,
   quietScore = false,
   layoutV2 = false,
+  busiestOffsetSeconds,
 }: SelectedMomentCompactCardProps) {
   const titleId = useId()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -1072,7 +1082,8 @@ export function SelectedMomentCompactCard({
 
   // The screen-reader line fills after the strip mounts, so a live region that arrives with the strip still speaks.
   const gapLine = model.gap && layoutV2 ? gapWords(untrackedSpanAround(rollups, clockStart, model.span.startSec)) : undefined
-  const summary = stripSummary(model, layoutV2, gapLine)
+  const noMoment = c2NoMoment(model, busiestOffsetSeconds, Boolean(vodRecording))
+  const summary = stripSummary(model, layoutV2, gapLine, noMoment)
   const [said, setSaid] = useState('')
   useEffect(() => setSaid(summary), [summary])
 
@@ -1177,7 +1188,7 @@ export function SelectedMomentCompactCard({
                 </div>
                 <div className="c2-mw c2-p" style={{ '--i': 2 } as CSSProperties}>
                   {n === 1 ? (
-                    <C2MomentLine model={model} onLockMoment={onLockMoment} />
+                    <C2MomentLine model={model} noMoment={noMoment} onLockMoment={onLockMoment} />
                   ) : (
                     <Moments model={model} onLockMoment={onLockMoment} onShowMoreMoments={onShowMoreMoments} quietScore={quietScore} />
                   )}

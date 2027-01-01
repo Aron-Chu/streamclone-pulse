@@ -2715,6 +2715,7 @@ export function AnalyticsConsole({
                   revealPlayer={layoutV2}
                   quietScore={layoutV2}
                   layoutV2={layoutV2}
+                  busiestOffsetSeconds={busiestMinute?.offsetSeconds}
                   barSpan={bar}
                   barMoments={(bar ?? (layoutV2 ? selectedMinuteSpan : null)) && Number.isFinite(streamStartMs)
                     ? momentsInBar(stripMoments, barSecondsSpan((bar ?? selectedMinuteSpan)!)) : null}

@@ -12,6 +12,10 @@ describe('check:featured-streamers', () => {
     expect(logins).not.toContain('adinross')
   })
 
+  it('reads a name in either kind of quotes', () => {
+    expect(featuredLogins(`const STREAMERS = [\n  { login: "one" },\n  { login: 'two' },\n]`)).toEqual(['one', 'two'])
+  })
+
   it('names a listed channel with no recording, and keeps a failed check apart from it', async () => {
     const asked: string[] = []
     const result = await checkFeatured(['recorded', 'never', 'refused', 'offline'], async (url: string) => {

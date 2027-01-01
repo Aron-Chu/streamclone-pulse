@@ -371,22 +371,19 @@ test('Where chat is filters Channels to one game and the chip clears it', async 
   await expect(channels.getByRole('textbox', { name: 'Filter channels or games' })).toBeFocused()
 })
 
-test('Channels sorts, filters, shows more and marks what is not measured', async ({ page }) => {
+test('Channels sorts, filters and marks what is not measured', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openV5Hub(page)
   const channels = page.locator('#channels')
   const rows = channels.locator('tbody tr')
-  await expect(rows).toHaveCount(10)
-  await expect(rows.first()).toHaveAttribute('data-login', 'xqc')
-  await channels.getByRole('button', { name: 'Show 4 more' }).click()
+  // 14 channels are one page of 25, so there are no page numbers (31 Dec, pick 6A).
   await expect(rows).toHaveCount(14)
-  await expect(channels.getByRole('button', { name: 'Show fewer' })).toBeFocused()
+  await expect(rows.first()).toHaveAttribute('data-login', 'xqc')
+  await expect(channels.getByRole('navigation', { name: 'Channel pages' })).toHaveCount(0)
   // Viewers only, and an average under 10 measured minutes: a dash with its reason. Viewers only dashes Chat/min,
   // Emotes/min, Activity change and vs usual (C1, 29 Nov); vs usual is the seventh column.
   await expect(channels.locator('tr[data-login="channel13"] .hv5-na')).toHaveCount(4)
   await expect(channels.locator('tr[data-login="channel12"] td').nth(6).locator('.hv5-na')).toHaveCount(1)
-  await channels.getByRole('button', { name: 'Show fewer' }).click()
-  await expect(rows).toHaveCount(10)
 
   const vs = channels.locator('[data-sort="vs"]')
   // Its name starts with the words it shows, then says what "usual" is.
