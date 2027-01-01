@@ -32,7 +32,10 @@ describe('Privacy: Twitch and emote pictures on the website', () => {
 
   it('keeps the header that stops the page address being sent', () => {
     const headers = readFileSync(resolve(process.cwd(), 'public/_headers'), 'utf8')
-    expect(headers).toMatch(/^\/\*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+Referrer-Policy: strict-origin-when-cross-origin/m)
+    const lines = headers.split(/\r?\n/)
+    const rest = lines.slice(lines.indexOf('/*') + 1)
+    const everyPage = rest.slice(0, rest.findIndex((line) => !/^\s/.test(line))).map((line) => line.trim())
+    expect(everyPage).toContain('Referrer-Policy: strict-origin-when-cross-origin')
     expect(headers).not.toMatch(/Referrer-Policy: *(?:unsafe-url|no-referrer-when-downgrade|origin-when-cross-origin)\s*$/m)
   })
 })

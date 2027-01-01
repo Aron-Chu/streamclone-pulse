@@ -204,7 +204,9 @@ describe('Busiest now with Kick rows', () => {
     const tile = container.querySelector('[data-login="one"]')!
     const picture = tile.querySelector<HTMLImageElement>('img.hv5-bzv-prev')!
     // Kick answers 400 to a query and refuses a CORS read, so neither goes on its address
-    expect(picture.getAttribute('src')).toMatch(new RegExp(`^${LIVE.replace(/[.]/g, '\\.')}#\\d+$`))
+    const [address, minute] = picture.getAttribute('src')!.split('#')
+    expect(address).toBe(LIVE)
+    expect(minute).toMatch(/^\d+$/)
     expect(picture.hasAttribute('crossorigin')).toBe(false)
     // Privacy says Kick never gets the page's address: the live picture and both faces
     const sends = [...tile.querySelectorAll('img')].map((img) => img.getAttribute('referrerpolicy'))
