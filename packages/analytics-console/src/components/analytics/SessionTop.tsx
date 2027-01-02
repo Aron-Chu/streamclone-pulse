@@ -151,7 +151,8 @@ export function SessionTop({
             <BusiestMinute minute={pending ? null : minute} onWatch={onWatch ? watch : undefined} plain />
           </TopPicture>
         ) : null}
-        <div className="ssp-top-in">{children}</div>
+        {/* the page column's own gap, in both layouts */}
+        <div className="ssp-top-in flex min-w-0 flex-col gap-4">{children}</div>
       </div>
     </PictureLeads.Provider>
   )

@@ -2,7 +2,7 @@
    near-black boxes with no outlines on the Hub's wide frame, and a finished stream opens with the picture of its
    busiest minute beside the name and the numbers (SessionTop.tsx). Loaded last: it restyles the session layout v2 only.
    --ssv-f follows the window, so the words keep their share of a 2,560 px screen. */
-.figma-analytics .figma-analytics__frame:has(.hub-sec--console) {
+.figma-analytics .figma-analytics__frame:has(.hub-sec--session-v2) {
   max-width: 2640px;
   padding-inline: clamp(16px, 2.35vw, 60px);
 }
@@ -49,7 +49,6 @@
 }
 
 /* ---------- the top ---------- */
-.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top-in { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .sc-analytics-console .analytics-console[data-session-layout='v2'] header[data-session-header] { padding-bottom: 4px; border: 0; }
 .sc-analytics-console .analytics-console[data-session-layout='v2'] header[data-session-header] > .ssp-title { font-size: var(--ssv-f); line-height: 1.5; }
 .sc-analytics-console .analytics-console[data-session-layout='v2'] header[data-session-header] .ssp-act {

@@ -55,6 +55,7 @@ function StreamGameCover({ name, categoryId, sizedByCss = false }: SidebarGame &
       <span
         className="grid shrink-0 place-items-center overflow-hidden rounded-sm bg-white/10 text-xs font-bold leading-none tracking-tighter text-zinc-300"
         style={box}
+        aria-hidden="true"
         data-game-cover="initials"
       >
         {initialsForGame(name)}

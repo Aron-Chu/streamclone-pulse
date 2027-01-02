@@ -46,6 +46,8 @@ describe('session layout v2: the streams list', () => {
     expect(rows[0]!.querySelector('.ssl-row-pk')!.textContent).toContain('peak 22.7K')
     expect(rows[0]!.querySelector('.ssl-row-g')!.textContent).toContain('Pottery') // one cover, its name for screen readers
     expect(rows[0]!.querySelectorAll('.ssl-row-g img').length).toBeLessThanOrEqual(1)
+    // with no cover art, its initials are for the eye only
+    expect(rows[0]!.querySelector('[data-game-cover="initials"]')!.getAttribute('aria-hidden')).toBe('true')
     expect(rows[0]!.getAttribute('aria-current')).toBe('page')
     expect(rows[1]!.hasAttribute('aria-current')).toBe(false)
     expect(screen.queryByRole('button', { name: /expand/i })).toBeNull()
