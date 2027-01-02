@@ -1,7 +1,7 @@
 /**
  * The Hub's top (sides 2, 1 Jan 2027): a wall of live streams, tilted and drifting (HubV5Wall), with one box in the
- * middle of it: what the page is, a wide search field (HubV5SearchBox), five live channels to try, and the extension
- * as one slim bar (HubV5ExtBar). Once the field scrolls under the top bar the bar shows its own box
+ * middle of it: what the page is, a white search field (HubV5SearchBox), a line of live channels to try, and the
+ * extension as one quiet line (HubV5ExtBar). Once the field scrolls under the top bar the bar shows its own box
  * (HubV5DockSearch), and once the extension bar leaves the screen it shows its install button; this sets both in the
  * hub search store. / and Ctrl/⌘K focus whichever box is on show.
  */
@@ -17,6 +17,27 @@ import type { SearchListState } from './hubSearchChoice'
 import { channelHref, channelsByViewers, formatHubInt } from './hubV5Model'
 import { useHubV5SearchStore } from './hubV5SearchStore'
 import { HubV5Wall } from './HubV5Wall'
+
+/**
+ * The Try row shows the names that fit on one line: the rest wrap under it, and here they leave the page for the eye,
+ * the Tab key and screen readers alike. Read after layout (a resize observer answers before paint), so it costs no
+ * layout of its own.
+ */
+function useOneLine(names: readonly unknown[]) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const row = ref.current
+    if (!row || typeof ResizeObserver === 'undefined') return undefined
+    const chips = [...row.querySelectorAll<HTMLElement>('.hv5-hero-chip')]
+    const ro = new ResizeObserver(() => {
+      const tops = chips.map((chip) => chip.offsetTop)
+      chips.forEach((chip, i) => { chip.style.visibility = tops[i]! > tops[0]! + 8 ? 'hidden' : '' })
+    })
+    for (const el of [row, ...chips]) ro.observe(el)
+    return () => ro.disconnect()
+  }, [names])
+  return ref
+}
 
 /** The bottom of the sticky top bar, which the hero's field and extension bar scroll under. */
 function barBottom(): number {
@@ -89,6 +110,7 @@ export function HubV5Hero({ live, windowKey, platformSwitch, games, emotes, list
   }, [store])
 
   const tryChannels = useMemo(() => channelsByViewers(live).slice(0, 5), [live])
+  const tryRef = useOneLine(tryChannels)
 
   return (
     <header className="hv5-mast hwl-top">
@@ -102,7 +124,7 @@ export function HubV5Hero({ live, windowKey, platformSwitch, games, emotes, list
           <HubV5SearchBox live={live} variant="hero" games={games} emotes={emotes} list={list} platform={platformSwitch ? 'Twitch' : undefined} />
         </div>
         {tryChannels.length ? (
-          <p className="hv5-hero-try">
+          <p className="hv5-hero-try" ref={tryRef}>
             <span className="hv5-hero-tl">Try</span>
             {tryChannels.map((c) => (
               <Link

@@ -81,3 +81,22 @@ describe('the hub’s coverage words (W1, 11-02)', () => {
     target.remove()
   })
 })
+
+describe('the Try row (A, 1 Jan)', () => {
+  it('keeps the names that fit on one line, and takes the rest from the Tab key and screen readers too', () => {
+    let report = () => {}
+    vi.stubGlobal('ResizeObserver', class { constructor(f: () => void) { report = f } observe() {} unobserve() {} disconnect() {} })
+    const live = ['one', 'two', 'three'].map((login, i) => ({ login, viewers: 900 - i, chatPerMin: 1, seventvPerMin: 0, coverageState: 'live', trendPct: 0 }) as unknown as HubLiveChannel)
+    const { container } = hero({ live })
+    const chips = [...container.querySelectorAll<HTMLElement>('.hv5-hero-chip')]
+    expect(chips).toHaveLength(3)
+    let wrapped = true
+    chips.forEach((chip, i) => Object.defineProperty(chip, 'offsetTop', { get: () => (wrapped && i === 2 ? 40 : 0) }))
+    report()
+    expect(chips.map((chip) => chip.style.visibility)).toEqual(['', '', 'hidden'])
+    wrapped = false
+    report()
+    expect(chips.map((chip) => chip.style.visibility)).toEqual(['', '', ''])
+    vi.unstubAllGlobals()
+  })
+})

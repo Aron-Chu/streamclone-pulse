@@ -12,11 +12,11 @@
 .hub-v5.hub-d3 .hw-head h2 { display: flex; align-items: center; min-height: 38px; white-space: nowrap; }
 .hub-v5.hub-d3 .hw-head .hw-seg { margin-left: auto; }
 .hub-v5.hub-d3[data-hub-v5-page] .hw-head .hw-seg button { padding: 0 10px; }
-.hub-v5.hub-d3 .hw-asof { margin: 6px 0 0; color: var(--sp-text-2); font-size: calc(var(--hwl-f) * .87); line-height: 1.4; }
+.hub-v5.hub-d3 .hw-asof { margin: 6px 0 0; color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); line-height: 1.4; }
 .hub-v5.hub-d3 .hw-body { position: relative; flex: 1; min-height: 0; margin: 16px -10px 0; padding-bottom: 20px; }
 .hub-v5.hub-d3 .hw-body:focus { outline: none; }
 .hub-v5.hub-d3 .hw-wire :is(ol, h3, p) { margin: 0; padding: 0; list-style: none; }
-.hub-v5.hub-d3 .hw-wire h3 { margin: 0 10px 10px; color: var(--sp-text-2); font-size: calc(var(--hwl-f) * .93); font-weight: 600; line-height: 1.4; }
+.hub-v5.hub-d3 .hw-wire h3 { margin: 0 10px 10px; color: var(--sp-text-2); font-size: var(--hwl-fm, 15px); font-weight: 600; line-height: 1.4; }
 .hub-v5.hub-d3 .hw-up + .hw-mo { margin-top: 26px; }
 @media (min-width: 1320px) {
   /* the top bar is 56 px and stays; 16 px over and under the column. The box ends with its list, so a tall window shows no empty foot */
@@ -48,7 +48,7 @@
 .hub-v5.hub-d3 .hw-tx { min-width: 0; line-height: 1.35; }
 .hub-v5.hub-d3 .hw-tx > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-v5.hub-d3 .hw-tx b { font-weight: 600; }
-.hub-v5.hub-d3 .hw-tx span { color: var(--sp-text-2); font-size: calc(var(--hwl-f) * .87); }
+.hub-v5.hub-d3 .hw-tx span { color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); }
 .hub-v5.hub-d3 .hw-em { display: block; flex: none; object-fit: contain; }
 .hub-v5.hub-d3 .hw-em[hidden] { display: none; }
 
@@ -67,23 +67,23 @@
 .hub-v5.hub-d3 .hw-es { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; color: var(--sp-text-2); }
 .hub-v5.hub-d3 .hw-es > span { display: flex; align-items: center; gap: 7px; min-width: 0; }
 /* one line: the third emote shows where there is room for it */
-.hub-v5.hub-d3 .hw-ld .hw-es { height: 26px; margin-top: 12px; overflow: hidden; font-size: calc(var(--hwl-f) * .93); line-height: 1.3; white-space: nowrap; }
+.hub-v5.hub-d3 .hw-ld .hw-es { height: 26px; margin-top: 12px; overflow: hidden; font-size: var(--hwl-fm, 15px); line-height: 1.3; white-space: nowrap; }
 
 /* the next three */
 .hub-v5.hub-d3 .hw-wire .hw-pk > a { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 13px; }
-.hub-v5.hub-d3 .hw-q { color: var(--sp-text-2); font-size: calc(var(--hwl-f) * .87); line-height: 1.3; text-align: right; white-space: nowrap; }
+.hub-v5.hub-d3 .hw-q { color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); line-height: 1.3; text-align: right; white-space: nowrap; }
 .hub-v5.hub-d3 .hw-q > * { display: block; }
 .hub-v5.hub-d3 .hw-q .hw-x { font-size: calc(var(--hwl-f) * 1.2); letter-spacing: -.02em; }
 
 /* the latest spikes: when, who, how big, and the emote that led */
 .hub-v5.hub-d3 .hw-wire .hw-sp > a { grid-template-columns: 4.1em auto minmax(0, 1fr) auto; column-gap: 12px; font-size: var(--hwl-f); }
-.hub-v5.hub-d3 .hw-sp time { color: var(--sp-text-2); font-size: calc(var(--hwl-f) * .87); line-height: 1.25; white-space: nowrap; }
+.hub-v5.hub-d3 .hw-sp time { color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); line-height: 1.25; white-space: nowrap; }
 .hub-v5.hub-d3 .hw-tx em { color: var(--hv5-chat); font-style: normal; font-weight: 700; }
 /* 1,000 chat a minute or more: its own card, with the three emotes that led */
 .hub-v5.hub-d3 .hw-wire .hw-loud > a { grid-template-columns: 4.1em auto minmax(0, 1fr); row-gap: 8px; margin: 6px 0; padding: 14px 10px; border-radius: 12px; background: #1c1c20; }
 .hub-v5.hub-d3 .hw-wire .hw-loud:is(:hover, .hw-lit) > a { background: #232328; }
-.hub-v5.hub-d3 .hw-loud .hw-tx span { color: var(--sp-text-1); font-size: calc(var(--hwl-f) * 1.07); white-space: normal; }
-.hub-v5.hub-d3 .hw-loud .hw-es { grid-column: 3; gap: 6px 14px; font-size: calc(var(--hwl-f) * .87); }
+.hub-v5.hub-d3 .hw-loud .hw-tx span { color: var(--sp-text-1); font-size: var(--hwl-fl); white-space: normal; }
+.hub-v5.hub-d3 .hw-loud .hw-es { grid-column: 3; gap: 6px 14px; font-size: var(--hwl-fs, 14px); }
 /* new: a tint for 8 s */
 .hub-v5.hub-d3 .hw-wire .hw-fresh > a { background: #2c2744; }
 @media (prefers-reduced-motion: no-preference) {
@@ -91,7 +91,7 @@
   .hub-v5.hub-d3 .hw-wire .hw-fresh.hw-loud > a { background: #1c1c20; }
 }
 @keyframes hw-fresh { 0%, 70% { background-color: #2c2744; } }
-.hub-v5.hub-d3 .hw-all { display: inline-flex; align-items: center; min-height: 32px; margin: 10px 10px 0; font-size: calc(var(--hwl-f) * .93); font-weight: 600; }
+.hub-v5.hub-d3 .hw-all { display: inline-flex; align-items: center; min-height: 32px; margin: 10px 10px 0; font-size: var(--hwl-fm, 15px); font-weight: 600; }
 
 /* what came in while the list was held: it takes no room, so no row moves */
 .hub-v5.hub-d3 .hw-new-at { position: relative; z-index: 3; height: 0; }
@@ -109,7 +109,7 @@
   .hub-v5.hub-d3 .hw-wait i { height: auto; }
   .hub-v5.hub-d3 .hw-wait .hw-wait-ld { grid-row: 1 / -1; margin: 0; aspect-ratio: auto; }
 }
-.hub-v5.hub-d3 .hw-wire .hw-empty { margin: 0 10px; color: var(--sp-text-2); font-size: calc(var(--hwl-f) * .93); line-height: 1.45; }
+.hub-v5.hub-d3 .hw-wire .hw-empty { margin: 0 10px; color: var(--sp-text-2); font-size: var(--hwl-fm, 15px); line-height: 1.45; }
 @media (pointer: coarse) {
   .hub-v5.hub-d3 .hw-wire .hw-new { min-height: 44px; }
   .hub-v5.hub-d3 .hw-all { min-height: 44px; }
@@ -238,12 +238,12 @@
 .hub-v5 .hw-st-pic { display: block; width: auto; height: var(--st-pic); max-width: 100%; object-fit: contain; }
 .hub-v5 .hw-st-ph { display: grid; place-items: center; width: var(--st-pic); height: var(--st-pic); border-radius: 8px; background: #2a2a2e; color: var(--sp-text-2); font-weight: 600; }
 .hub-v5 .hw-st-nm { max-width: 100%; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.hub-v5 .hw-st-c { color: var(--sp-text-2); font-size: calc(var(--hwl-f, 16px) * .87); font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-st-c { color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); font-variant-numeric: tabular-nums; }
 .hub-v5 .hw-st-c.hw-st-up { color: var(--hv5-emotes); font-weight: 600; }
 .hub-v5 .hw-st-c small { color: var(--sp-text-2); font-size: inherit; font-weight: 400; }
 /* what stands in for the tiles is as tall as they are */
 .hub-v5 .hw-st-wait { flex: 1 1 auto; min-height: calc(var(--st-h) * 2 + 12px); border-radius: 8px; background: var(--sp-raised); }
-.hub-v5 .hw-strip .hw-st-q { color: var(--sp-text-2); font-size: calc(var(--hwl-f, 16px) * .93); line-height: 1.5; }
+.hub-v5 .hw-strip .hw-st-q { color: var(--sp-text-2); font-size: var(--hwl-fm, 15px); line-height: 1.5; }
 .hub-v5 .hw-strip .hw-st-q.hw-st-none { min-height: calc(var(--st-h) * 2 + 12px); }
 @container hwst (max-width: 559px) {
   .hub-v5 .hw-strip .hw-st-rows[data-mode="top"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }

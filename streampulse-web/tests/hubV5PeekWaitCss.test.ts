@@ -56,7 +56,7 @@ describe('the hero while the first answer loads', () => {
   it('keeps the Try row as tall as its chips', () => {
     const wall = read('hub-wall.css')
     expect(wall).toMatch(/\n\.hub-v5\.hub-d3 \.hwl-top \.hv5-hero-chip \{[^}]*height: 32px;/)
-    expect(wall).toMatch(/\n\.hub-v5\.hub-d3 \.hwl-top \.hv5-hero-try\[data-wait\] \{ min-height: 32px; \}/)
+    expect(wall).toMatch(/\n\.hub-v5\.hub-d3 \.hwl-top \.hv5-hero-try \{[^}]*height: 32px;/)
   })
 })
 
@@ -119,7 +119,7 @@ describe('Busiest now while it waits (F2, 11-19)', () => {
     expect(parts).toMatch(/:is\(\.hv5-bzs-wait, \.hv5-bzs-held\) \{ height: calc\(\(100cqw - \(var\(--per\) - 1\) \* var\(--gap\)\) \/ var\(--per\) \* 9 \/ 16 \+ var\(--cap\)\);/)
     expect(parts).toMatch(/\.hp-cap \{[^}]*margin-top: 9px; \}/)
     expect(parts).toMatch(/\.hp-r \{[^}]*line-height: 1\.3;/)
-    expect(parts).toMatch(/\.hp-r \+ \.hp-r \{ margin-top: 2px;[^}]*font-size: calc\(var\(--hwl-f\) \* \.87\);/)
+    expect(parts).toMatch(/\.hp-r \+ \.hp-r \{ margin-top: 2px;[^}]*font-size: var\(--hwl-fs, 14px\);/)
     // two lines at 1.3, the second .87 of the first, and 9 + 2 px between: on a phone the name has a line of its own
     expect(1.3 + 1.3 * 0.87).toBeCloseTo(2.43)
     expect(parts).toContain('--gap: 16px; --cap: calc(var(--hwl-f) * 2.43 + 11px); }')
