@@ -181,16 +181,16 @@ describe('board E: a Watch link lands on its moment', () => {
   })
 
   it('selects the chart minute the landed second shows under, though buckets start mid-minute', async () => {
-    // This VOD's buckets start at :50, and the chart files each under its
-    // floored minute. 1:06:40 sits in the bucket from 1:05:50, which the chart
-    // shows as 1:05; the minute the viewer sees for 1:06:40 is 1:06.
+    // This VOD's buckets start at :50, and the card names each by its floored
+    // minute. 1:06:40 sits in the bucket from 1:05:50, which the card would call
+    // 1:05, so the link takes the 1:06 one. The readout gives its real start.
     resetMomentArrivalPage(`https://www.twitch.tv/videos/${VOD_ID}?t=1h6m40s`)
     await open()
 
     expect(chip()?.textContent).toContain('Opened at 1:06:40')
     expect(card()?.getAttribute('aria-label')).toMatch(/^Selected moment at (about )?1:06:/)
     const readout = node.querySelector<HTMLElement>('[data-chart-readout-state="selected"]')
-    expect(readout?.textContent).toContain('1:06:00')
+    expect(readout?.textContent).toContain('1:06:50')
   })
 
   it('takes the nearest minute when the note falls in a gap', async () => {

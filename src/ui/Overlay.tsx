@@ -705,8 +705,8 @@ function OverlayMain({
   async function lockMinuteAt(offset: number, from: PulsePayload, isCurrent: () => boolean, nearest = false): Promise<boolean | null> {
     let source = from
     // Buckets start where the stream's wall-clock minutes fall, often
-    // mid-minute, and the chart files each under its floored minute. Match on
-    // that grid so the card and readout show the minute the second is in.
+    // mid-minute, and the card names each by its floored minute. Match on that
+    // grid so the card shows the minute the second is in.
     const minute = (seconds: number) => Math.floor(seconds / 60) * 60
     const findBucket = (data: PulsePayload) => {
       const rows = (data.fullRollups?.length ? data.fullRollups : data.rollups ?? []).filter(row => !row.missing)
