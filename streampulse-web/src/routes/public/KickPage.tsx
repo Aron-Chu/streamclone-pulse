@@ -27,7 +27,7 @@ async function fetchKickDay(signal: AbortSignal) {
 function Ranked({ row, place, most }: { row: KickRanked; place: number; most: number }) {
   const gaps = row.days.filter((day) => day === null).length
   return <li className={place === 1 ? 'is-first' : undefined}><span className="wp-place">{place}</span><KickLink slug={row.slug} name={row.name} />
-    <MiniBars values={row.days} /><Share of={most ? row.chat / most : 0} /><span className="wp-value">{short(row.chat)}<span className="usual-sr"> messages{gaps > 0 && `, ${gaps} of the last ${row.days.length} days not recorded`}</span></span></li>
+    <MiniBars values={row.days} /><Share of={most ? row.chat / most : 0} /><span className="wp-value">{short(row.chat)}<span className="usual-sr"> messages{gaps > 0 && `, ${gaps} of the last ${row.days.length} days without a full count`}</span></span></li>
 }
 
 export default function KickPage() {
@@ -85,7 +85,7 @@ export default function KickPage() {
           {ranking.failed || !ranking.data ? <Waiting read={ranking} what="the ranking" room="rank" /> : ranked.length === 0 ? <p className="wp-note">No chat counted in this time.</p> : <>
             <p className="wp-rank-head" aria-hidden="true"><span>Last 7 days</span><span>Messages</span></p>
             <ol ref={listRef} className="wp-rows wp-rank" aria-busy={ranking.busy}>{ranked.slice(0, shown).map((row, index) => <Ranked key={row.slug} row={row} place={index + 1} most={ranked[0]!.chat} />)}</ol>
-            {ranked.slice(0, shown).some((row) => row.days.includes(null)) && <p className="wp-key"><span><i />Not recorded</span></p>}
+            {ranked.slice(0, shown).some((row) => row.days.includes(null)) && <p className="wp-key"><span><i />No full count</span></p>}
             {ranked.length > FIRST && <button type="button" className="wp-more" onClick={shown < ranked.length ? showMore : showFewer}>{shown >= ranked.length ? 'Show fewer' : next === ranked.length ? `Show all ${count(ranked.length)} channels` : `Show ${MORE} more`}</button>}
           </>}
         </section>
@@ -103,6 +103,6 @@ export default function KickPage() {
         {day.data ? <DayGraph bars={day.data.bars} label="Kick chat over the last 24 hours" gap="Not recorded" note={!day.data.complete && 'Some messages may be missing'} /> : <Waiting read={day} what="the graph" room="graph" />}
       </section>
     </>}
-    <p className="wp-foot">Ranked by chat messages, not viewers. We have no viewer history for Kick. {total ? `We count chat in ${count(total)} Kick channels, not all of them.` : 'We count some Kick channels, not all of them.'} A day we didn’t record adds nothing to a total.</p>
+    <p className="wp-foot">Ranked by chat messages, not viewers. We have no viewer history for Kick. {total ? `We count chat in ${count(total)} Kick channels, not all of them.` : 'We count some Kick channels, not all of them.'} Minutes we missed aren’t in a total, so the real number may be higher.</p>
   </article></PublicLayout>
 }

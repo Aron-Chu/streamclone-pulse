@@ -36,6 +36,9 @@ export function EmotePage({ page, draft, method }: Parts & { page: EmotePayload 
   const uncounted = page.unsettled ?? []
   const fastest = page.rows[0]
   const needsSource = words && !words.sourceUrl && <span className="wp-draft">needs a source</span>
+  // A written answer takes the place of the counted one to the same question.
+  const written = words?.qa ?? []
+  const asked = [...written, ...countedAnswers(page).filter(({ q }) => !written.some((item) => item.q.toLowerCase() === q.toLowerCase()))]
   const source = words?.sourceUrl && <a href={words.sourceUrl} rel="noopener noreferrer">Source</a>
   return <article className="wp">
     <Crumbs links={[['/', 'Home'], ['/emotes', 'Twitch emotes']]} here={code} />
@@ -67,7 +70,7 @@ export function EmotePage({ page, draft, method }: Parts & { page: EmotePayload 
         <p className="wp-note">uses in {count(page.peak.messages)} messages in {page.peak.name}’s chat. One message can hold several.<br /><time dateTime={page.peak.at}>{minuteAt(page.peak.at)}</time></p>
         {page.peak.path && <a className="wp-more" href={page.peak.path}>See {page.peak.name}’s streams</a>}
       </section>
-      <section className="wp-box"><h2>Questions people ask</h2><div className="wp-qa">{[...(words?.qa ?? []), ...countedAnswers(page)].map(({ q, a }) => <div key={q}><h3>{q}</h3><p>{a}</p></div>)}</div></section>
+      <section className="wp-box"><h2>Questions people ask</h2><div className="wp-qa">{asked.map(({ q, a }) => <div key={q}><h3>{q}</h3><p>{a}</p></div>)}</div></section>
     </div>
     <ExtensionBar title="See what chat is spamming while you watch" cta="emote-page-install">StreamPulse is a free browser extension. It counts the emotes in chat, {code} included, and shows them beside Twitch chat.</ExtensionBar>
 

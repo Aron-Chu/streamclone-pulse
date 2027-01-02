@@ -323,9 +323,26 @@ describe('the wide emote pages', () => {
   })
 
   it('lists chats by how many they sent, whatever their rate', async () => {
-    const article = await mount(page(demo.demoEmote('LUL', 1)))
-    const sent = [...article.querySelectorAll('.wp-who .wp-n')].map((cell) => Number(cell.textContent!.replace(/[^\d]/g, '')))
+    const lul = demo.demoEmote('LUL', 1), all = lul.rows as unknown as { name: string; uses: number }[]
+    // The chat with the lowest rate sent the most.
+    const last = all.length - 1
+    const rows = all.map((row, index) => index === last ? { ...row, uses: all[0]!.uses + 1_000 } : row)
+    const article = await mount(page(lul, { rows }))
+    const who = [...article.querySelectorAll('.wp-who li')]
+    expect(who[0]!.querySelector('b')!.textContent).toBe(rows[last]!.name)
+    expect(who[1]!.querySelector('b')!.textContent).toBe(rows[0]!.name)
+    const sent = who.map((row) => Number(row.querySelector('.wp-n')!.textContent!.replace(/[^\d]/g, '')))
+    expect(sent[0]).toBe(rows[last]!.uses)
     expect(sent).toEqual([...sent].sort((a, b) => b - a))
+  })
+
+  it('asks each question once, and keeps the written answer', async () => {
+    const qa = [{ q: 'Who uses it most?', a: 'A written answer.' }]
+    const article = await mount(page(demo.demoEmote('LUL', 1), { words: { say: 'LUL means laughing.', sourceUrl: 'https://example.com/lul', like: [], qa } }))
+    const asked = [...article.querySelectorAll('.wp-qa h3')].map((heading) => heading.textContent)
+    expect(asked.filter((q) => q === 'Who uses it most?')).toHaveLength(1)
+    expect(asked.length).toBeGreaterThan(1)
+    expect(article.querySelector('.wp-qa p')!.textContent).toBe('A written answer.')
   })
 
   it('finds an emote by its name or by the feeling, and says when there is none', async () => {

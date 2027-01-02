@@ -15,5 +15,6 @@ test('only a build with the Kick pages serves their addresses', () => {
   assert.doesNotMatch(source, /^\/kick/m)
   const on = kickPageRedirects(source, true)
   assert.ok(on.startsWith(source.trimEnd()))
+  assert.ok(KICK_PAGE_RULES.includes('/kick/:slug/ /kick/:slug 301'), 'a channel address with a slash at the end')
   for (const rule of KICK_PAGE_RULES) assert.ok(on.split(/\r?\n/).includes(rule), rule)
 })

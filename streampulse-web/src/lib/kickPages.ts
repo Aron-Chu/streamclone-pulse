@@ -9,8 +9,8 @@
  *   { schemaVersion: 1, platform: 'kick', window, generatedAt,
  *     days: ['2026-12-25', …],                     the last seven whole UTC days, oldest first, whatever the window
  *     channels: [{ slug, name?, chat, days: [n | null, …], timesUsual? }] }   every counted channel, most chat first
- * `chat` adds up the window's counted messages. A channel's `days` line up with the top-level `days`; null is a day we
- * did not record. `timesUsual` is its recent chat against its own usual at this time of day, left out when we can't say.
+ * `chat` adds up the window's counted messages. A channel's `days` line up with the top-level `days`; null is a day
+ * we counted too little of, or one with no counted chat from this channel: unknown, never zero. `timesUsual` is its recent chat against its own usual at this time of day, left out when we can't say.
  */
 import { apiClient } from './apiClient'
 

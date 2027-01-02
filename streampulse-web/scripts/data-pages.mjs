@@ -491,6 +491,8 @@ const NAV_WORDS = { '/chat-report': 'Compare streamers', '/stream-times': 'Usual
 /** One small file per page, loaded with its route, and the overview pages' links for /recaps. */
 export function prepareDataPages(root, options) {
   const pages = loadDataPages(root, options)
+  // Every emote page links up to the list.
+  if (pages.some(page => page.kind === 'emote') && !pages.some(page => page.kind === 'emotes')) fail('emote pages need the /emotes page')
   const directory = join(root, 'src', 'generated', 'data-pages')
   mkdirSync(directory, { recursive: true })
   for (const file of readdirSync(directory)) if (file.endsWith('.json')) rmSync(join(directory, file))

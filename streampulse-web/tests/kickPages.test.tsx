@@ -68,8 +68,8 @@ describe('the Kick ranking', () => {
   it('draws a day we did not record as a gap, not as no chat', async () => {
     const bars = (await mount('/kick')).querySelector('.wp-rank > li')!.querySelectorAll('.wp-mini > span')
     expect([...bars].map((bar) => bar.classList.contains('is-gap'))).toEqual([false, true, false, false, false, false, false])
-    expect(host.querySelector('.wp-rank .wp-value')!.textContent).toBe('7,000 messages, 1 of the last 7 days not recorded')
-    expect(box('Most chat')!.querySelector('.wp-key')!.textContent).toBe('Not recorded')
+    expect(host.querySelector('.wp-rank .wp-value')!.textContent).toBe('7,000 messages, 1 of the last 7 days without a full count')
+    expect(box('Most chat')!.querySelector('.wp-key')!.textContent).toBe('No full count')
   })
   it('switches the period, and never shows one period under another’s name', async () => {
     const page = await mount('/kick')
@@ -142,7 +142,7 @@ describe('one Kick channel', () => {
     expect(page.querySelector('.wp-lead')!.textContent).toBe('1st of 12 Kick channels by chat, with 7,000 messages in 7 days.')
     expect(box('At a glance')!.textContent).toContain('40 a minute')
     expect(box('At a glance')!.textContent).toContain('50 messages')
-    expect(box('Day by day')!.textContent).toContain('Sat 26Not recorded')
+    expect(box('Day by day')!.textContent).toContain('Sat 26No full count')
     expect(box('Near it on the list')!.querySelector('[aria-current]')!.textContent).toContain('1. Alpha')
     expect(page.querySelector('a[href="https://kick.com/alpha"]')!.getAttribute('rel')).toContain('noopener')
   })

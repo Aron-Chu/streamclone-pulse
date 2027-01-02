@@ -264,6 +264,13 @@ test('the prepared files round-trip, link to each other and block a deploy while
   assert.equal(hasDataPages(root), false)
 }))
 
+test('a build with an emote page but no emote list is refused', () => inRoot(root => {
+  const local = join(root, 'drafts.json')
+  writeFileSync(local, JSON.stringify(demoFile([demoEmote('LUL', 1)], false)))
+  assert.throws(() => prepareDataPages(root, { now, local }), /need the \/emotes page/)
+  assert.equal(hasDataPages(root), false)
+}))
+
 test('a draft left in any one place stops a deploy', () => {
   const blocked = (path, words, message) => inRoot((root, write) => { write(path, words); assert.match(localDataPageBlockers(root, {}).join('\n'), message) })
   blocked('dist/chat-report.html', '<p data-local-candidate="">Local draft</p>', /dist holds unapproved pages: dist\/chat-report\.html/)

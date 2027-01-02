@@ -53,7 +53,7 @@ function Channel({ slug }: { slug: string }) {
         <section className="wp-box"><h2>Day by day</h2>
           <ol className="wp-rows wp-days7">{ranking.data.days.map((day, index) => {
             const value = own.days[index] ?? null
-            return <li key={day}><span className="wp-n">{weekday(day)}</span>{value === null ? <span className="wp-n">Not recorded</span> : <Share of={mostInADay ? value / mostInADay : 0} />}<span className="wp-value">{value === null ? '' : short(value)}</span></li>
+            return <li key={day}><span className="wp-n">{weekday(day)}</span>{value === null ? <span className="wp-n">No full count</span> : <Share of={mostInADay ? value / mostInADay : 0} />}<span className="wp-value">{value === null ? '' : short(value)}</span></li>
           })}</ol><p className="wp-small">Chat messages on each UTC day</p></section>
         <section className="wp-box"><h2>Near it on the list</h2>
           <ol className="wp-rows wp-list">{ranked.slice(from, from + 5).map((row, index) => <li key={row.slug} aria-current={row.slug === slug || undefined}>{row.slug === slug ? <b>{from + index + 1}. {row.name}</b> : <KickLink slug={row.slug} name={`${from + index + 1}. ${row.name}`} />}<span className="wp-n">{short(row.chat)}</span></li>)}</ol>

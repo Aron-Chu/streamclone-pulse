@@ -13,7 +13,7 @@ export function FindBox({ label, value, onChange, inputRef }: { label: string; v
   </label>
 }
 
-/** `value` null is a gap: the time was not recorded, which is not the same as zero. */
+/** `value` null is a gap: the count is missing or incomplete, which is not the same as zero. */
 export type Bar = { value: number | null; when: string }
 /**
  * Bars over time with one line of words above them. Point at a bar, or use the arrow keys, and the line reads that bar;
@@ -44,7 +44,7 @@ export function Bars({ bars, label, idle, say, axis, className = '' }: { bars: B
   </>
 }
 
-/** A few days at a glance, beside the number that says it. A null day was not recorded. */
+/** A few days at a glance, beside the number that says it. A null day has no full count. */
 export function MiniBars({ values }: { values: (number | null)[] }) {
   const highest = Math.max(0, ...values.map((value) => value ?? 0))
   return <span className="wp-bars wp-mini" aria-hidden="true">{values.map((value, index) => <span key={index} className={value === null ? 'is-gap' : value === highest ? 'is-top' : ''}><i style={value === null ? undefined : { height: `${highest ? Math.max(4, value / highest * 100).toFixed(0) : 4}%` }} /></span>)}</span>
