@@ -76,18 +76,13 @@ export function normalizeChartValue(value: number, max: number): number {
   return Math.max(0, Math.min(100, Math.round((value / max) * 100)))
 }
 
-export function bucketRollupsToMinutes(rollups: ExtensionRollup[]): Map<number, ExtensionRollup> {
-  const buckets = new Map<number, ExtensionRollup>()
-  for (const rollup of rollups) {
-    const bucketOffset = Math.floor(rollup.offsetSeconds / 60) * 60
-    const existing = buckets.get(bucketOffset)
-    if (!existing || rollupChartActivityScore(rollup) > rollupChartActivityScore(existing)) {
-      buckets.set(bucketOffset, { ...rollup, offsetSeconds: bucketOffset })
-    }
-  }
-  return buckets
-}
-
+/**
+ * One row a minute from `fromOffset` to `toOffset`, real rows at their own time.
+ *
+ * Rows count from the exact start of the stream, so one that started at :02 has
+ * them on :58. Coverage counts from the start rounded down to the minute and
+ * calls that row 60. Minutes are matched on coverage's clock, `shift` later.
+ */
 export function zeroFillRollupsForRecap(
   rollups: ExtensionRollup[],
   fromOffset: number,
@@ -96,28 +91,35 @@ export function zeroFillRollupsForRecap(
   missingRanges: readonly PulseCoverageRange[] = [],
 ): ExtensionRollup[] {
   if (toOffset <= fromOffset) return rollups
-  const byOffset = bucketRollupsToMinutes(rollups)
   const step = 60
+  // The last row, as the first can be a short opening minute clamped to 0.
+  const shift = (step - (rollups[rollups.length - 1]?.offsetSeconds ?? 0) % step) % step
+  const byMinute = new Map<number, ExtensionRollup>()
+  for (const rollup of rollups) {
+    const minute = Math.floor((rollup.offsetSeconds + shift) / step) * step
+    const existing = byMinute.get(minute)
+    if (!existing || rollupChartActivityScore(rollup) > rollupChartActivityScore(existing)) byMinute.set(minute, rollup)
+  }
   const out: ExtensionRollup[] = []
-  for (let off = fromOffset; off <= toOffset; off += step) {
+  for (let minute = fromOffset; minute < toOffset + 2 * step; minute += step) {
+    const offsetSeconds = minute - shift
     const explicitlyMissing = missingRanges.some(range => (
-      off >= range.fromOffsetSeconds && off <= range.toOffsetSeconds
+      minute >= range.fromOffsetSeconds && minute <= range.toOffsetSeconds
     ))
-    const existing = byOffset.get(off)
-    const missing = off < missingBeforeOffset || explicitlyMissing
-    out.push(existing
-      ? {
-          ...existing,
-          missing: Boolean(existing.missing || missing),
-        }
-      : {
-        offsetSeconds: off,
+    const existing = byMinute.get(minute)
+    const missing = minute < missingBeforeOffset || explicitlyMissing
+    // A last row may begin just past the stated end, in that end's own minute.
+    if (existing && offsetSeconds - offsetSeconds % step <= toOffset) out.push({ ...existing, missing: Boolean(existing.missing || missing) })
+    else if (!existing && offsetSeconds >= fromOffset && offsetSeconds <= toOffset) {
+      out.push({
+        offsetSeconds,
         chatCount: 0,
         sevenTvEmoteCount: 0,
         missing,
         // As on live: a minute filled in here had no record, so its 0 was never counted.
         ...(missing ? {} : { unrecorded: true }),
       })
+    }
   }
   return out
 }

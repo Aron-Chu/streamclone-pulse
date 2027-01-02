@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { reactionLeadInOffset } from '@streampulse/pulse-core'
 import type { ExtensionRollup } from '../src/shared/messages.ts'
+import { rollupToRecapHeatPoint } from '../src/ui/recapChartPeaks.ts'
 import {
   buildRecapChartSeries,
   downsampleTimeline,
@@ -83,6 +85,53 @@ describe('zeroFillRollupsForRecap', () => {
     expect(filled.find(rollup => rollup.offsetSeconds === 3600)?.missing).toBe(false)
     expect(filled.find(rollup => rollup.offsetSeconds === 3660)?.missing).toBe(true)
     expect(filled.find(rollup => rollup.offsetSeconds === 7140)?.missing).toBe(true)
+  })
+})
+
+// A stream rarely starts on the minute, so its rows sit on e.g. :58. Coverage
+// counts from the start rounded down to the minute, so it calls that row 60.
+describe('zeroFillRollupsForRecap on a stream that started mid-minute', () => {
+  const at58 = (minutes: number[]): ExtensionRollup[] =>
+    minutes.map(minute => minuteRollup(minute * 60 + 58, 10 + minute))
+
+  it('keeps each minute at its real time, so Jump opens on it', () => {
+    const filled = zeroFillRollupsForRecap(at58([0, 1, 2, 115]), 0, 7000, 58)
+    const clicked = filled.find(rollup => rollup.chatCount === 125)!
+    expect(clicked.offsetSeconds).toBe(6958)
+    expect(reactionLeadInOffset(rollupToRecapHeatPoint(clicked, undefined, []), 5)).toBe(6953)
+  })
+
+  it('puts the minutes it fills in on the same seconds', () => {
+    const filled = zeroFillRollupsForRecap(at58([0, 3]), 0, 300, 58)
+    expect(filled.map(rollup => rollup.offsetSeconds)).toEqual([58, 118, 178, 238, 298])
+    expect(filled.map(rollup => rollup.unrecorded === true)).toEqual([false, true, true, false, true])
+  })
+
+  it('keeps both the short opening minute and the one after it', () => {
+    const filled = zeroFillRollupsForRecap([minuteRollup(0, 7), ...at58([0, 1])], 0, 170)
+    expect(filled.map(rollup => [rollup.offsetSeconds, rollup.chatCount])).toEqual([[0, 7], [58, 10], [118, 11]])
+  })
+
+  it('does not call the first recorded minute missing', () => {
+    expect(zeroFillRollupsForRecap(at58([0, 1]), 0, 170, 60).map(rollup => rollup.missing)).toEqual([false, false])
+    const late = zeroFillRollupsForRecap(at58([2, 3]), 0, 290, 178)
+    expect(late.map(rollup => [rollup.offsetSeconds, rollup.missing])).toEqual([
+      [58, true], [118, true], [178, false], [238, false],
+    ])
+  })
+
+  it('keeps a last minute that began just after the stated end, and fills in none there', () => {
+    expect(zeroFillRollupsForRecap(at58([0, 1]), 0, 60).map(rollup => rollup.offsetSeconds)).toEqual([58, 118])
+    expect(zeroFillRollupsForRecap(at58([0]), 0, 60).map(rollup => rollup.offsetSeconds)).toEqual([58])
+  })
+
+  it('marks exactly the minutes coverage says were not read', () => {
+    // Rows on :21 are 60, 120, ... to coverage. Rows 81 to 201 were never read.
+    const rows = [21, 261, 321].map(offset => minuteRollup(offset, 9))
+    const filled = zeroFillRollupsForRecap(rows, 0, 330, 21, [{ fromOffsetSeconds: 120, toOffsetSeconds: 240 }])
+    expect(filled.map(rollup => [rollup.offsetSeconds, rollup.missing])).toEqual([
+      [21, false], [81, true], [141, true], [201, true], [261, false], [321, false],
+    ])
   })
 })
 
