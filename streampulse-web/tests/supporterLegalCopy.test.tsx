@@ -49,7 +49,7 @@ describe('Supporter legal copy', () => {
 
   it('Terms states the USD price, the renewal windows and what refunds and disputes do', () => {
     const body = textOf(Terms, 'terms-of-use')
-    expect(body).toContain('US$4.99 per month, charged in US dollars')
+    expect(body).toContain('US$3.99 per month, charged in US dollars')
     expect(body).toContain('Taxes are handled as stated at checkout')
     expect(body).toMatch(/cancel at any time in the Stripe Customer Portal/)
     expect(body).toMatch(/takes effect at the end of the period you already paid for/)
@@ -108,11 +108,11 @@ describe('Supporter legal copy', () => {
   it('Supporter states the USD price once, keeps the chat badge excluded and promises nothing more', () => {
     render(<MemoryRouter><Supporter /></MemoryRouter>)
     const terms = (screen.getByTestId('supporter-terms').textContent ?? '').replace(/\s+/g, ' ')
-    expect(terms).toContain('US$4.99 a month. It renews monthly until you cancel.')
+    expect(terms).toContain('US$3.99 a month. It renews monthly until you cancel.')
     expect(terms).toContain('You keep Supporter until the end of the month you paid for.')
     expect(terms).toContain('Stripe handles payment and shows the total, including any tax, before you pay.')
     const body = screen.getByTestId('supporter-offer').textContent ?? ''
-    expect(body.match(/US\$4\.99/g)).toHaveLength(1)
+    expect(body.match(/US\$3\.99/g)).toHaveLength(1)
     expect(body).toMatch(/There’s no public chat badge\./)
     // The extension also advertises Supporter wallpapers, so the page counts nothing and calls no list complete (12-31).
     expect(body).not.toMatch(/four looks|everything Supporter adds/)

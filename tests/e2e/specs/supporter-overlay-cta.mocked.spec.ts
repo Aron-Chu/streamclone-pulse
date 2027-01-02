@@ -70,7 +70,7 @@ test('the overlay shows Supporter without a price or purchase link, and the exte
   await expect(win.locator('[data-settings-host-cta="supporter"]')).toHaveCount(0)
   // Still no price, no purchase link, no buy button in the window.
   const windowText = await win.innerText()
-  for (const forbidden of ['4.99', 'Become a Supporter', 'Subscribe']) expect(windowText).not.toContain(forbidden)
+  for (const forbidden of ['3.99', 'Become a Supporter', 'Subscribe']) expect(windowText).not.toContain(forbidden)
 
   await page.screenshot({
     animations: 'disabled',
@@ -91,7 +91,7 @@ test('the overlay shows Supporter without a price or purchase link, and the exte
   await expect(settings.locator('[data-supporter-card="member"]')).toHaveCount(0)
   await expect(journey.getByRole('button', { name: 'Become a Supporter', exact: true })).toHaveCount(0)
   await expect(journey.locator('.pulse-journey-primary')).toHaveCount(0)
-  await expect(journey).not.toContainText('US$4.99')
+  await expect(journey).not.toContainText('US$3.99')
   const studio = settings.locator('.pulse-supporter-studio')
   // One button, under the preview; what pressing it would start is said beside it.
   await expect(studio.locator('[data-supporter-use]')).toHaveText(USE_BUTTON)
@@ -125,7 +125,7 @@ test('the overlay never states a price or links out for purchase', async ({ exte
   const markup = (await panel.innerHTML()).replaceAll('href="https://streampulse.stream/status"', '')
   // A reader who already pays must not be shown a sales pitch, and a reader who
   // does not must not be shown a price with no status beside it.
-  for (const forbidden of ['4.99', 'Become a Supporter', 'Subscribe', 'streampulse.stream']) {
+  for (const forbidden of ['3.99', 'Become a Supporter', 'Subscribe', 'streampulse.stream']) {
     expect(markup, `overlay panel must not contain ${forbidden}`).not.toContain(forbidden)
   }
   await expect(panel.locator('a[href]:not([href="https://streampulse.stream/status"])')).toHaveCount(0)

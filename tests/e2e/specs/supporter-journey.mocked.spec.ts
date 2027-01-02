@@ -137,7 +137,7 @@ test('tester journey: no purchase without Twitch, a granted membership needs no 
   await backToSupporter(settings)
   await expect(journey).toHaveAttribute('data-offer-state', 'not-on-sale')
   await expect(journey.locator('.pulse-journey-primary')).toHaveCount(0)
-  await expect(journey).not.toContainText('US$4.99')
+  await expect(journey).not.toContainText('US$3.99')
   await expect(settings.locator('a[data-supporter-action="billing"]')).toHaveCount(0)
   await settings.screenshot({ path: info.outputPath('journey-2-connected-not-on-sale.png'), fullPage: true, animations: 'disabled' })
 

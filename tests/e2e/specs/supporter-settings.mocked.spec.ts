@@ -68,7 +68,7 @@ test('packaged supporter settings stay local, accessible and responsive', async 
   await expect(page.locator('.pulse-supporter-settings :is(.pulse-primary-btn, .pulse-journey-primary)')).toHaveText([USE_BUTTON])
   await expect(studio.getByText(TRIAL_LINE, { exact: true })).toHaveCount(EARLY_ACCESS ? 0 : 1)
   await expect(page.locator('[data-offer-price], [data-offer-terms]')).toHaveCount(0)
-  await expect(page.getByText('US$4.99', { exact: false })).toHaveCount(EARLY_ACCESS ? 0 : 1)
+  await expect(page.getByText('US$3.99', { exact: false })).toHaveCount(EARLY_ACCESS ? 0 : 1)
   await expect(page.getByRole('button', { name: /Become a Supporter|Connect this extension|Restore my Supporter|Use a StreamPulse website account/ })).toHaveCount(0)
   await expect(page.getByText('Concept · not built')).toHaveCount(0)
   // No saved looks and no made-up ones: Gold leaf, Signal and Bloom went on 27 Dec.

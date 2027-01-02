@@ -69,10 +69,10 @@ import { ACCOUNT_DELETE_PHRASE, ACCOUNT_SELF_SERVICE_ENABLED } from '../shared/a
  */
 
 // USD only at launch, matching the public /supporter page.
-const PRICE = 'US$4.99'
+const PRICE = 'US$3.99'
 const PRICE_PERIOD = 'a month'
 /** The offer's not-on-sale sentence (Supporter board, 27 Dec), word for word from the board. */
-export const NOT_ON_SALE_LINE = 'Not on sale yet; planned at US$4.99 a month.'
+export const NOT_ON_SALE_LINE = 'Not on sale yet; planned at US$3.99 a month.'
 /** Reads after a purchase or payment wait stop after this long; focus still refreshes. */
 export const MEMBERSHIP_WATCH_MS = 15 * 60_000
 /** Backoff for those reads while the page is visible. */

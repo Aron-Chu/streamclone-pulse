@@ -115,7 +115,7 @@ describe('full-settings Supporter ad', () => {
       expect(view.host.textContent).toBe('')
       return
     }
-    expect(view.row()!.textContent).toBe('Pulse SupporterUS$4.99 a month→')
+    expect(view.row()!.textContent).toBe('Pulse SupporterUS$3.99 a month→')
     view.row()!.click()
     expect(onOpen).toHaveBeenCalledTimes(1)
   })

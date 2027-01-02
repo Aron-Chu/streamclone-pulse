@@ -126,7 +126,7 @@ describe('the Settings window (board settings-window ★B)', () => {
 
   it('shows no Supporter ad and never states a price or a membership claim', () => {
     const html = drawn(LIVE)
-    for (const forbidden of ['Pulse Supporter', 'Explore Supporter', 'Manage Supporter', 'pulse-supporter-stage', '<img', '4.99', '$', 'per month', '/month', 'Become a Supporter', 'Subscribe', 'Upgrade']) {
+    for (const forbidden of ['Pulse Supporter', 'Explore Supporter', 'Manage Supporter', 'pulse-supporter-stage', '<img', '3.99', '$', 'per month', '/month', 'Become a Supporter', 'Subscribe', 'Upgrade']) {
       expect(html, `window must not contain ${forbidden}`).not.toContain(forbidden)
     }
   })
