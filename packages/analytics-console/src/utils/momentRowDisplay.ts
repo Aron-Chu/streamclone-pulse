@@ -50,6 +50,23 @@ export function recapEmotesToRollupHits(
   return enrichRecapEmotesFromCatalog(emotes, catalog).map(recapEmoteToRollupHit)
 }
 
+/** One stream's minutes by their offset, read once per list: every moment row asks. A minute held twice is null. */
+const minutesByOffset = new WeakMap<AnalyticsMinuteRollup[], { start: number; minutes: Map<number, AnalyticsMinuteRollup | null> }>()
+function minuteAt(rollups: AnalyticsMinuteRollup[], start: number, offset: number): AnalyticsMinuteRollup | null {
+  let held = minutesByOffset.get(rollups)
+  if (held?.start !== start) {
+    held = { start, minutes: new Map() }
+    for (const row of rollups) {
+      const at = Date.parse(row.minuteTs)
+      if (!Number.isFinite(at) || at < Math.floor(start / 60_000) * 60_000) continue
+      const key = Math.max(0, Math.trunc((at - start) / 1000))
+      held.minutes.set(key, held.minutes.has(key) ? null : row)
+    }
+    minutesByOffset.set(rollups, held)
+  }
+  return held.minutes.get(offset) ?? null
+}
+
 /** Resolve only the exact analytical minute; never substitute a nearby minute. */
 export function resolveMomentRowRollup(args: {
   moment?: PulseRecapMoment
@@ -58,13 +75,9 @@ export function resolveMomentRowRollup(args: {
 }): AnalyticsMinuteRollup | null {
   const { moment, rollups, streamStartedAt } = args
   const start = streamStartedAt ? Date.parse(streamStartedAt) : NaN
-  const exact = Number.isFinite(start) && moment && Number.isFinite(moment.offsetSeconds) && moment.offsetSeconds >= 0
-    ? (rollups ?? []).filter(row => {
-      const at = Date.parse(row.minuteTs)
-      return Number.isFinite(at) && at >= Math.floor(start / 60_000) * 60_000
-        && Math.max(0, Math.trunc((at - start) / 1000)) === recapMomentAnalyticalOffset(moment)
-    }) : []
-  return exact.length === 1 && !exact[0].missing ? exact[0] : null
+  if (!rollups || !moment || !Number.isFinite(start) || !Number.isFinite(moment.offsetSeconds) || moment.offsetSeconds < 0) return null
+  const row = minuteAt(rollups, start, recapMomentAnalyticalOffset(moment))
+  return row?.missing ? null : row
 }
 
 /** Match the selected-minute inspector. A detection snapshot is fallback only. */
@@ -225,6 +238,8 @@ export function momentRowEdgeLabel(
   return kind ? streamEdgeLabel(kind) : null
 }
 
+let clockFormat: Intl.DateTimeFormat | null = null
+
 /**
  * Wall clock of a stream offset in the viewer's zone ("6:37 AM"), with the
  * weekday in front when it falls on another day than the stream's start.
@@ -233,7 +248,8 @@ export function momentRowClock(startedAtIso: string | undefined, offsetSeconds: 
   const start = startedAtIso ? Date.parse(startedAtIso) : NaN
   if (!Number.isFinite(start) || !Number.isFinite(offsetSeconds)) return null
   const at = start + offsetSeconds * 1000
-  const clock = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  clockFormat ??= new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' })
+  const clock = clockFormat.format(at)
   const otherDay = new Date(at).toDateString() !== new Date(start).toDateString()
   return otherDay ? `${new Date(at).toLocaleDateString([], { weekday: 'short' })} ${clock}` : clock
 }
@@ -409,9 +425,11 @@ export function momentRowGameAt<T extends MomentRowGameSegment>(games: T[] | nul
   return last && Number.isFinite(last.offsetSeconds) && offsetSeconds >= last.offsetSeconds && last.gameName?.trim() ? last : null
 }
 
+const wholeNumber = new Intl.NumberFormat('en-US')
+
 /** Whole numbers the way the rows print them ("1,536"). */
 export function momentRowInt(value: number | null | undefined): string {
-  return value == null || !Number.isFinite(value) ? '—' : Math.round(value).toLocaleString('en-US')
+  return value == null || !Number.isFinite(value) ? '—' : wholeNumber.format(Math.round(value))
 }
 
 /** Twitch's `time=` form for the embedded player ("1h2m3s"). */

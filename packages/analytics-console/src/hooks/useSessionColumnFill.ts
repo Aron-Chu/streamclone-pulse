@@ -263,34 +263,45 @@ export function useEdgeFade<T extends HTMLElement>(fade = 24): (el: T | null) =>
     node.current = el
     if (!el) return
     let frame = 0
+    const held: Record<string, number> = {}
+    // Each write restyles the whole list, so a value that hasn't moved isn't written again.
+    const put = (name: string, px: number) => {
+      const next = Math.round(clamp(px, 0, fade))
+      if (held[name] === next) return
+      held[name] = next
+      el.style.setProperty(name, `${next}px`)
+    }
     const update = () => {
       if (frame) cancelAnimationFrame(frame)
       frame = 0
       const top = el.scrollTop
       const rest = el.scrollHeight - el.clientHeight - top
-      el.style.setProperty('--ft', `${Math.round(clamp(top, 0, fade))}px`)
-      el.style.setProperty('--fb', `${Math.round(clamp(rest, 0, fade))}px`)
+      put('--ft', top)
+      put('--fb', rest)
     }
     // Every read waits for the next frame: reading the scroll height inside React's commit, or on each
     // scroll event, forces the page's layout into that task (mobile TBT, PR #122 bench; S1 11-19).
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update)
     }
-    schedule()
     el.addEventListener('scroll', schedule, { passive: true })
     // Rows added or removed change the scroll height without resizing the box, but they resize the list
     // inside it: the observer watches the box and its direct children. A child swapped in (a loading
     // state for the list) is observed when it lands. This replaced a subtree MutationObserver, which
     // re-read the height on every text change in the column (about 500 ms on a phone, S1 11-19).
-    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    // It reports after the frame's own layout, and once for each box it starts to watch, so its reads are free (1 Jan).
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
     const watch = () => {
-      if (!resize) return
+      if (!resize) {
+        schedule()
+        return
+      }
       resize.disconnect()
       resize.observe(el)
       for (const child of Array.from(el.children)) resize.observe(child)
     }
     watch()
-    const swaps = typeof MutationObserver === 'undefined' || !resize ? null : new MutationObserver(() => { watch(); schedule() })
+    const swaps = typeof MutationObserver === 'undefined' || !resize ? null : new MutationObserver(watch)
     swaps?.observe(el, { childList: true })
     detach.current = () => {
       if (frame) cancelAnimationFrame(frame)

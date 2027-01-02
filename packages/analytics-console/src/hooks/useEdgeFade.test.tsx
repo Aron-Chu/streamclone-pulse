@@ -4,7 +4,7 @@
  */
 import { act, cleanup, render } from '@testing-library/react'
 import { StrictMode } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useEdgeFade } from './useSessionColumnFill.ts'
 
 function Scroller() {
@@ -27,5 +27,21 @@ describe('useEdgeFade', () => {
     await frame()
     expect(el.style.getPropertyValue('--ft')).toBe('10px')
     expect(el.style.getPropertyValue('--fb')).toBe('24px')
+  })
+
+  it('with a resize observer: reads when it reports, and writes a value only when it moved', () => {
+    let report = () => {}
+    vi.stubGlobal('ResizeObserver', class { constructor(f: () => void) { report = f } observe() {} disconnect() {} })
+    const { getByTestId } = render(<Scroller />)
+    const el = getByTestId('sc')
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 400 })
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 100 })
+    const write = vi.spyOn(el.style, 'setProperty')
+    report()
+    expect(el.style.getPropertyValue('--fb')).toBe('24px')
+    expect(write).toHaveBeenCalledTimes(2)
+    report()
+    expect(write).toHaveBeenCalledTimes(2)
+    vi.unstubAllGlobals()
   })
 })
