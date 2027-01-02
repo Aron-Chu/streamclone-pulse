@@ -45,6 +45,7 @@ export const SWITCHES = Object.freeze([
   { name: 'VITE_PUBLIC_REPLAY_HOME', on: Object.freeze(['on']), source: 'src/routes/public/Landing.tsx', routes: [], note: 'no route to check: the replay home plays bundled sample clips on / and the localized homes' },
   { name: 'VITE_PUBLIC_RECAP_EXAMPLE', on: ON_OR_ONE, source: 'scripts/prerender.mjs', routes: [], note: 'no route to check: approved local recap records only' },
   { name: 'VITE_PUBLIC_EMOTES_PAGE', on: ON_OR_ONE, source: 'src/lib/emotesPageFlag.ts, src/routes/analytics/AnalyticsEmotesPage.tsx', routes: [], note: 'no route to check: reads /v1/public/hub and /v1/public/hub/emote-where, which the Hub uses today' },
+  { name: 'VITE_PUBLIC_KICK_PAGES', on: ON_OR_ONE, source: 'src/lib/hubBusiest.ts, src/lib/kickPages.ts, src/routes/index.tsx', routes: ['/v1/public/kick', '/v1/public/kick-ranking'] },
   // The Hub's live wire and the session layout only rearrange data their pages already read.
   { name: 'VITE_PUBLIC_HUB_WIRE', on: ON_OR_ONE, source: 'src/lib/hubWireFlag.ts, src/routes/analytics/AnalyticsHubV5Page.tsx', routes: [], note: 'no route to check: the wire lists the Top moments and Picking up rows the Hub reads today' },
   { name: 'VITE_PUBLIC_SESSION_LAYOUT', on: ON_OR_ONE, source: 'src/lib/sessionLayoutFlag.ts, src/routes/analytics/ConsoleChannelView.tsx', routes: [], note: 'no route to check: the session page reads the same stream routes it reads today' },

@@ -11,7 +11,7 @@
  * and the ranking names the emote instead of placing it.
  *
  * An emote page earns its address only with numbers of its own: enough chats, enough uses, and at least three facts
- * that differ from every other emote's. It gives a meaning only with the source it came from.
+ * that differ from every other emote's. What it means is in our words, and an approved page gives the source for them.
  *
  * Which start times are current follows the 14-day rule in usual-times.mjs, the same rule the streamer pages use.
  */
@@ -151,14 +151,53 @@ export function emoteFacts(page) {
   return { topChat: page.rows[0].login, chats: page.chats, uses: page.uses, pace: page.pace, peakChat: page.peak.login, with: page.with[0]?.code ?? 'none' }
 }
 
+const SOURCE = /^https:\/\/[^\s"'<>]+$/
+const MAX_WORDS = { like: 6, questions: 4, feelings: 12, feelingEmotes: 8 }
+/** What an emote means, which emotes say nearly the same, and the questions people ask. A draft may still lack the source, and its page says so. */
+function checkWords(said, label, code, { emoteAt, local }) {
+  only(said, ['say', 'from', 'sourceUrl', 'like', 'qa'], label)
+  words(said.say, `${label}.say`, 220)
+  if (said.from !== undefined) words(said.from, `${label}.from`, 300)
+  if (said.sourceUrl === undefined ? !local : !SOURCE.test(said.sourceUrl)) fail(`${label}: a meaning needs its source`)
+  rowsOf(said.like, `${label}.like`, 0, MAX_WORDS.like)
+  once([code, ...said.like], `${label}.like`)
+  for (const other of said.like) if (!emoteAt.has(other)) fail(`${label}.like: ${String(other).slice(0, 60)} has no page`)
+  rowsOf(said.qa, `${label}.qa`, 0, MAX_WORDS.questions).forEach((item, index) => {
+    only(item, ['q', 'a'], `${label}.qa[${index}]`)
+    words(item.q, `${label}.qa[${index}].q`, 90); words(item.a, `${label}.qa[${index}].a`, 320)
+  })
+  once(said.qa.map(item => item.q), `${label}.qa`)
+}
+/** With each like emote's address and picture, which only its own page knows. */
+const withLikes = (page, { emoteAt }) => page.words ? { ...page, words: { ...page.words, like: page.words.like.map(code => ({ code, path: emoteAt.get(code).path, imageUrl: emoteAt.get(code).services[0].imageUrl })) } } : page
+
+/** The emotes by what people say with them. Each one opens its page, or its section of the ranking. */
+function checkFeelings(feelings, label, rows, { emoteAt, local }) {
+  rowsOf(feelings, label, 1, MAX_WORDS.feelings)
+  once(feelings.map(group => group?.name), label)
+  once(feelings.flatMap(group => (group?.emotes ?? []).map(emote => emote?.code)), label)
+  return feelings.map((group, index) => {
+    const at = `${label}[${index}]`
+    only(group, ['name', 'emotes'], at)
+    words(group.name, `${at}.name`, 40)
+    return { name: group.name, emotes: rowsOf(group.emotes, `${at}.emotes`, 1, MAX_WORDS.feelingEmotes).map(emote => {
+      only(emote, ['code', 'short', 'sourceUrl'], at)
+      text(emote.code, `${at}.code`, 60); words(emote.short, `${at}.${emote.code}`, 48)
+      const page = emoteAt.get(emote.code), row = rows.find(item => item.code === emote.code && item.detail)
+      if (!page && !row) fail(`${at}: ${emote.code} has no page and no section`)
+      if (emote.sourceUrl !== undefined && !SOURCE.test(emote.sourceUrl)) fail(`${at}: ${emote.code}'s source must be an https address`)
+      if (!local && !emote.sourceUrl && !page?.words?.sourceUrl) fail(`${at}: what ${emote.code} means needs its source`)
+      return { ...emote, href: page?.path ?? `#${emoteSection(row.detail.slug)}`, imageUrl: page?.services?.[0]?.imageUrl ?? row.imageUrl }
+    }) }
+  })
+}
+
 const HEAD = ['kind', 'path', 'title', 'description', 'heading']
-function validateEmote(page, label, { channels, window, emoteAt }) {
-  only(page, [...HEAD, 'code', 'meaning', 'uses', 'unsettled', 'chats', 'allChats', 'pace', 'services', 'rows', 'days', 'peak', 'with'], label)
+function validateEmote(page, label, shared) {
+  const { channels, window, emoteAt } = shared
+  only(page, [...HEAD, 'code', 'words', 'uses', 'unsettled', 'chats', 'allChats', 'pace', 'services', 'rows', 'days', 'peak', 'with'], label)
   text(page.code, `${label}.code`, 60)
-  if (page.meaning !== undefined) {
-    words(page.meaning?.text, `${label}.meaning.text`, 400)
-    if (!/^https:\/\/[^\s"'<>]+$/.test(page.meaning.sourceUrl ?? '')) fail(`${label}: a meaning needs its source`)
-  }
+  if (page.words !== undefined) checkWords(page.words, `${label}.words`, page.code, shared)
   const { unsettled } = page
   if ((page.uses === null) !== (unsettled !== undefined)) fail(`${label}: a page has its uses, or the chats that keep them unknown`)
   if (unsettled) unsettledChats(unsettled, `${label}.unsettled`, channels)
@@ -200,8 +239,9 @@ function validateEmote(page, label, { channels, window, emoteAt }) {
 
 /** How many chats a code's section of the ranking names; the whole list is a page of its own. */
 export const DETAIL_CHATS = 5
-function validateRanking(page, label, { channels, window, emoteAt }) {
-  only(page, [...HEAD, 'leftOut', 'rows'], label)
+function validateRanking(page, label, shared) {
+  const { channels, window, emoteAt } = shared
+  only(page, [...HEAD, 'leftOut', 'rows', 'feelings'], label)
   // Emotes whose saved counts could place them here but can't be trusted: named, in no order of use, and never ranked.
   if (!Array.isArray(page.leftOut) || page.leftOut.length > MAX.leftOut) fail(`${label}.leftOut must be a list of at most ${MAX.leftOut}`)
   page.leftOut.forEach((item, index) => {
@@ -251,7 +291,7 @@ function validateRanking(page, label, { channels, window, emoteAt }) {
   const named = new Set([...page.rows, ...page.leftOut].map(row => row.code))
   for (const full of emoteAt.values()) if (full.chats >= RANKING_MIN_CHATS && (full.uses === null || full.uses > page.rows.at(-1).uses) && !named.has(full.code)) fail(`${label}: ${full.code} has a page but no place here`)
   // A code with a page in the same file says the same there, and its section links to it.
-  return { ...page, rows: page.rows.map((row, index) => {
+  return { ...page, ...(page.feelings === undefined ? {} : { feelings: checkFeelings(page.feelings, `${label}.feelings`, page.rows, shared) }), rows: page.rows.map((row, index) => {
     const full = emoteAt.get(row.code)
     if (!full) return row
     const own = page => [page.imageUrl, page.providers, page.detail && [`/emotes/${page.detail.slug}`, page.detail.pace, page.detail.peak, page.detail.with]]
@@ -395,7 +435,7 @@ export function validateDataPages(input, { now = new Date(), local = false } = {
   if (counting.leftOut > counting.names) fail('counting: more left out than there were')
   for (const [index, source] of input.pages.entries()) if (!KINDS[source?.kind]?.test(source.path)) fail(`pages[${index}] ${source?.path}: kind and address disagree`)
   const emoteAt = new Map(input.pages.filter(page => page.kind === 'emote').map(page => [page.code, page]))
-  const shared = { channels, window: input.window, emoteAt, times: input.pages.find(page => page.kind === 'times') }
+  const shared = { channels, window: input.window, emoteAt, local, times: input.pages.find(page => page.kind === 'times') }
   const seen = { path: new Set(), title: new Set(), description: new Set() }
   const pages = input.pages.map((source, index) => {
     const label = `pages[${index}] ${source.path}`
@@ -421,7 +461,7 @@ export function validateDataPages(input, { now = new Date(), local = false } = {
   })
   const period = periodWords(input.window.from, input.window.to)
   const { channels: _, ...span } = input.window
-  return pages.map(page => ({ ...page, period, revision, window: page.kind === 'emote' ? span : input.window, reviewedAt: input.review.reviewedAt, ...(page.kind === 'emote' || page.kind === 'emotes' ? { counting } : {}), ...(local ? { localOnly: true } : {}) }))
+  return pages.map(page => ({ ...withLikes(page, shared), period, revision, window: page.kind === 'emote' ? span : input.window, reviewedAt: input.review.reviewedAt, ...(page.kind === 'emote' || page.kind === 'emotes' ? { counting } : {}), ...(local ? { localOnly: true } : {}) }))
 }
 
 export function loadDataPages(root, { now = new Date(), local = process.env[LOCAL_DATA_PAGES_ENV] } = {}) {
@@ -451,6 +491,8 @@ const NAV_WORDS = { '/chat-report': 'Compare streamers', '/stream-times': 'Usual
 /** One small file per page, loaded with its route, and the overview pages' links for /recaps. */
 export function prepareDataPages(root, options) {
   const pages = loadDataPages(root, options)
+  // Every emote page links up to the list.
+  if (pages.some(page => page.kind === 'emote') && !pages.some(page => page.kind === 'emotes')) fail('emote pages need the /emotes page')
   const directory = join(root, 'src', 'generated', 'data-pages')
   mkdirSync(directory, { recursive: true })
   for (const file of readdirSync(directory)) if (file.endsWith('.json')) rmSync(join(directory, file))

@@ -140,6 +140,16 @@ function resolveBasePageMetadata(pathname: string): PageMetadata {
   const emotesFlag = import.meta.env.VITE_PUBLIC_EMOTES_PAGE
   if ((emotesFlag === 'on' || emotesFlag === '1') && normalizedPath === '/analytics/emotes') return EMOTES_PAGE_METADATA
 
+  // The Kick pages, only in a build that has them. Out of search until they are opened to it.
+  const kickFlag = import.meta.env.VITE_PUBLIC_KICK_PAGES
+  const kickSlug = kickFlag === 'on' || kickFlag === '1' ? /^\/kick(?:\/([a-z0-9_-]{1,64}))?$/i.exec(normalizedPath) : null
+  if (kickSlug) {
+    const slug = kickSlug[1]?.toLowerCase()
+    return slug
+      ? { title: `${slug} Kick Stats — StreamPulse`, description: `How busy ${slug}’s Kick chat is: the last 24 hours, day by day, and its place among the Kick channels we count.`, canonicalPath: `/kick/${slug}`, robots: 'noindex,nofollow' }
+      : { title: 'Top Kick Streamers by Chat — StreamPulse', description: 'The Kick streamers with the most chat in the last day, week and month, and how busy Kick chat is, from the channels we count.', canonicalPath: '/kick', robots: 'noindex,nofollow' }
+  }
+
   switch (normalizedPath) {
     case '/':
       return {
