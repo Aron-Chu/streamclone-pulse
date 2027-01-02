@@ -23,6 +23,8 @@ import type { SpBar, SpHit, SpHoverStore, SpViewportStore } from '@streampulse/p
 import type { AnalyticsMinuteRollup, AnalyticsTopEmote } from '../../api.ts'
 import { getEmoteImageUrl } from '../../utils/consoleFormat.ts'
 import { formatCoverageLead } from './ConsoleBits.tsx'
+import { useConsoleMotion } from '../../hooks/useConsoleMotion.ts'
+import { useGlideFill } from '../../hooks/useGlideFill.ts'
 import { ConsoleEmoteImg } from './ConsoleEmoteImg.tsx'
 import type { AnalyticsViewMode } from './AnalyticsChart.tsx'
 import {
@@ -80,6 +82,14 @@ const SERIES: readonly { key: SessionSeriesKey; label: string; unit?: string; sw
   { key: 'emotes', label: 'Emotes', unit: '/min', swatch: 'emotes' },
 ]
 
+/** The chosen button's fill slides to the next one. */
+function useSegGlide() {
+  const seg = useRef<HTMLDivElement | null>(null)
+  const { motionEnabled } = useConsoleMotion()
+  useGlideFill(seg, '[aria-pressed="true"]', motionEnabled)
+  return seg
+}
+
 export function SessionSeriesSeg({
   viewMode,
   onViewModeChange,
@@ -88,8 +98,9 @@ export function SessionSeriesSeg({
   onViewModeChange: (mode: AnalyticsViewMode) => void
 }) {
   const pressed = sessionSeriesKey(viewMode)
+  const seg = useSegGlide()
   return (
-    <div className="ssc-seg" role="group" aria-label="Series" data-session-series-seg="">
+    <div ref={seg} className="ssc-seg" role="group" aria-label="Series" data-session-series-seg="">
       {SERIES.map(item => (
         <button
           key={item.key}
@@ -308,8 +319,9 @@ export function SessionRangeSeg({
   const target = useSyncExternalStore(store.subscribeTarget, store.getTarget, store.getTarget)
   const streamSeconds = ((model.n - 1) * model.data.stepMs) / 1000
   const presets = sessionRangePresets(streamSeconds, phone)
+  const seg = useSegGlide()
   return (
-    <div className="ssc-seg" role="group" aria-label="Range" data-session-range-seg="">
+    <div ref={seg} className="ssc-seg" role="group" aria-label="Range" data-session-range-seg="">
       {presets.map(p => (
         <button
           key={p.label}

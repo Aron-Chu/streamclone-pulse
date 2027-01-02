@@ -5,6 +5,11 @@
    player says it is ready; Play brings the spinner to the middle; a player that doesn't load leaves the picture with
    "The player didn't load" and Retry. Opacity only; the box never changes size, so nothing around it moves. */
 [data-session-layout="v2"] .mpl-box.mpl-pf { background: #000; }
+/* Watch it: the stream's picture is on its way here (flyPicture.ts). Everything waits for it on plain dark, and the
+   chip and the ring fade in once it has landed. */
+[data-session-layout="v2"] .mpl-box.mpl-pf[data-landing] { background: #141417; }
+[data-session-layout="v2"] .mpl-pf[data-landing] > .mpl-pf-pic { visibility: hidden; }
+[data-session-layout="v2"] .mpl-pf[data-landing] > :not(.mpl-pf-pic) { opacity: 0; animation: none; transition: none; }
 [data-session-layout="v2"] .mpl-pf > * { position: absolute; }
 [data-session-layout="v2"] .mpl-pf-pic {
   inset: 0; background-repeat: no-repeat; opacity: 0;

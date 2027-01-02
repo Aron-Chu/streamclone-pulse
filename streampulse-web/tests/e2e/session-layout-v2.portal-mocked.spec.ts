@@ -46,7 +46,7 @@ test('the Streams list keeps its full rows: date, whole title and peak, the open
   const look = await current.evaluate(node => {
     const cs = getComputedStyle(node)
     const line = getComputedStyle(node, '::after')
-    return { left: cs.borderLeftWidth, bottom: cs.borderBottomWidth, line: line.content, fill: cs.backgroundColor }
+    return { left: cs.borderLeftWidth, bottom: cs.borderBottomWidth, line: line.content, fill: getComputedStyle(node, '::before').backgroundColor }
   })
   expect(look.left).toBe('0px')
   expect(look.bottom).toBe('0px')

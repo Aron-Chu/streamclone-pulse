@@ -64,6 +64,17 @@ describe('GamesPlayedStrip live versus offline contract', () => {
     expect(screen.getByRole('listitem', { name: /Game C/i })).not.toBeNull()
   })
 
+  it('hideLone: steps aside for one game all stream, even one cut a little short, and stays for a real switch', () => {
+    const strip = (list: ChartGameSegment[]) => render(<GamesPlayedStrip games={list} durationSeconds={18000} headerless hideLone />).container
+    expect(strip([{ gameName: 'Game A', offsetSeconds: 0, durationSeconds: 18000 }]).childElementCount).toBe(0)
+    expect(strip([{ gameName: 'Game A', offsetSeconds: 900, durationSeconds: 17100 }]).childElementCount).toBe(0)
+    expect(strip([{ gameName: 'Game A', offsetSeconds: 0, durationSeconds: 9000 }]).childElementCount).toBe(1)
+    expect(strip([
+      { gameName: 'Game A', offsetSeconds: 0, durationSeconds: 17400 },
+      { gameName: 'Game B', offsetSeconds: 17400, durationSeconds: 600 },
+    ]).childElementCount).toBe(1)
+  })
+
   // (candidate, 10-30) GP1: the name and run time under each poster are visible
   // lines a screen reader reads too (they were aria-hidden, the name title-only).
   it('headerless (session chart): no header, every game on the rail, each poster with its name and run time', () => {

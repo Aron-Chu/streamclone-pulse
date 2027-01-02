@@ -109,6 +109,7 @@ import { AnalyticsConsoleDataSkeleton } from './AnalyticsConsoleDataSkeleton.tsx
 import { SessionInfoToggletip } from './analytics/SessionInfoToggletip.tsx'
 import { useSessionColumnFill } from '../hooks/useSessionColumnFill.ts'
 import { useOneColumnLayout } from '../hooks/useOneColumnLayout.ts'
+import { useGlideFill } from '../hooks/useGlideFill.ts'
 import { useConsoleMotion } from '../hooks/useConsoleMotion.ts'
 import { minuteDataRecap } from '../utils/minuteDataMoments.ts'
 import { SessionMomentsFallbackNotice, SessionMomentsLoading } from './analytics/SessionMomentsStates.tsx'
@@ -125,7 +126,7 @@ import {
   type SessionLayout,
 } from '../utils/sessionLayout.ts'
 import { CopyMomentLink } from './analytics/CopyMomentLink.tsx'
-import { BusiestMinute } from './analytics/BusiestMinute.tsx'
+import { BusiestInRow, SessionTop } from './analytics/SessionTop.tsx'
 import { sessionBusiestMinute } from '../utils/sessionBusiestMinute.ts'
 // Signal tape styles ship as `@streampulse/analytics-console/session-signal-tape.css`:
 // package modules stay CSS-free so plain Node ESM consumers can import them.
@@ -1992,6 +1993,8 @@ export function AnalyticsConsole({
   // ★7A: the reveal runs when the grey placeholders of a stream switch give way to the stream's figures. The page's
   // first draw (nothing shown yet) and reduced motion come in at once, as before. (Hooks: above the early returns.)
   const shellRef = useRef<HTMLElement | null>(null)
+  const tabListRef = useRef<HTMLDivElement | null>(null)
+  useGlideFill(tabListRef, '[aria-selected="true"]', motionEnabled)
   const revealPending = sessionResolving || (detailQuery.isLoading && !detail)
   const revealState = useRef<'idle' | 'shown' | 'switching'>('idle')
   useLayoutEffect(() => {
@@ -2064,6 +2067,10 @@ export function AnalyticsConsole({
         streamsData?.items?.[0]?.title,
       ].map(title => title?.trim() ?? '').find(title => !isPlaceholderStreamTitle(title)) ?? null
     : null
+  // A finished stream's page opens with the picture of its busiest minute (SessionTop). A live one, a failed read and a
+  // stream with no busiest minute keep the numbers row's version.
+  const topPictureLeads = layoutV2 && statusHeading == null && !channelNotRecorded && !missingSession && !sessionReadFailed
+    && !isLiveRoute && !sessionIsLive && liveNowLogin == null && (statCardsPending || (Boolean(busiestMinute) && Boolean(streamVodId)))
   const streamStatePill = sessionIsLive ? 'live' : sessionEnded ? 'ended' : null
   // Expand folds the existing side columns exactly as Focus chart, without changing the channel headline.
   const focusLayout = !missingSession && (chartFocused || chartExpanded)
@@ -2112,7 +2119,7 @@ export function AnalyticsConsole({
       data-session-details-tabs
     >
       <div className="ssp-tl-w flex shrink-0 border-b border-white/[0.07] bg-white/[0.012]">
-        <div role="tablist" aria-label="Stream details" className="ssp-tl flex min-w-0 flex-1 text-xs font-semibold">
+        <div ref={tabListRef} role="tablist" aria-label="Stream details" className="ssp-tl flex min-w-0 flex-1 text-xs font-semibold">
           {(layoutV2 ? RIGHT_PANEL_TABS_V2 : RIGHT_PANEL_TABS).map((tab, tabIndex, tabs) => (
             <button
               key={tab}
@@ -2184,7 +2191,7 @@ export function AnalyticsConsole({
               onPlayOffset={handlePlayRecapOffset}
             />
           ) : (layer2Enabled && momentsRecapPending) || shouldRedirectLiveRouteToSession ? (
-            <SessionMomentsLoading />
+            <SessionMomentsLoading orderLine={layoutV2} />
           ) : recapUnavailable ? (
             <>
               <SessionMomentsFallbackNotice
@@ -2257,7 +2264,7 @@ export function AnalyticsConsole({
           hidden={rightPanelTab !== 'rated'}
           className={`ssp-tp min-h-0 flex-1 flex-col p-0 ${rightPanelTab === 'rated' ? 'flex' : 'hidden'}`}
         >
-          {rightPanelTab !== 'rated' ? null : layer2Enabled && momentsRecapPending ? <SessionMomentsLoading /> : recapUnavailable && !recapForStream ? (
+          {rightPanelTab !== 'rated' ? null : layer2Enabled && momentsRecapPending ? <SessionMomentsLoading orderLine={layoutV2} /> : recapUnavailable && !recapForStream ? (
             <p className="ssl-rt-0">Ratings couldn’t be loaded.</p>
           ) : (
             <TopRatedMoments
@@ -2327,6 +2334,14 @@ export function AnalyticsConsole({
       data-shell-nested={shellNested ? 'true' : 'false'}
     >
       <div className="flex w-full flex-col gap-4">
+        <SessionTop
+          lead={topPictureLeads}
+          pending={statCardsPending}
+          minute={busiestMinute}
+          vodId={streamVodId}
+          vodAlignSeconds={detail?.vodAlignSeconds}
+          onWatch={busiestCanPlay ? watchBusiest : undefined}
+        >
         <header data-session-header className="ssp-head flex flex-col gap-3 border-b border-white/[0.07] pb-4 lg:flex-row lg:flex-wrap lg:items-start lg:justify-between">
           {/* C1 (11-11): the channel's name is the headline, its picture beside it, and the
               badge row under it (Live or Ended, game, started, updated, Watch VOD). The hub and
@@ -2535,12 +2550,10 @@ export function AnalyticsConsole({
             </p>
           ) : null}
         </header>
-        {channelNotRecorded ? <ChannelNotRecordedPanel login={channelLogin} suggest={suggestChannel} closest={renderClosestChannels?.(channelLogin)} /> : <>
-
-        {missingSession ? null : layoutV2 ? (
+        {channelNotRecorded || missingSession ? null : layoutV2 ? (
         <section className="ssp-stats ssl-stats" data-session-stat-row data-session-stats-v2 data-no-busiest={!statCardsPending && !busiestMinute ? '' : undefined} aria-label="Stream figures">
           {statCardsPending || busiestMinute
-            ? <BusiestMinute minute={statCardsPending ? null : busiestMinute} onWatch={busiestCanPlay ? watchBusiest : undefined} />
+            ? <BusiestInRow minute={statCardsPending ? null : busiestMinute} onWatch={busiestCanPlay ? watchBusiest : undefined} />
             : null}
           <StatCard
             label={peakLabel}
@@ -2608,6 +2621,8 @@ export function AnalyticsConsole({
           />
         </section>
         )}
+        </SessionTop>
+        {channelNotRecorded ? <ChannelNotRecordedPanel login={channelLogin} suggest={suggestChannel} closest={renderClosestChannels?.(channelLogin)} /> : <>
 
         <div className={consoleGridClassName} data-analytics-console-grid>
           <section

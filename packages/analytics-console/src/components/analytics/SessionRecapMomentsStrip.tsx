@@ -88,6 +88,7 @@ import { sessionCanPlay } from '../../utils/sessionState.ts'
 import { gameArtCandidates, isKnownGenericTwitchArtwork } from './GamesPlayedStrip.tsx'
 import { MomentReelCard, REEL_CLIP_WINDOW_SECONDS, REEL_SIZE, reelNote, type MomentBurst } from './MomentReel.tsx'
 import { loadMomentClips, matchNearbyClip, momentClipRange, wantMomentClips, type MomentClip } from '../../moment-previews.ts'
+import { MomentsOrderLine } from './SessionMomentsStates.tsx'
 import { MomentOrderList } from './MomentOrderList.tsx'
 import {
   SessionMomentDetail,
@@ -543,9 +544,7 @@ export function SessionRecapMomentsStrip({
       <div className={isRightRail ? 'ssr-vh' : 'ssr-h'}>
         <h2>Pulse Moments</h2>
       </div>
-      <p className="ssr-vh">{order === 'chat'
-        ? 'Ranked by chat messages per minute, with opening and closing moments last. Select one to watch it.'
-        : 'Biggest chat reactions first. Select one to watch it.'}</p>
+      {order === 'chat' ? null : <p className="ssr-vh">Biggest chat reactions first. Select one to watch it.</p>}
 
       {lockMode === 'strip' && selectedDetail ? (
         <div className="ssr-pinned" data-moment-review-pinned>
@@ -554,6 +553,7 @@ export function SessionRecapMomentsStrip({
       ) : null}
 
       <div ref={listFadeRef} className="ssr-list" data-moment-list>
+        {order === 'chat' ? <MomentsOrderLine /> : null}
         {reelRows.length > 0 ? (
           <div className="ssr-reel" data-moment-reel>
             {reelCard(reelRows[0]!, 'hero')}
