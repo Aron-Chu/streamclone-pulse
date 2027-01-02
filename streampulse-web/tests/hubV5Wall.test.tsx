@@ -176,6 +176,31 @@ describe('the wall on the page', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
     expect(clip.innerHTML).toBe(before)
   })
+
+  it('comes down when nobody is live, so it links to no ended stream', async () => {
+    const { clip, again } = await show(many(80))
+    again([])
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
+    expect(clip.querySelector('a')).toBeNull()
+  })
+
+  it('reads the pictures of the columns a wider window brings in, and no other again', async () => {
+    let columns = 4
+    const wider = new Set<() => void>()
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      get matches() { return columns > 4 && query.includes('min-width') },
+      addEventListener: (_: string, fn: () => void) => wider.add(fn), removeEventListener: (_: string, fn: () => void) => wider.delete(fn),
+    }) as unknown as MediaQueryList)
+    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+      return ([...this.parentElement!.children].indexOf(this) < columns ? [{}] : []) as unknown as DOMRectList
+    })
+    await show(many(80))
+    expect(pictures.prove).toHaveBeenCalledTimes(4 * WALL_ROWS)
+    columns = WALL_COLUMNS
+    act(() => wider.forEach((fn) => fn()))
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
+    expect(pictures.prove).toHaveBeenCalledTimes(WALL_SLOTS)
+  })
 })
 
 describe('how it moves', () => {

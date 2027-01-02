@@ -29,7 +29,7 @@
 /* under the top from 720 px to there: who is picking up beside the latest spikes, so the next box stays near */
 @media (min-width: 720px) and (max-width: 1319px) {
   .hub-v5.hub-d3 .hw-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; padding-bottom: 0; }
-  .hub-v5.hub-d3 .hw-body > :is(.hw-new, .hw-wait, .hw-empty), .hub-v5.hub-d3 .hw-wire:not([data-filter="all"]) .hw-body > section { grid-column: 1 / -1; }
+  .hub-v5.hub-d3 .hw-body > :is(.hw-wait, .hw-empty), .hub-v5.hub-d3 .hw-wire:not([data-filter="all"]) .hw-body > section { grid-column: 1 / -1; }
   .hub-v5.hub-d3 .hw-up + .hw-mo { margin-top: 0; }
   .hub-v5.hub-d3 .hw-wire:not([data-filter="all"]) ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
   .hub-v5.hub-d3 .hw-wire[data-filter="pick"] .hw-ld { grid-column: 1 / -1; }
@@ -93,8 +93,9 @@
 @keyframes hw-fresh { 0%, 70% { background-color: #2c2744; } }
 .hub-v5.hub-d3 .hw-all { display: inline-flex; align-items: center; min-height: 32px; margin: 10px 10px 0; font-size: calc(var(--hwl-f) * .93); font-weight: 600; }
 
-/* what came in while the list was held */
-.hub-v5.hub-d3 .hw-wire .hw-new { position: sticky; top: 0; z-index: 3; display: block; min-height: 38px; margin: 0 auto 10px; padding: 0 18px; border-radius: 999px; background: #f4f4f5; color: #111; font-size: calc(var(--hwl-f) * .93); font-weight: 650; }
+/* what came in while the list was held: it takes no room, so no row moves */
+.hub-v5.hub-d3 .hw-new-at { position: relative; z-index: 3; height: 0; }
+.hub-v5.hub-d3 .hw-wire .hw-new { position: absolute; top: 6px; right: 0; min-height: 38px; padding: 0 16px; border-radius: 999px; background: #f4f4f5; color: #111; font-size: var(--hwl-fm, 15px); font-weight: 650; }
 .hub-v5.hub-d3 .hw-wire .hw-new:hover { background: #fff; }
 
 /* waiting, and nothing to show */

@@ -145,11 +145,15 @@ test.describe('Hub live wire', () => {
     // under the pointer, a new spike waits and is counted (its own emotes: a minute two channels counted the same
     // emotes in is one row, so a copy of channel3's would join channel3's row)
     await page.getByRole('heading', { level: 2, name: 'Live wire' }).hover()
+    const rowTop = () => page.locator(SPIKES).first().evaluate((li: HTMLElement) => li.offsetTop)
+    const top = await rowTop()
     reply.livePulseMoments.push({ ...bigMoment(reply), publicMomentId: 'public-wire-held', login: 'channel4', displayName: 'channel4', streamId: 's-wire-held', topEmotes: [] })
     await page.clock.fastForward(60_000)
     const held = page.locator(`${ROWS}[data-wire-id*="channel4"], ${ROWS}[data-wire-id*="wire-held"]`)
     const show = page.locator('[data-hub-wire-new]')
     await expect(show).toHaveText('1 new spike')
+    // the button takes no room: the held rows stay where they are
+    expect(await rowTop()).toBe(top)
     await expect(held).toHaveCount(0)
     await show.click()
     await expect(held).toHaveCount(1)

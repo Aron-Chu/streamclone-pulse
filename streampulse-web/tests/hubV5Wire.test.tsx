@@ -227,6 +227,23 @@ describe('holding still', () => {
     expect(wire().getByRole('button', { name: '1 new spike' })).toBeTruthy()
   })
 
+  it('held before it has rows, takes the first ones and then holds those', () => {
+    const { rerender } = render(stage(topOf([], [], { shown: null })))
+    fireEvent.pointerEnter(wireEl(), { pointerType: 'mouse' })
+    rerender(stage(topOf(FIRST, UP)))
+    expect(ids('mom')[0]).toBe('bravo')
+    rerender(stage(next))
+    expect(ids('mom')).not.toContain('india')
+    expect(wire().getByRole('button', { name: '1 new spike' })).toBeTruthy()
+  })
+
+  it('keeps the button out of the list, so the held rows do not move', () => {
+    const { rerender } = render(stage(topOf(FIRST, UP)))
+    fireEvent.pointerEnter(wireEl(), { pointerType: 'mouse' })
+    rerender(stage(next))
+    expect(wire().getByRole('button', { name: '1 new spike' }).closest('.hw-body')).toBeNull()
+  })
+
   it('holds while its list is scrolled down', () => {
     const { rerender } = render(stage(topOf(FIRST, UP)))
     const body = wireEl().querySelector<HTMLElement>('.hw-body')!

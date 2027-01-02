@@ -12,6 +12,7 @@ import { Link } from 'react-router-dom'
 import { liveNowPreviewUrl } from '../../../../../../packages/analytics-console/src/components/analytics/LiveNowTile.tsx'
 import type { HubLiveChannel } from '../../../../lib/publicHub'
 import { weakDevice } from '../../../../lib/weakDevice'
+import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { provePicture, savesData } from './hubV5Pictures'
 import { WALL_COLUMNS, WALL_ROWS, wallColumn, wallKeep, wallPool, type WallStream } from './hubV5WallModel'
 
@@ -59,7 +60,11 @@ export function HubV5Wall({ live, windowKey, skip }: { live: readonly HubLiveCha
   useEffect(() => setStill(weakDevice()), [])
 
   useEffect(() => {
-    if (!live.length) return
+    // nobody live: the wall comes down, so it never links to streams that ended
+    if (!live.length) {
+      setSlots((prev) => (prev.length ? [] : prev))
+      return
+    }
     const on = new Set(live.map((c) => c.login.toLowerCase()))
     setSlots((prev) => wallKeep(prev, wallPool(live, windowKey, prev.length ? null : skipRef.current), on))
   }, [live, windowKey])
@@ -88,6 +93,10 @@ export function HubV5Wall({ live, windowKey, skip }: { live: readonly HubLiveCha
     const timer = window.setInterval(() => setNow(Date.now()), REFRESH_MS)
     return () => window.clearInterval(timer)
   }, [seen])
+
+  // a wider window shows more columns (hub-wall.css), so their pictures are read at once
+  const mid = useMatchMedia('(min-width: 801px)')
+  const wideWall = useMatchMedia('(min-width: 1320px)')
 
   // One read per stream and 5 minutes; the old picture stays up until the new one is proven.
   const reads = useRef(new Map<string, string>())
@@ -123,7 +132,7 @@ export function HubV5Wall({ live, windowKey, skip }: { live: readonly HubLiveCha
       dead = true
       stopIdle()
     }
-  }, [seen, now, slots])
+  }, [seen, now, slots, mid, wideWall])
 
   const columns = useMemo(() => COLUMNS.map((i) => wallColumn(slots, i)), [slots])
 

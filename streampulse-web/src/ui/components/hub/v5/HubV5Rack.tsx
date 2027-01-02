@@ -4,7 +4,7 @@
  * it lists the game's channels in Channels (pressed), again shows every channel. Hover (after 90 ms) or keyboard focus
  * shows the game's card. A game with no cover shows its initials.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { askGameArt, gameArtFor, missGameArt, subscribeGameArt } from '../../../../lib/hubGameArt'
 import { useMatchMedia } from '../../../hooks/useMatchMedia'
@@ -131,7 +131,8 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
   /** The numbers are past the 3-minute live rule: the line names their minute, not "live" (14 Dec, call 4A). */
   staleAt?: string
 }) {
-  const list = games.all.slice(0, useMatchMedia(HALF_BOX) ? 4 : POSTERS)
+  const fits = useMatchMedia(HALF_BOX) ? 4 : POSTERS
+  const list = useMemo(() => games.all.slice(0, fits), [games, fits])
   const foot = rackFoot(games, list.length)
   const secRef = useRef<HTMLElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -143,10 +144,10 @@ export function HubV5Rack({ games, game, onGame, art, avatars, loading, unavaila
     setOn(null)
   }, [])
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  // a game that left the rack (a new poll) takes its card with it
+  // a game that left the rack (a new poll, or a wider window with fewer rows) takes its card with it
   useEffect(() => {
-    if (on && (!on.el.isConnected || !games.all.some((g) => g.name === on.name))) hide()
-  }, [games, on, hide])
+    if (on && (!on.el.isConnected || !list.some((g) => g.name === on.name))) hide()
+  }, [list, on, hide])
   useEffect(() => {
     if (!on) return undefined
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') hide() }

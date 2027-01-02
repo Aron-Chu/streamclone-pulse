@@ -255,7 +255,8 @@ export function HubV5Wire({ top, nowMs, marks, graph }: HubV5WireProps) {
     const any = held.current.hover || held.current.focus || held.current.scroll
     setFrozen((prev) => (any ? prev ?? liveRef.current : null))
   }, [])
-  // a wire held before it had rows takes the first ones that come
+  // a wire held before it had rows takes the first ones that come, then holds those
+  if (frozen && nothing(frozen) && !nothing(live)) setFrozen(live)
   const view = frozen && !nothing(frozen) ? frozen : live
   const waiting = shown == null && nothing(view)
   const unavailable = shown?.source === 'none' && nothing(view)
@@ -408,10 +409,13 @@ export function HubV5Wire({ top, nowMs, marks, graph }: HubV5WireProps) {
         </div>
       </div>
       {line ? <p className="hw-asof">{line}</p> : null}
-      <div ref={bodyRef} className="hw-body" data-more={more ? '' : undefined} tabIndex={-1} onScroll={onScroll}>
-        {unseen ? (
+      {/* on the first heading's line, over the list: the held rows stay where they are */}
+      {unseen ? (
+        <div className="hw-new-at">
           <button type="button" className="hw-new" data-hub-wire-new="" onClick={showNew}>{unseen === 1 ? '1 new spike' : `${unseen} new spikes`}</button>
-        ) : null}
+        </div>
+      ) : null}
+      <div ref={bodyRef} className="hw-body" data-more={more ? '' : undefined} tabIndex={-1} onScroll={onScroll}>
         {waiting ? (
           <>
             <div className="hw-wait" aria-hidden="true"><i className="hw-wait-ld" />{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</div>
