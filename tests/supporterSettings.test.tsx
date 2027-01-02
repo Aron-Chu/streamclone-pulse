@@ -240,7 +240,7 @@ describe('supporter settings', () => {
       expect(host.querySelector('[data-supporter-action="billing"]')?.textContent).toBe('Billing and receipts on Stripe ↗')
       expect(host.querySelector('[data-row="billing"]')).toBeNull()
       expect(host.textContent).not.toContain('Concept · not built')
-      expect(host.textContent).not.toContain("US$4.99 a month")
+      expect(host.textContent).not.toContain("US$3.99 a month")
       // An active member's pre-purchase choice is never read.
       expect(sendMessage.mock.calls.map(([message]) => message)).toEqual([{ type: 'SUPPORTER_ACCOUNT', action: 'status' }, { type: 'SUPPORTER_ENTITLEMENT' }, { type: 'SUPPORTER_BILLING', action: 'status' }])
     } finally {

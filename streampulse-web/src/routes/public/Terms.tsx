@@ -55,7 +55,7 @@ export default function Terms() {
           <h2 id="summary" className="sr-only">Summary</h2>
           <p className="legal-sum">
             StreamPulse is a free Twitch analytics site and browser extension. Pulse Supporter is an
-            optional subscription of US$4.99 per month that funds development and adds cosmetics — it
+            optional subscription of US$3.99 per month that funds development and adds cosmetics — it
             does not unlock analytics. Once sign-ups open, you will be able
             to cancel at any time and keep access until the end of the period you paid for. The
             service is provided as-is, with no uptime guarantee.
@@ -124,7 +124,7 @@ export default function Terms() {
         </p>
         <ul>
           <li>
-            <strong>Price:</strong> US$4.99 per month, charged in US dollars. Taxes are handled as
+            <strong>Price:</strong> US$3.99 per month, charged in US dollars. Taxes are handled as
             stated at checkout, and Stripe checkout shows the total before you pay.
           </li>
           <li><strong>Renewal:</strong> it renews automatically each month until you cancel.</li>

@@ -27,7 +27,7 @@ import { supporterChatBadgesEnabled } from '../../lib/supporterChatBadgesFlag'
  * USD only at launch: Checkout charges in US dollars, so the price says US$. Tax
  * wording stays general until Checkout calculates tax itself.
  */
-const PRICE_DISPLAY = 'US$4.99 a month.'
+const PRICE_DISPLAY = 'US$3.99 a month.'
 
 export default function Supporter() {
   const chatBadges = supporterChatBadgesEnabled()

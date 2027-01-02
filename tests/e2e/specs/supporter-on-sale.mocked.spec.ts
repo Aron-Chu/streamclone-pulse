@@ -57,7 +57,7 @@ test.describe('Supporter on sale', () => {
     await expect(page.locator('.pulse-host')).toHaveAttribute('data-host-active-section', 'pulse')
     // Supporter is up front on the Panel tab too, but not on sale: no price, no buy button.
     await expect(page.getByRole('button', { name: /Become a Supporter|Rejoin/ })).toHaveCount(0)
-    await expect(page.locator('.pulse-host')).not.toContainText(/US\$|4\.99/)
+    await expect(page.locator('.pulse-host')).not.toContainText(/US\$|3\.99/)
   })
 
   test('signed out reads not on sale with Twitch sign-in on the Account page; signed in with Twitch it is on sale', async ({ extension, prepare }, info) => {
@@ -95,7 +95,7 @@ test.describe('Supporter on sale', () => {
     await page.getByRole('tab', { name: 'Supporter', exact: true }).click()
     await expect(journey).toHaveAttribute('data-journey-state', 'offer')
     await expect(journey).toHaveAttribute('data-offer-state', 'on-sale-signed-in')
-    await expect(page.locator('[data-offer-price]')).toHaveText('US$4.99 a month')
+    await expect(page.locator('[data-offer-price]')).toHaveText('US$3.99 a month')
     await expect(journey.locator('.pulse-journey-primary')).toHaveText(['Become a Supporter'])
     const terms = page.locator('[data-offer-terms]')
     await expect(terms).toContainText(/^Signed in/)
@@ -113,7 +113,7 @@ test.describe('Supporter on sale', () => {
     await page.getByRole('tab', { name: 'Panel', exact: true }).click()
     const row = page.locator('[data-settings-host-banner="supporter"]')
     await expect(row).toBeVisible()
-    await expect(row).toContainText('US$4.99 a month')
+    await expect(row).toContainText('US$3.99 a month')
     await row.click()
     await expect(page).toHaveURL(/#supporter$/)
   })

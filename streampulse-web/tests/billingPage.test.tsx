@@ -27,7 +27,7 @@ describe('public Supporter handoff', () => {
     // Closed is said once, in the notice; the way in starts with the extension.
     expect(screen.getByTestId('prelaunch-notice').textContent).toMatch(/^Supporter sign-ups aren’t open yet/)
     expect(screen.getByTestId('supporter-availability').textContent).toMatch(/^Get the extension/)
-    expect(screen.getByText('US$4.99 a month.')).toBeTruthy()
+    expect(screen.getByText('US$3.99 a month.')).toBeTruthy()
     expect(screen.getByText(/shows the total, including any tax, before you pay/)).toBeTruthy()
     const body = screen.getByTestId('supporter-offer').textContent ?? ''
     expect(body).not.toMatch(/including any tax it calculates/i)
@@ -69,7 +69,7 @@ describe('billing membership copy', () => {
   it('states the USD price and leaves tax to checkout when checkout is enabled', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(membership('none', true)))
     render(<MemoryRouter><BillingPage /></MemoryRouter>)
-    expect(await screen.findByText(/US\$4\.99 per month, charged in US dollars/)).toBeTruthy()
+    expect(await screen.findByText(/US\$3\.99 per month, charged in US dollars/)).toBeTruthy()
     expect(screen.getByText('Handled as stated at checkout')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Taxes, if any/)
   })
