@@ -45,6 +45,8 @@ import '../../ui/charts/sp-session-streams-v2.css'
 import '../../ui/charts/sp-session-pick-v2.css'
 import '../../ui/charts/sp-session-card-v2.css'
 import '../../ui/charts/sp-session-player-v2.css'
+// The 1 Jan pick: the boxes, the picture top, the rows and the switches. Last, over the files above.
+import '../../ui/charts/sp-session-top.css'
 
 type ConsoleProps = Omit<NonNullable<Parameters<typeof AnalyticsConsole>[0]>, 'enableSyncActions'>
 let consoleLoad: Promise<{ default: (props: ConsoleProps) => ReactElement }> | null = null
@@ -165,6 +167,8 @@ export default function ConsoleChannelView() {
   // StreamPulse"). PageMetadata titles the page first in the same commit; this route's effect runs after it. A
   // reviewed recap keeps its own title; robots and canonical are untouched.
   const sessionLayout = sessionLayoutEnabled()
+  // the wide frame (sp-session-top.css) is the new layout's only
+  const mainClass = `figma-analytics__main hub-sec--console${sessionLayout ? ' hub-sec--session-v2' : ''}`
   const { pathname, search } = useLocation()
   // The console resolves date and numeric aliases. Associate its answer with
   // the route that requested it so a previous session cannot title a new one.
@@ -182,7 +186,7 @@ export default function ConsoleChannelView() {
 
   if (reviewedRecapShown && !streamId) {
     return (
-      <ChannelHubStatusShell displayChannel={displayChannel} hideSidebar mainClassName="figma-analytics__main hub-sec--console">
+      <ChannelHubStatusShell displayChannel={displayChannel} hideSidebar mainClassName={mainClass}>
         <HubBackendSourceBanner />
         <PlacedReviewedRecapSummary />
       </ChannelHubStatusShell>
@@ -193,7 +197,7 @@ export default function ConsoleChannelView() {
     <ChannelHubStatusShell
       displayChannel={displayChannel}
       hideSidebar
-      mainClassName="figma-analytics__main hub-sec--console"
+      mainClassName={mainClass}
     >
       <HubBackendSourceBanner />
       {/* The recap opens the page, as it was served; the way back leads the stream's own chart below it. */}

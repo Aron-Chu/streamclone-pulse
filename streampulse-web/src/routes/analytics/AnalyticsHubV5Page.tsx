@@ -1,15 +1,12 @@
 /**
- * /analytics as the d3-v5 hub. Ported from the approved mockup (d3-v5
- * hub.html), in H1's reading order (11-19), one answer per block: the search
- * hero with the emote conveyor behind it (R5-15 at Soft), Your follows once the
- * viewer shows their Twitch follows (11-01), Busiest now (who is hot; the
- * featured stream's card folded into it), the Top emotes row, the activity chart
- * and its bar card (when it spiked), Top moments today as a still list of 5 (the
- * carousel left on 11-25; the "Top today" peek under the hero left on 11-22),
- * Picking up now, then the full lists: the emote map (R5-13), Where chat is
- * (R5-22), Channels and one "How this is measured" disclosure, on the d3 grid
- * (one column on phones; from 1200 px Top moments today and Picking up now share
- * a row, and from 1536 px Picking up now runs down the side of the page).
+ * /analytics, the Hub: the tilted wall of live streams with the search box on it (1 Jan 2027, sides 2), then two
+ * columns. The live wire runs down the right and stays in view (Live wire 1); the left holds the page's boxes in
+ * reading order, one answer each: Your follows once the viewer shows their Twitch follows, Busiest now, the
+ * activity graph and its bar card, Emotes right now beside Where chat is, Channels, and the extension's demo.
+ * Under 1320 px it is one column, the wire right under the top.
+ *
+ * With the wire off (VITE_PUBLIC_HUB_WIRE) Top moments today and Picking up now list under the graph instead, and
+ * with the Emotes page off the emote map takes the strip's place. hub-wall.css lays all of it out.
  */
 import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
@@ -34,21 +31,24 @@ import { HubDataHealthBanner } from '../../ui/components/hub/HubDataHealthBanner
 import { hubPeople } from '../../ui/components/hub/hubPeople'
 import { hubActivityGrid, hubBucketMinutes } from '../../ui/components/hub/hubActivitySpModel'
 import { HubV5BarCard } from '../../ui/components/hub/v5/HubV5BarCard'
+import { getHubChartBridge, wireBarFor } from '../../lib/hubBucketSelection'
 import type { HubUrlWindow } from '../../lib/hubWindows'
 import { useLinkedBar } from '../../ui/components/hub/v5/hubBarLink'
 import { HubV5Busiest } from '../../ui/components/hub/v5/HubV5Busiest'
 import { HubV5PlatformSwitch } from '../../ui/components/hub/v5/HubV5PlatformSwitch'
 import { useHubPlatform } from '../../ui/components/hub/v5/useHubPlatform'
+import { LIVE_NOW_REFRESH_MS } from '../../../../packages/analytics-console/src/components/analytics/LiveNowTile.tsx'
 import { HubV5Channels } from '../../ui/components/hub/v5/HubV5Channels'
 import { HubV5EmoteMap } from '../../ui/components/hub/v5/HubV5EmoteMap'
 import { HubV5EmoteRow } from '../../ui/components/hub/v5/HubV5EmoteRow'
 import { HubV5EmoteStrip } from '../../ui/components/hub/v5/HubV5EmoteStrip'
-import { HubV5WireStage } from '../../ui/components/hub/v5/HubV5Wire'
+import { HubV5Wire } from '../../ui/components/hub/v5/HubV5Wire'
 import { useHubWireMarks } from '../../ui/components/hub/v5/HubV5WireMarks'
 import { HubV5Follows, HubV5FollowsButton } from '../../ui/components/hub/v5/HubV5Follows'
 import { HubV5Hero } from '../../ui/components/hub/v5/HubV5Hero'
 import { HubV5Icon } from '../../ui/components/hub/v5/HubV5Icon'
 import { climbOnScreen, HubV5PickingUp } from '../../ui/components/hub/v5/HubV5PickingUp'
+import { HubV5Promo } from '../../ui/components/hub/v5/HubV5Promo'
 import { HubV5Rack } from '../../ui/components/hub/v5/HubV5Rack'
 import { HubV5TopList, useTopToday } from '../../ui/components/hub/v5/HubV5TopMoments'
 import { HubV5BarInstall, HubV5DockSearch } from '../../ui/components/hub/v5/HubV5TopBar'
@@ -58,13 +58,13 @@ import { useHubV5BusiestMoments } from '../../ui/components/hub/v5/useHubV5Busie
 import { useHubV5LockWarmup } from '../../ui/components/hub/v5/useHubV5LockWarmup'
 import { HUB_BUSIEST_COUNT, hubCategoryArt, hubChatBasis, hubSavedAt, hubSavedClock, hubSearchEmotes, hubSearchGames, hubStaleAt, rankBusiest, screenerDown, whereChatIs } from '../../ui/components/hub/v5/hubV5Model'
 import { feedClimbing } from '../../ui/components/hub/v5/hubV5FeedModel'
-import { conveyorShares, conveyorSpikes, emoteMapData } from '../../ui/components/hub/v5/hubV5EmoteMapModel'
 import { useHashScrollHold } from '../../ui/RouteScrollManager'
 import { StreamerChatStats } from '../../ui/components/StreamerChatStats'
 import '../../ui/components/analytics/figma-analytics.css'
 import '../../ui/components/hub/d3/hub-d3-tokens.css'
 import '../../ui/components/hub/v5/hub-v5.css'
 import '../../ui/components/hub/v5/hub-parts.css'
+import '../../ui/components/hub/v5/hub-wall.css'
 
 const ACTIVITY_WINDOW_OPTIONS: HubActivityRangeOption[] = [
   { key: '30m', label: '30m' },
@@ -167,6 +167,7 @@ const EmoteStrip = memo(HubV5EmoteStrip)
 const EmoteMap = memo(HubV5EmoteMap)
 const Rack = memo(HubV5Rack)
 const Channels = memo(HubV5Channels)
+const Promo = memo(HubV5Promo)
 const FOLLOWS_BUTTON = <HubV5FollowsButton />
 const BAR_INSTALL = <HubV5BarInstall />
 const NO_SUGGESTIONS: [] = []
@@ -336,20 +337,6 @@ export default function AnalyticsHubV5Page() {
     const asOf = Date.parse(data.generatedAt)
     return { rows: feedClimbing(data), asOf: Number.isFinite(asOf) ? asOf : null }
   }, [hubAnswered, savedAt, data])
-  // The hero conveyor's colour and card (the Mix, 11-22): this answer's live emote spikes (none on a saved copy, whose
-  // spikes are no longer now) and the emote map's own shares, read from the points and grid the map reads.
-  const conveyorSpikesNow = useMemo(
-    () => (hubAnswered && savedAt == null ? conveyorSpikes(data.livePulseMoments, data.liveChannels, nowMs) : undefined),
-    [hubAnswered, savedAt, data.livePulseMoments, data.liveChannels, nowMs],
-  )
-  // one map while its spikes stay the same: the clock reads them again every 10 s
-  const spikesKey = conveyorSpikesNow && JSON.stringify([...conveyorSpikesNow])
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const conveyorSpikeMap = useMemo(() => conveyorSpikesNow, [spikesKey])
-  const conveyorShareMap = useMemo(
-    () => conveyorShares(emoteMapData(chartActivity.points, emoteBucketMinutes)),
-    [chartActivity.points, emoteBucketMinutes],
-  )
   // Top moments today stays in every state: the Moments list, a hub answer or a saved copy (never
   // totals only), waiting on any hub read under way, else unavailable. The list is read with each hub read, answered or not.
   // Under 10 hub rows, the busiest minutes in the locks' reads fill in (board 2A, 11-02).
@@ -362,14 +349,23 @@ export default function AnalyticsHubV5Page() {
     nowMs,
     busiest,
   })
-  // The live wire (VITE_PUBLIC_HUB_WIRE): the day's moments and Picking up on one ruler beside the chart, in place of
-  // Top moments today and Picking up now; with the Emotes page on too, "Emotes right now" takes the emote map's place.
-  // Off, the Hub is as shipped.
+  // The live wire (VITE_PUBLIC_HUB_WIRE): Picking up and the day's spikes down the right, in place of Top moments today
+  // and Picking up now; with the Emotes page on too, "Emotes right now" takes the emote map's place. Off, the older
+  // lists stand one under the other.
   const wireOn = hubWireEnabled()
   const stripOn = wireOn && emotesPageEnabled()
   const wireMarks = useHubWireMarks()
+  // a bar under the pointer lights the wire's rows from it
+  const lightWire = useCallback((startMs: number | null) => {
+    const bar = startMs == null ? null : wireBarFor(startMs, true)
+    wireMarks.store.set({ bar: bar ? { from: bar.t, to: bar.endT, newest: !getHubChartBridge()?.stepBar?.(bar.t, 1) } : null })
+  }, [wireMarks])
+  // the graph's own element, for the wire's "Big moment" line over it
+  const [graphEl, setGraphEl] = useState<HTMLDivElement | null>(null)
   // Channels marks a climbing channel only while the rail lists it, never beside Picking up's own picks (the wire
   // has no Climbing list, so none with it on)
+  // the channel rows' live pictures ask for a new one every 5 minutes, not on every tick
+  const picturesAt = nowMs - (nowMs % LIVE_NOW_REFRESH_MS)
   const climbMarks = wireOn ? NO_CLIMB_MARKS : climbOnScreen(top, climbing, nowMs)
   const avatars = useMemo(() => {
     const map = new Map<string, string>()
@@ -489,7 +485,6 @@ export default function AnalyticsHubV5Page() {
       return next
     }, { replace: true })
   }, [setSearchParams])
-  const widenWindow = useCallback(() => setWindow('24h'), [setWindow])
   const rangeControl = useMemo(
     () => ({ active: activityWindow, options: activityRangeOptions, onSelect: setWindow }),
     [activityWindow, activityRangeOptions, setWindow],
@@ -528,6 +523,7 @@ export default function AnalyticsHubV5Page() {
         minutesMissingNote={minutesMissingNote}
         extraLayers={wireOn ? wireMarks.layers : undefined}
         people={people}
+        onBarHover={wireOn ? lightWire : undefined}
         onBarSlot={setBarSlot}
       />
       {chartGaps > 0 ? (
@@ -569,13 +565,29 @@ export default function AnalyticsHubV5Page() {
           <HubBackendSourceBanner />
 
           <div ref={pageRef} className="hub-v5 hub-d3" data-hub-v5-page="" data-far-waits={farWaits ? '' : undefined} data-counts-down={countsDown ? '' : undefined} data-hub-wire={wireOn ? '' : undefined}>
-            <Hero live={data.liveChannels} platformSwitch={platformSwitch} points={data.activity.points} games={searchGames} emotes={searchEmotes} list={searchList} waiting={measurementsWaiting} spikes={conveyorSpikeMap} shares={conveyorShareMap} />
+            <Hero
+              live={data.liveChannels}
+              windowKey={lists.windowKey}
+              platformSwitch={platformSwitch}
+              games={searchGames}
+              emotes={searchEmotes}
+              list={searchList}
+              waiting={measurementsWaiting}
+              skip={wireOn ? top.up.up[0]?.login ?? null : null}
+            />
             {/* Without scripts the cards never fill, so the prerendered page names the tracked channels for readers and
                 crawlers that do not run them. React renders a noscript's children only on the server. */}
             <noscript>
               <p>Live measurements load when JavaScript is available. Coverage and freshness are shown with the data.</p>
               <StreamerChatStats browse={false} />
             </noscript>
+
+            <div className="hwl-lay">
+            {/* first in the reading order, as it is on a phone; the grid puts it down the right */}
+            {wireOn ? (
+              <HubV5Wire top={top} nowMs={nowMs} marks={wireMarks.store} graph={graphEl} />
+            ) : null}
+            <div className="hwl-mn">
 
             {/* The viewer's own live follows, on Busiest now's live list and rate (Show my Twitch follows, 11-01). */}
             <HubV5Follows
@@ -610,9 +622,7 @@ export default function AnalyticsHubV5Page() {
             {stripOn ? null : <EmoteRow emotes={data.topEmotes} windowMinutes={data.emoteIntel.windowMinutes} loading={measurementsWaiting} unavailable={measurementsUnavailable} />}
 
             {wireOn ? (
-              <HubV5WireStage top={top} nowMs={nowMs} marks={wireMarks.store} points={chartActivity.points} windowKey={activityWindow} onWider={widenWindow}>
-                {activityBlock}
-              </HubV5WireStage>
+              <div ref={setGraphEl} className="hw-graph">{activityBlock}</div>
             ) : activityBlock}
 
             {/* Mounted while the hub read runs, so its place is kept for the answer. */}
@@ -675,10 +685,12 @@ export default function AnalyticsHubV5Page() {
               game={game}
               onClearGame={clearGame}
               windowKey={answerWindow}
-              art={gameArt}
+              picturesAt={picturesAt}
               climbing={climbMarks}
               placeKey={visit}
             />
+
+            <Promo />
 
             <nav className="hp-guides" aria-label="Guides">
               <b>Guides</b>
@@ -691,6 +703,8 @@ export default function AnalyticsHubV5Page() {
               <summary><HubV5Icon name="right" />How this is measured</summary>
               <div className="hv5-dis-body" ref={setMeasuredBody} />
             </details>
+            </div>
+            </div>
           </div>
         </main>
       </AnalyticsFigmaShell>

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { normalizePublicHub, type HubLiveChannel } from '../src/lib/publicHub'
@@ -101,18 +101,17 @@ describe('a screener outage is not "no full 5-minute window" (HUB-3 fix, 10-30)'
     expect(container.textContent).not.toContain('unavailable right now')
   })
 
-  it('puts the reason on each Chat/min and vs own avg dash in Channels', () => {
+  it('puts the reason on each Chat/min dash in Channels', () => {
     const { container } = render(<MemoryRouter>
       <HubV5Channels live={live} poolSize={1000} game={null} onClearGame={() => {}} />
     </MemoryRouter>)
-    const cells = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] td.r:not(.c-emotes):not(.c-trend)`)].slice(1).map((td) => td.textContent)
-    expect(cells('xqc')).toEqual(['—chat counts unavailable right now', '—chat counts unavailable right now'])
-    expect(cells('hazlanz')).toEqual(['—viewers only', '—viewers only'])
-    // C1: Emotes/min shares Chat/min's 5-minute window, so it carries the same reason; Activity change comes from the
-    // minutes the reply has, not the screener, so it still shows.
-    const added = (login: string) => [...container.querySelectorAll(`tr[data-login="${login}"] :is(td.c-emotes, td.c-trend)`)].map((td) => td.textContent)
-    expect(added('xqc')).toEqual(['—chat counts unavailable right now', '▲ 171%activity up 171%'])
-    expect(added('hazlanz')).toEqual(['—viewers only', '—viewers only'])
+    const figure = (login: string, at: number) => container.querySelectorAll(`li[data-login="${login}"] .hp-ch-q > *`)[at]!.textContent
+    expect(figure('xqc', 1)).toBe('—chat counts unavailable right now')
+    expect(figure('hazlanz', 1)).toBe('—viewers only')
+    // Picking up comes from the minutes the reply has, not the screener, so it still shows.
+    fireEvent.click(screen.getByRole('button', { name: 'Picking up' }))
+    expect(figure('xqc', 0)).toBe('▲ 171%activity up 171%')
+    expect(figure('hazlanz', 0)).toBe('—viewers only')
     expect(container.textContent).not.toContain('no full 5 minutes yet')
   })
 })

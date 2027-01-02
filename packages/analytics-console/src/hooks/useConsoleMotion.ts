@@ -28,11 +28,16 @@ function subscribe(onChange: () => void): () => void {
   const mq = query()
   if (!mq) return () => {}
   mq.addEventListener('change', onChange)
-  return () => mq.removeEventListener('change', onChange)
+  window.addEventListener('sp:motion', onChange)
+  return () => {
+    mq.removeEventListener('change', onChange)
+    window.removeEventListener('sp:motion', onChange)
+  }
 }
 
 function getSnapshot(): boolean {
-  return query()?.matches ?? false
+  // the site's own Pause motion switch counts as the preference (same signal as the site's useMatchMedia)
+  return document.documentElement.hasAttribute('data-calm') || (query()?.matches ?? false)
 }
 
 /** Server render has no media query; assume motion is allowed. */

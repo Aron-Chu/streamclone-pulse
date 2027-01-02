@@ -314,9 +314,9 @@ describe('analytics routes and admin', () => {
     expect(await screen.findByRole('main', { name: /streampulse analytics/i })).toBeTruthy()
     expect(screen.getByTestId('pathname').textContent).toBe('/analytics')
     expect(document.querySelector('[data-analytics-build="command-center-cws-2026-07-22"]')).toBeTruthy()
-    // The hub's install card and the bar's button (which hides while the card shows).
+    // The hub's slim bar, its demo further down, and the top bar's button (which hides while the slim bar shows).
     const installs = screen.getAllByRole('link', { name: 'Add to Chrome' })
-    expect(installs.map((a) => a.getAttribute('data-cta')).sort()).toEqual(['chrome-install-analytics', 'chrome-install-hub-hero'])
+    expect(installs.map((a) => a.getAttribute('data-cta')).sort()).toEqual(['chrome-install-analytics', 'chrome-install-hub-demo', 'chrome-install-hub-hero'])
     for (const link of installs) assertSafeCwsLink(link)
     unmount()
 

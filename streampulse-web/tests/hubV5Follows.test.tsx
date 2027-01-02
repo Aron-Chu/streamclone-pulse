@@ -171,7 +171,8 @@ describe('Show my Twitch follows', () => {
     expect(within(row).getByRole('heading', { name: 'Your follows' })).toBeTruthy()
     expect([...row.querySelectorAll('[data-login]')].map((li) => li.getAttribute('data-login'))).toEqual(['xqc', 'cozy'])
     expect(row.querySelector('.hv5-fol-meta')?.textContent).toContain('2 of your 3 follows are live here · Forget')
-    expect(within(row).getByText('Live')).toBeTruthy()
+    // live is the rule, so nothing says so
+    expect(row.querySelector('.hv5-bzv-cue')).toBeNull()
     const [xqc, cozy] = within(row).getAllByRole('link')
     expect(xqc?.textContent).toContain('120 chat/min')
     expect(cozy?.textContent).toContain('4,321 viewers')

@@ -12,7 +12,7 @@
  *
  * Session layout v2 moves the series buttons onto the number cards. Under 610 px they had a row of their own, so that
  * layout reserves 32 px less there, and its thin trimmer has a 44 px track, 14 px over the 30 px one: 816, 796, 744,
- * 744, 736 and 836 px, and 888 px on desktop.
+ * 744, 736 and 836 px, and 888 px on desktop, where the site's sp-session-top.css follows the chart box's wider padding.
  *
  * A readout-styled loading line paints before the data; its text stays out of the spoken status.
  */

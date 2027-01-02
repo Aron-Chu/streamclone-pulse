@@ -20,8 +20,15 @@ export const RECAP_UNAVAILABLE_LINE = 'Recap unavailable.'
 
 const SKELETON_CARD = 'ssr-sk block rounded-lg border border-white/[0.07] bg-zinc-800/80 animate-pulse motion-reduce:animate-none'
 
-export function SessionMomentsLoading({ lateMs = MOMENTS_LATE_MS }: {
+/** The session layout v2 says over its Moments how they are ranked. */
+export function MomentsOrderLine() {
+  return <p className="ssr-ord">By chat a minute, opening and closing last.</p>
+}
+
+export function SessionMomentsLoading({ lateMs = MOMENTS_LATE_MS, orderLine = false }: {
   lateMs?: number
+  /** The loaded list opens with MomentsOrderLine: it is here too, so the cards land in their places. */
+  orderLine?: boolean
 }) {
   const [late, setLate] = useState(false)
   useEffect(() => {
@@ -31,6 +38,7 @@ export function SessionMomentsLoading({ lateMs = MOMENTS_LATE_MS }: {
   return (
     <section className="ssr ssr--rail" aria-label="Pulse moments recap" aria-busy="true" data-moments-loading>
       <div className="ssr-list">
+        {orderLine ? <MomentsOrderLine /> : null}
         <div className="ssr-reel" aria-hidden="true" data-console-skeleton="moments">
           <span className={`${SKELETON_CARD} ssr-sk--hero`} />
           <div className="ssr-reel-two">

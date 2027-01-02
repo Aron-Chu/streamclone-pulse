@@ -8,11 +8,16 @@ const figure = (value: number) => Math.round(value).toLocaleString('en-US')
  * The stream page's first figure (choices board, 31 Dec, 2A): when chat was busiest, what it used most, and the
  * replay from there. `onWatch` is there only when a moment card would offer Play too.
  */
-export function BusiestMinute({ minute, onWatch }: { minute: SessionBusiestMinute | null; onWatch?: () => void }) {
+export function BusiestMinute({ minute, onWatch, plain = false }: {
+  minute: SessionBusiestMinute | null
+  onWatch?: () => void
+  /** Over the minute's own picture (SessionTop): the words carry the emote, so its image is left out. */
+  plain?: boolean
+}) {
   const emote = minute?.emote ?? null
   return (
     <div className="ssl-busy" data-busiest-minute={minute ? minute.offsetSeconds : ''}>
-      {emote ? (
+      {emote && !plain ? (
         <ConsoleEmoteImg
           src={getEmoteImageUrl(emote)}
           name={emote.name}

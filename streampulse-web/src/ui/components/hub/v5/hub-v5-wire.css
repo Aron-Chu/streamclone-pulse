@@ -1,151 +1,122 @@
-/* The Hub's live wire and "Emotes right now" (VITE_PUBLIC_HUB_WIRE; BUILD-PLAN slices 3 and 4, mock f-hub.html).
-   Everything here is scoped to [data-hub-wire] on the page or to the wire's own classes, so with the flag off
-   nothing in this file applies. Hub tokens only; no text under 12 px; motion is transform and opacity, and none
-   under reduced motion. */
+/* The Hub's Live wire (VITE_PUBLIC_HUB_WIRE; Live wire 1, picked 1 Jan 2027) and its marks on the graph. hub-wall.css
+   has its box and its place on the page. Hub tokens only; no text under 12 px; motion is transform and opacity, and
+   none under reduced motion. Sizes follow --hwl-f, the Hub's text size. */
 
-/* ---------- the page grid with the flag on: the wire takes Top moments today's and Picking up now's places ---------- */
-.hub-v5.hub-d3[data-hub-wire] {
-  grid-template-areas: "mast" "fol" "busy" "emr" "act" "intv" "emo" "lock" "games" "chan" "guides" "meas";
-}
-@media (min-width: 720px) {
-  .hub-v5.hub-d3[data-hub-wire] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "mast mast" "fol fol" "busy busy" "emr emr" "act act" "intv intv" "emo games" "lock lock" "chan chan" "guides guides" "meas meas";
-  }
-}
-
-/* ---------- the stage: the graph, and the wire beside it from 1200 px (under it below that) ---------- */
-.hub-v5 .hw-stage {
-  grid-area: act;
-  margin-top: var(--hv5-between);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  --hw-rh: 56px;
-}
+/* the graph's box holds the 8 s line and the marks */
 .hub-v5 .hw-graph { position: relative; min-width: 0; }
-/* the stage already keeps the gap above */
-.hub-v5 .hw-graph .hv5-activity { margin-top: 0; }
-.hub-v5 .hw-wire {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  margin-top: 24px;
-  border-top: 1px solid var(--sp-line-strong);
+
+/* ---------- the column: in view from 1320 px while the page scrolls, its list scrolling inside with no bar ---------- */
+.hub-v5.hub-d3 .hw-wire { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; padding-bottom: 10px; }
+.hub-v5.hub-d3 .hw-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+/* as tall as the switch, so it stays level with "Busiest now" when the switch takes a line of its own */
+.hub-v5.hub-d3 .hw-head h2 { display: flex; align-items: center; min-height: 38px; white-space: nowrap; }
+.hub-v5.hub-d3 .hw-head .hw-seg { margin-left: auto; }
+.hub-v5.hub-d3[data-hub-v5-page] .hw-head .hw-seg button { padding: 0 10px; }
+.hub-v5.hub-d3 .hw-asof { margin: 6px 0 0; color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); line-height: 1.4; }
+.hub-v5.hub-d3 .hw-body { position: relative; flex: 1; min-height: 0; margin: 16px -10px 0; padding-bottom: 20px; }
+.hub-v5.hub-d3 .hw-body:focus { outline: none; }
+.hub-v5.hub-d3 .hw-wire :is(ol, h3, p) { margin: 0; padding: 0; list-style: none; }
+.hub-v5.hub-d3 .hw-wire h3 { margin: 0 10px 10px; color: var(--sp-text-2); font-size: var(--hwl-fm, 15px); font-weight: 600; line-height: 1.4; }
+.hub-v5.hub-d3 .hw-up + .hw-mo { margin-top: 26px; }
+@media (min-width: 1320px) {
+  /* the top bar is 56 px and stays; 16 px over and under the column. The box ends with its list, so a tall window shows no empty foot */
+  .hub-v5.hub-d3 .hw-wire { position: sticky; top: 72px; align-self: start; max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); padding-bottom: 0; overflow: hidden; }
+  .hub-v5.hub-d3 .hw-body { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; scroll-padding-block: 8px 80px; }
+  .hub-v5.hub-d3 .hw-body::-webkit-scrollbar { display: none; }
+  /* more below: its last lines fade out instead of stopping mid-row */
+  .hub-v5.hub-d3 .hw-body[data-more] { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 72px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 72px), transparent); }
 }
-@media (min-width: 1200px) {
-  .hub-v5 .hw-stage { grid-template-columns: minmax(0, 1fr) 372px; column-gap: 0; align-items: start; }
-  .hub-v5 .hw-wire { margin-top: 0; border-top: 0; border-left: 1px solid var(--sp-line); }
+/* under the top from 720 px to there: who is picking up beside the latest spikes, so the next box stays near */
+@media (min-width: 720px) and (max-width: 1319px) {
+  .hub-v5.hub-d3 .hw-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; padding-bottom: 0; }
+  .hub-v5.hub-d3 .hw-body > :is(.hw-wait, .hw-empty), .hub-v5.hub-d3 .hw-wire:not([data-filter="all"]) .hw-body > section { grid-column: 1 / -1; }
+  .hub-v5.hub-d3 .hw-up + .hw-mo { margin-top: 0; }
+  .hub-v5.hub-d3 .hw-wire:not([data-filter="all"]) ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  .hub-v5.hub-d3 .hw-wire[data-filter="pick"] .hw-ld { grid-column: 1 / -1; }
+  .hub-v5.hub-d3 .hw-wire[data-filter="pick"] .hw-ld > a { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+}
+@media (max-width: 719px) {
+  .hub-v5.hub-d3 .hw-list > li:nth-child(n+6) { display: none; }
 }
 
-/* ---------- the head ---------- */
-.hub-v5 .hw-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 52px; padding: 10px 16px 6px; }
-.hub-v5 .hw-head h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--sp-fs-title, 16px);
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  color: var(--sp-text-1);
-  white-space: nowrap;
-}
-.hub-v5 .hw-stale .hw-head .hv5-fd-dot { background: var(--sp-text-3); }
-.hub-v5 .hw-head .hw-seg { margin-left: auto; }
-.hub-v5 .hw-head .hw-seg button { height: 26px; padding: 0 8px; }
-/* the "as of" line, Pause at its end */
-.hub-v5 .hw-sub { display: flex; align-items: center; gap: 8px; padding: 0 10px 2px 16px; }
-.hub-v5 .hw-wire .hw-pause { flex: none; height: 26px; padding: 0 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.hub-v5 .hw-wire .hw-pause { margin-left: auto; }
-.hub-v5 .hw-wire .hw-pause[aria-pressed="true"] { color: var(--sp-text-1); box-shadow: inset 0 0 0 1px var(--sp-line-strong); }
-.hub-v5 .hw-asof { min-width: 0; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--sp-text-3); }
+/* ---------- the rows: each one a link ---------- */
+.hub-v5.hub-d3 .hw-wire li > a { color: var(--sp-text-1); text-decoration: none; }
+.hub-v5.hub-d3 .hw-wire :is(.hw-pk, .hw-sp) > a { display: grid; align-items: center; min-height: 60px; padding: 8px 10px; border-radius: 10px; box-sizing: border-box; }
+.hub-v5.hub-d3 .hw-wire :is(.hw-pk, .hw-sp):is(:hover, .hw-lit) > a { background: #1e1e22; }
+.hub-v5.hub-d3 .hw-wire li > a:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: -2px; border-radius: 10px; }
+.hub-v5.hub-d3 .hw-wire li:hover .hw-tx b { text-decoration: underline; text-underline-offset: 3px; }
+.hub-v5.hub-d3 .hw-tx { min-width: 0; line-height: 1.35; }
+.hub-v5.hub-d3 .hw-tx > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-v5.hub-d3 .hw-tx b { font-weight: 600; }
+.hub-v5.hub-d3 .hw-tx span { color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); }
+.hub-v5.hub-d3 .hw-em { display: block; flex: none; object-fit: contain; }
+.hub-v5.hub-d3 .hw-em[hidden] { display: none; }
 
-/* ---------- the rows ---------- */
-.hub-v5 .hw-list { flex: none; padding: 0 16px; list-style: none; overflow: hidden; }
-.hub-v5 .hw-row { position: relative; height: var(--hw-rh); }
-.hub-v5 .hw-row + .hw-row { border-top: 1px solid var(--sp-line); }
-.hub-v5 .hw-wire .hw-rowb {
-  position: relative;
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  column-gap: 12px;
-  align-content: center;
-  width: 100%;
-  height: 100%;
-  text-align: left;
-}
-.hub-v5 .hw-wire .hw-rowb::before {
-  content: "";
-  position: absolute;
-  inset: 3px -8px;
-  border-radius: 6px;
-  background: var(--sp-raised);
-  opacity: 0;
-}
-.hub-v5 .hw-wire .hw-rowb:is(:hover, :focus-visible)::before { opacity: 1; }
-.hub-v5 .hw-wire .hw-rowb:focus-visible { outline-offset: -2px; }
-.hub-v5 .hw-rowb > * { position: relative; }
-.hub-v5 .hw-av { grid-row: 1 / span 2; align-self: center; }
-.hub-v5 .hw-l1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 19px; }
-.hub-v5 .hw-l1 b { flex: 1; min-width: 0; overflow: hidden; color: var(--sp-text-1); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.hub-v5 .hw-when { flex: none; font-size: 12px; color: var(--sp-text-3); font-variant-numeric: tabular-nums; }
-.hub-v5 .hw-l2 { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--sp-text-2); white-space: nowrap; }
-.hub-v5 .hw-l2 .hw-emo, .hub-v5 .hw-big .hw-emo { flex: none; width: 18px; height: 18px; object-fit: contain; }
-.hub-v5 .hw-l2 .hv5-fd-sep { margin: 0; }
-.hub-v5 .hw-what { flex: none; }
-.hub-v5 .hw-x { color: var(--sp-text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
-.hub-v5 .hw-row[data-type="pick"] .hw-x { color: var(--hv5-chat); }
-.hub-v5 .hw-add { flex: none; font-variant-numeric: tabular-nums; }
-.hub-v5 .hw-game { min-width: 0; overflow: hidden; color: var(--sp-text-3); text-overflow: ellipsis; }
-/* a moment with no × after the wire's rows (call 27): its reason, whole, then its rate as Top moments writes it. The game gives way first, as it does on the other rows */
-.hub-v5 .hw-why { flex: none; }
-.hub-v5 .hw-rt { color: var(--sp-text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* who is furthest above its own usual chat, with its live picture */
+.hub-v5.hub-d3 .hw-ld > a { display: block; margin: 0 0 8px; border-radius: 12px; background: #1c1c20; overflow: hidden; }
+.hub-v5.hub-d3 .hw-wire .hw-ld:is(:hover, .hw-lit) > a { background: #232328; }
+.hub-v5.hub-d3 .hw-pic { display: block; aspect-ratio: 16 / 8; background: #0f0f11; }
+.hub-v5.hub-d3 .hw-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hub-v5.hub-d3 .hw-ld-bx { display: block; padding: 14px 16px 16px; }
+.hub-v5.hub-d3 .hw-ld-h { display: flex; align-items: center; gap: 12px; }
+.hub-v5.hub-d3 .hw-ld .hw-tx b { font-size: calc(var(--hwl-f) * 1.13); }
+.hub-v5.hub-d3 .hw-wire .hw-x { color: var(--hv5-emotes); font-weight: 700; }
+.hub-v5.hub-d3 .hw-ld .hw-x { display: block; margin-top: 12px; font-size: clamp(var(--hwl-f) * 1.5, var(--hwl-f) * 1.1 + .6vw, var(--hwl-f) * 2); letter-spacing: -.025em; line-height: 1.15; }
+.hub-v5.hub-d3 .hw-ld .hw-x small { color: var(--sp-text-1); font-size: var(--hwl-f); font-weight: 500; letter-spacing: 0; }
+.hub-v5.hub-d3 .hw-cm { display: block; margin-top: 3px; color: var(--sp-text-2); font-size: var(--hwl-f); line-height: 1.4; }
+.hub-v5.hub-d3 .hw-es { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; color: var(--sp-text-2); }
+.hub-v5.hub-d3 .hw-es > span { display: flex; align-items: center; gap: 7px; min-width: 0; }
+/* one line: the third emote shows where there is room for it */
+.hub-v5.hub-d3 .hw-ld .hw-es { height: 26px; margin-top: 12px; overflow: hidden; font-size: var(--hwl-fm, 15px); line-height: 1.3; white-space: nowrap; }
 
-/* a row that just arrived: a tint and a full hairline for 8 s, then it settles (static under reduced motion,
-   where the page takes it off after the same 8 s) */
-.hub-v5 .hw-row.hw-fresh .hw-rowb::after {
-  content: "";
-  position: absolute;
-  inset: 3px -8px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--hv5-accent) 7%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hv5-accent) 32%, transparent);
-  pointer-events: none;
-}
+/* the next three */
+.hub-v5.hub-d3 .hw-wire .hw-pk > a { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 13px; }
+.hub-v5.hub-d3 .hw-q { color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); line-height: 1.3; text-align: right; white-space: nowrap; }
+.hub-v5.hub-d3 .hw-q > * { display: block; }
+.hub-v5.hub-d3 .hw-q .hw-x { font-size: calc(var(--hwl-f) * 1.2); letter-spacing: -.02em; }
+
+/* the latest spikes: when, who, how big, and the emote that led */
+.hub-v5.hub-d3 .hw-wire .hw-sp > a { grid-template-columns: 4.1em auto minmax(0, 1fr) auto; column-gap: 12px; font-size: var(--hwl-f); }
+.hub-v5.hub-d3 .hw-sp time { color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); line-height: 1.25; white-space: nowrap; }
+.hub-v5.hub-d3 .hw-tx em { color: var(--hv5-chat); font-style: normal; font-weight: 700; }
+/* 1,000 chat a minute or more: its own card, with the three emotes that led */
+.hub-v5.hub-d3 .hw-wire .hw-loud > a { grid-template-columns: 4.1em auto minmax(0, 1fr); row-gap: 8px; margin: 6px 0; padding: 14px 10px; border-radius: 12px; background: #1c1c20; }
+.hub-v5.hub-d3 .hw-wire .hw-loud:is(:hover, .hw-lit) > a { background: #232328; }
+.hub-v5.hub-d3 .hw-loud .hw-tx span { color: var(--sp-text-1); font-size: var(--hwl-fl); white-space: normal; }
+.hub-v5.hub-d3 .hw-loud .hw-es { grid-column: 3; gap: 6px 14px; font-size: var(--hwl-fs, 14px); }
+/* new: a tint for 8 s */
+.hub-v5.hub-d3 .hw-wire .hw-fresh > a { background: #2c2744; }
 @media (prefers-reduced-motion: no-preference) {
-  .hub-v5 .hw-wire .hw-rowb::before { transition: opacity 140ms var(--sp-ease); }
-  .hub-v5 .hw-row.hw-fresh .hw-rowb::after { animation: hw-fresh 8s linear both; }
+  .hub-v5.hub-d3 .hw-wire .hw-fresh > a { background: none; animation: hw-fresh 8s ease-out; }
+  .hub-v5.hub-d3 .hw-wire .hw-fresh.hw-loud > a { background: #1c1c20; }
 }
-@keyframes hw-fresh { 0% { opacity: 0; } 4% { opacity: 1; } 86% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes hw-fresh { 0%, 70% { background-color: #2c2744; } }
+.hub-v5.hub-d3 .hw-all { display: inline-flex; align-items: center; min-height: 32px; margin: 10px 10px 0; font-size: var(--hwl-fm, 15px); font-weight: 600; }
 
-/* waiting, empty, the foot */
-.hub-v5 .hw-list.hw-wait li { height: var(--hw-rh); border-top: 1px solid var(--sp-line); }
-.hub-v5 .hw-list.hw-wait li:first-child { border-top: 0; }
-.hub-v5 .hw-list.hw-wait li::before {
-  content: "";
-  display: block;
-  width: 70%;
-  height: 12px;
-  margin-top: 16px;
-  margin-left: 40px;
-  border-radius: 4px;
-  background: var(--sp-raised);
+/* what came in while the list was held: it takes no room, so no row moves */
+.hub-v5.hub-d3 .hw-new-at { position: relative; z-index: 3; height: 0; }
+.hub-v5.hub-d3 .hw-wire .hw-new { position: absolute; top: 6px; right: 0; min-height: 38px; padding: 0 16px; border-radius: 999px; background: #f4f4f5; color: #111; font-size: var(--hwl-fm, 15px); font-weight: 650; }
+.hub-v5.hub-d3 .hw-wire .hw-new:hover { background: #fff; }
+
+/* waiting, and nothing to show */
+.hub-v5.hub-d3 .hw-wait { display: grid; gap: 8px; margin: 0 10px; }
+.hub-v5.hub-d3 .hw-wait i { display: block; height: 52px; border-radius: 10px; background: var(--sp-raised); }
+.hub-v5.hub-d3 .hw-wait .hw-wait-ld { height: auto; aspect-ratio: 16 / 13; margin-inline: -10px; border-radius: 12px; }
+@media (max-width: 719px) { .hub-v5.hub-d3 .hw-wait .hw-wait-ld { height: 313px; aspect-ratio: auto; } }
+@media (min-width: 720px) and (max-width: 1319px) {
+  /* as tall as the two columns it stands in for */
+  .hub-v5.hub-d3 .hw-wait { grid-template: repeat(8, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); gap: 8px 16px; height: 552px; }
+  .hub-v5.hub-d3 .hw-wait i { height: auto; }
+  .hub-v5.hub-d3 .hw-wait .hw-wait-ld { grid-row: 1 / -1; margin: 0; aspect-ratio: auto; }
 }
-.hub-v5 .hw-empty { padding: 18px 16px; font-size: 13px; color: var(--sp-text-3); }
-.hub-v5 .hw-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
-  padding: 9px 16px 12px;
-  border-top: 1px solid var(--sp-line);
-  font-size: 12px;
-  color: var(--sp-text-3);
+.hub-v5.hub-d3 .hw-wire .hw-empty { margin: 0 10px; color: var(--sp-text-2); font-size: var(--hwl-fm, 15px); line-height: 1.45; }
+@media (pointer: coarse) {
+  .hub-v5.hub-d3 .hw-wire .hw-new { min-height: 44px; }
+  .hub-v5.hub-d3 .hw-all { min-height: 44px; }
 }
-.hub-v5 .hw-foot .hv5-mo-all { font-size: 13px; }
-/* the foot's own padding takes the 44 px tap area, so it stays off the last row of the list */
-@media (pointer: coarse) { .hub-v5 .hw-foot .hv5-mo-all::after { inset: -9px 0 -17px; } }
+@media (max-width: 719px) {
+  .hub-v5.hub-d3 .hw-head .hw-seg { margin-left: 0; }
+}
 
 /* ---------- a big moment: one slim line over the top of the plot for 8 s ---------- */
 .hub-v5 .hw-big {
@@ -156,28 +127,26 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
+  height: 34px;
   max-width: calc(100% - 96px);
-  padding: 0 12px 0 8px;
+  margin: 0;
+  padding: 0 14px 0 10px;
   overflow: hidden;
-  border: 1px solid var(--sp-line-strong);
-  border-radius: 6px;
-  background: var(--sp-popover);
+  border: 0;
+  border-radius: 8px;
+  background: #2a2a2e;
   color: var(--sp-text-2);
   font: 400 13px var(--sp-font);
   white-space: nowrap;
   cursor: pointer;
 }
-.hub-v5 .hw-big:hover { background: var(--sp-raised); }
+.hub-v5 .hw-big:hover { background: #34343a; }
 .hub-v5 .hw-big-tx { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
 .hub-v5 .hw-big b { color: var(--sp-text-1); font-weight: 600; }
+.hub-v5 .hw-big .hw-x { color: var(--hv5-emotes); }
 .hub-v5 .hw-big .hv5-fd-sep { margin: 0; }
 @media (max-width: 719px) {
   .hub-v5 .hw-big .hw-opt { display: none; }
-  .hub-v5 .hw-head { padding-left: 14px; padding-right: 14px; }
-  .hub-v5 .hw-sub { padding-left: 14px; padding-right: 8px; }
-  .hub-v5 .hw-list { padding: 0 14px; }
-  .hub-v5 .hw-foot { padding: 9px 14px 12px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .hub-v5 .hw-big { animation: hw-big-in 260ms var(--sp-ease) both; }
@@ -246,77 +215,37 @@
 @keyframes hw-drop { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes hw-ring { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(2.4); opacity: 0; } }
 
-/* ---------- Emotes right now: the emote map's place once the map has its own page ---------- */
-.hub-v5 .hw-strip {
-  grid-area: emo;
-  margin-top: var(--hv5-between);
-  min-width: 0;
-  scroll-margin-top: 72px;
-  container: hwst / inline-size;
-}
-.hub-v5 .hw-strip .hv5-rh { flex-wrap: wrap; row-gap: 0; }
-.hub-v5 .hw-st-meta { color: var(--sp-text-3); font-size: 12px; font-weight: 500; white-space: nowrap; }
-/* ★A (board g-emotes): ranked like Where chat is beside it. The provider colours are the Emotes page's
-   (hub-v5-emotes-map.css), which the Hub does not load, on the bar, its key and the rows' swatches. */
-.hub-v5 .hw-strip [data-field="twitch"] { --fc: #3987e5; }
-.hub-v5 .hw-strip [data-field="seventv"] { --fc: #d95926; }
-.hub-v5 .hw-strip [data-field="bttv"] { --fc: #199e70; }
-.hub-v5 .hw-strip [data-field="ffz"] { --fc: #e3c75a; }
-.hub-v5 .hw-strip [data-field="other"] { --fc: #8b8b96; }
-.hub-v5 .hw-strip .hw-st-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); font-variant-numeric: tabular-nums; }
-.hub-v5 .hw-st-key li { display: inline-flex; align-items: center; gap: 6px; }
-.hub-v5 .hw-st-key li::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--fc); }
-.hub-v5 .hw-st-key b { color: var(--sp-text-2); font-weight: 500; }
-.hub-v5 .hw-strip .hw-st-seg { margin: 16px 0 4px; }
+/* ---------- Emotes right now: the emote map's place once the map has its own page. Twelve tiles, two rows of six
+   (sides 2, picked 1 Jan 2027); the box and its head are in hub-wall.css ---------- */
+.hub-v5 .hw-strip { display: flex; flex-direction: column; min-width: 0; scroll-margin-top: 72px; container: hwst / inline-size; }
+.hub-v5 .hw-st-meta { display: none; }
+@container hwst (min-width: 600px) { .hub-v5 .hw-st-meta { display: block; } }
+/* on a phone the switch and the link take a row of their own, from edge to edge */
+@container hwst (max-width: 419px) { .hub-v5.hub-d3 .hw-strip .hv5-rh .hv5-end { flex: 1 0 100%; justify-content: space-between; margin-left: 0; } }
 /* the switch is the hub's (.hv5-seg); its buttons get the hub's button reset here, which lists its sections by name */
-.hub-v5 .hw-strip .hw-st-seg button { margin: 0; padding: 0 10px; border: 0; background: none; font: inherit; font-weight: 500; letter-spacing: inherit; cursor: pointer; }
-.hub-v5 .hw-strip .hw-st-seg button[aria-pressed="true"] { background: var(--sp-raised); }
-/* eight rows; the list keeps eight rows' height (8 × 44 + 7 lines), so the switch never moves the foot */
-.hub-v5 .hw-strip .hw-st-rows { min-height: 359px; margin: 0; padding: 0; list-style: none; }
-/* Rising is a box holding its lists: the measured rises, then the emotes new to the top 10 under a thin label (call 38) */
-.hub-v5 .hw-strip .hw-st-rows ol { margin: 0; padding: 0; list-style: none; }
-.hub-v5 .hw-strip .hw-st-sub { margin: 0; padding: 10px 0 4px; color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); }
-.hub-v5 .hw-strip .hw-st-rows ol + .hw-st-sub { border-top: 1px solid var(--sp-line); }
-/* Where chat is beside the strip ends at its last line when it has one line to say (no games, unavailable, counts
-   down), not stretched to the strip's height (board call 28). With games it still fills its row, so the two footers
-   share a line (hub-v5.css section 5). */
-.hub-v5 .hw-strip ~ .hv5-games:has(> .hv5-none) { align-self: start; }
-.hub-v5 .hw-st-rows li + li { border-top: 1px solid var(--sp-line); }
-.hub-v5 .hw-strip .hw-st-r {
-  display: grid;
-  grid-template-columns: 18px 44px minmax(0, 1fr) auto 96px;
-  align-items: center;
-  column-gap: 12px;
-  height: 44px;
-  padding: 0 8px;
-  margin: 0 -8px;
-  border-radius: 4px;
-  color: var(--sp-text-1);
-  text-decoration: none;
-}
-.hub-v5 .hw-strip .hw-st-r:hover { background: var(--sp-panel); text-decoration: none; }
-.hub-v5 .hw-strip .hw-st-r:hover .hw-st-nm { text-decoration: underline; }
-.hub-v5 .hw-strip .hw-st-r:focus-visible { outline: 2px solid var(--sp-focus); outline-offset: -2px; }
-.hub-v5 .hw-st-rk { color: var(--sp-text-3); font: 500 12px/16px var(--sp-font); text-align: right; font-variant-numeric: tabular-nums; }
-/* a fixed box, so a picture loading never moves the row; a wide emote takes up to the box's width */
-.hub-v5 .hw-st-pw { display: flex; align-items: center; justify-content: center; width: 44px; height: 32px; }
-.hub-v5 .hw-st-pic { display: block; width: auto; height: 32px; max-width: 44px; object-fit: contain; }
-.hub-v5 .hw-st-ph { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; background: var(--sp-raised); color: var(--sp-text-3); font: 600 12px/1 var(--sp-font); }
-.hub-v5 .hw-st-nm { min-width: 0; overflow: hidden; font: 600 15px/20px var(--sp-font); text-overflow: ellipsis; white-space: nowrap; }
-.hub-v5 .hw-st-nm small { margin-left: 8px; color: var(--sp-text-3); font: 400 12px/16px var(--sp-font); }
-.hub-v5 .hw-st-v { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; font: 600 15px/20px var(--sp-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hub-v5 .hw-st-v .hv5-gr-sw { background: var(--fc); }
-.hub-v5 .hw-st-c { color: var(--sp-text-3); font: 500 13px/18px var(--sp-font); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.hub-v5 .hw-st-c.hw-st-up { color: var(--hv5-rise); font: 600 14px/18px var(--sp-font); }
-.hub-v5 .hw-st-wait { height: 480px; margin-top: 12px; border-radius: var(--sp-r); background: var(--sp-raised); }
-.hub-v5 .hw-strip .hw-st-q { margin-top: 8px; color: var(--sp-text-3); font-size: 12px; line-height: 16px; }
-.hub-v5 .hw-strip .hw-st-q.hw-st-none { min-height: 351px; }
-/* a phone: rank, picture, name and one figure (the share, or Rising's extra uses); the provider steps out */
-@container hwst (max-width: 420px) {
-  .hub-v5 .hw-strip .hw-st-r { grid-template-columns: 16px 36px minmax(0, 1fr) auto; column-gap: 10px; }
-  .hub-v5 .hw-st-pw { width: 36px; }
-  .hub-v5 .hw-st-pic { max-width: 36px; }
-  .hub-v5 .hw-st-nm small,
-  .hub-v5 .hw-st-rows[data-mode="top"] .hw-st-c,
-  .hub-v5 .hw-st-rows[data-mode="rise"] .hw-st-v { display: none; }
+.hub-v5 .hw-strip .hw-st-seg button { margin: 0; border: 0; background: none; letter-spacing: inherit; font-family: inherit; cursor: pointer; }
+/* Rising has at most six: three across, so the box keeps its two rows. The rows share what height Where chat is, beside
+   it, leaves over. */
+.hub-v5 .hw-strip .hw-st-rows { display: grid; flex: 1 1 auto; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(var(--st-h), 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.hub-v5 .hw-strip .hw-st-rows[data-mode="rise"] { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(var(--st-h), 1fr)); }
+.hub-v5 .hw-strip { --st-pic: clamp(56px, 3.6vw, 90px); --st-h: calc(var(--st-pic) + var(--hwl-f, 16px) * 2.53 + 44px); }
+.hub-v5 .hw-strip .hw-st-r { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 18px 10px 14px; border-radius: 8px; background: var(--sp-raised); color: var(--sp-text-1); line-height: 1.35; text-align: center; text-decoration: none; }
+.hub-v5 .hw-strip .hw-st-r:hover { background: #242428; text-decoration: none; }
+.hub-v5 .hw-strip .hw-st-r:hover .hw-st-nm { text-decoration: underline; text-underline-offset: 3px; }
+.hub-v5 .hw-strip .hw-st-r:focus-visible { outline: 2px solid var(--hv5-accent); outline-offset: 2px; }
+/* a fixed height, so a picture loading never moves the tile; a wide emote takes up to the tile's width */
+.hub-v5 .hw-st-pw { display: grid; flex: none; place-items: center; width: 100%; height: var(--st-pic); margin-bottom: 12px; }
+.hub-v5 .hw-st-pic { display: block; width: auto; height: var(--st-pic); max-width: 100%; object-fit: contain; }
+.hub-v5 .hw-st-ph { display: grid; place-items: center; width: var(--st-pic); height: var(--st-pic); border-radius: 8px; background: #2a2a2e; color: var(--sp-text-2); font-weight: 600; }
+.hub-v5 .hw-st-nm { max-width: 100%; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.hub-v5 .hw-st-c { color: var(--sp-text-2); font-size: var(--hwl-fs, 14px); font-variant-numeric: tabular-nums; }
+.hub-v5 .hw-st-c.hw-st-up { color: var(--hv5-emotes); font-weight: 600; }
+.hub-v5 .hw-st-c small { color: var(--sp-text-2); font-size: inherit; font-weight: 400; }
+/* what stands in for the tiles is as tall as they are */
+.hub-v5 .hw-st-wait { flex: 1 1 auto; min-height: calc(var(--st-h) * 2 + 12px); border-radius: 8px; background: var(--sp-raised); }
+.hub-v5 .hw-strip .hw-st-q { color: var(--sp-text-2); font-size: var(--hwl-fm, 15px); line-height: 1.5; }
+.hub-v5 .hw-strip .hw-st-q.hw-st-none { min-height: calc(var(--st-h) * 2 + 12px); }
+@container hwst (max-width: 559px) {
+  .hub-v5 .hw-strip .hw-st-rows[data-mode="top"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hub-v5 .hw-st-wait { min-height: calc(var(--st-h) * 4 + 36px); }
 }

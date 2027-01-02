@@ -42,17 +42,16 @@ const strip = (pts: HubActivityPoint[]) => render(<MemoryRouter><HubV5EmoteStrip
 afterEach(() => cleanup())
 
 describe('Emotes right now', () => {
-  it('shows each provider’s share of the hour’s uses, then the most used emotes ranked, linking to the Emotes page', () => {
+  it('shows the most used emotes with their uses this hour, each linking to the Emotes page', () => {
     strip(points(MIX))
-    expect(screen.getByText('Last hour · 3 emotes · % of counted uses')).toBeTruthy()
-    const key = screen.getByRole('list', { name: 'Uses by provider, last hour' })
-    // BTTV had no emote in a top 10: a dash on screen and words for a screen reader, never "0%" (data audit C7)
-    expect(within(key).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Twitch 60%', '7TV 15%', 'BTTV –none in a top 10', 'FFZ 25%'])
-    expect(within(key).getAllByRole('listitem')[2]!.querySelector('[aria-hidden="true"]')!.textContent).toBe('–')
+    expect(screen.getByText('Last hour')).toBeTruthy()
     const rows = screen.getByRole('list', { name: 'Most used, last hour' })
     const links = within(rows).getAllByRole('link')
     expect(links.map((a) => a.getAttribute('href'))).toEqual([href('Kappa'), href('monkaS'), href('KEKW')])
-    expect(links[0]!.textContent).toContain('1. Kappa, Twitch, 60% of counted uses, at least 600 counted uses in the last hour. Opens it on the Emotes page.')
+    expect(links.map((a) => a.querySelector('.hw-st-c')!.textContent)).toEqual(['600', '250', '150'])
+    expect(links[0]!.textContent).toContain('1. Kappa, Twitch, at least 600 counted uses in the last hour. Opens it on the Emotes page.')
+    // the providers' shares are on the Emotes page
+    expect(screen.getByRole('link', { name: 'All emotes' }).getAttribute('href')).toBe('/analytics/emotes')
     // what the counts leave out sits behind the header's (i), one press away
     const tip = screen.getByRole('button', { name: 'About these emotes' })
     fireEvent.click(tip)
@@ -72,20 +71,13 @@ describe('Emotes right now', () => {
     expect(rows[0]!.querySelector('.hw-st-up')!.textContent).toBe('+150')
   })
 
-  it('on Rising, puts the emotes new to the top 10 under a thin label after the measured rises, ranks running on (call 38)', () => {
-    const { container } = strip(points([...MIX, { name: 'Fresh', provider: 'seventv', before: 0, hour: 40 }]))
+  it('on Rising, puts the emotes new this hour after the measured rises and says they are new (call 38; sides 2, 1 Jan)', () => {
+    strip(points([...MIX, { name: 'Fresh', provider: 'seventv', before: 0, hour: 40 }]))
     fireEvent.click(screen.getByRole('button', { name: 'Rising' }))
-    const measured = within(screen.getByRole('list', { name: 'Rising in the last hour' })).getAllByRole('link')
-    expect(measured.map((a) => a.getAttribute('href'))).toEqual([href('monkaS')])
-    const fresh = screen.getByRole('list', { name: TREND_NEW_LABEL })
-    expect(fresh.getAttribute('start')).toBe('2')
-    const row = within(fresh).getByRole('link')
-    expect(row.querySelector('.hw-st-rk')!.textContent).toBe('2')
-    expect(row.querySelector('.hw-st-up')!.textContent).toBe('+400')
-    expect(row.textContent).toContain('2. Fresh, 7TV, at least 400 uses in the last hour, 400 uses this hour and none before it.')
-    // one box keeps the eight rows' height, so the switch never moves the foot
-    expect(container.querySelectorAll('[data-mode="rise"]')).toHaveLength(1)
-    expect(container.querySelector('[data-mode="rise"] > .hw-st-sub')!.textContent).toBe(TREND_NEW_LABEL)
+    const rows = within(screen.getByRole('list', { name: 'Rising in the last hour' })).getAllByRole('link')
+    expect(rows.map((a) => a.querySelector('.hw-st-nm')!.textContent)).toEqual(['monkaS', 'Fresh'])
+    expect(rows.map((a) => a.querySelector('.hw-st-up')!.textContent)).toEqual(['+150', '+400 new'])
+    expect(rows[1]!.textContent).toContain('2. Fresh, 7TV, at least 400 uses in the last hour, 400 uses this hour and none before it.')
   })
 
   it('with no hour to tell apart, ranks the window, says so, and offers no Rising', () => {
@@ -124,6 +116,6 @@ describe('the strip’s heading matches what it counts', () => {
     const days = points(MIX).map((p, i) => ({ ...p, t: T0 + i * 3 * 60 * 60_000 }))
     render(<MemoryRouter><HubV5EmoteStrip points={days} bucketMinutes={180} /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: 'Top emotes' })).toBeTruthy()
-    expect(screen.getByText('Last 5 days · 3 emotes · % of counted uses')).toBeTruthy()
+    expect(screen.getByText('Last 5 days')).toBeTruthy()
   })
 })

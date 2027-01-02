@@ -133,7 +133,8 @@ for (const zoom of [.8, 1, 1.25, 1.5, 2]) {
     await reset.click()
     await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', initial!)
     await expect(navigator.getByRole('status')).toContainText('240 of 240 6-minute intervals')
-    await expect(reset).toHaveAttribute('aria-disabled', 'true')
+    // the whole day shows again, so there is nothing to reset
+    await expect(reset).toHaveCount(0)
     await expect(plot).toHaveAttribute('data-selection', '')
     await controls.getByRole('button', { name: 'Zoom in', exact: true }).click()
     await expect(navigator).not.toHaveAttribute('data-hub-chart-navigator-window', initial!)

@@ -96,21 +96,20 @@ describe('Busiest now live pictures (mockup §5, 10-31)', () => {
     for (const name of ['loading', 'fetchpriority', 'crossorigin', 'referrerpolicy']) expect(names.indexOf(name)).toBeLessThan(names.indexOf('src'))
   })
 
-  it('has the small face in the caption from the start, so nothing moves when the picture is settled (Hub parts, 30 Dec)', async () => {
-    const face = (view: ReturnType<typeof busiest>) => view.container.querySelector('.hp-face img.hv5-bzv-av')?.getAttribute('src')
+  it('has a caption with no picture of its own: the name with its chat, then the game with who is watching (sides 2, 1 Jan)', async () => {
     const view = busiest(W1)
-    expect(face(view)).toBe(PROFILE_70)
+    const lines = () => [...view.container.querySelectorAll('.hp-cap > .hp-r')].map((r) => [...r.children].map((c) => c.textContent))
+    expect(lines()).toEqual([['xQc', '120 chat/min'], ['Just Chatting', '2.0× usual']])
+    expect(view.container.querySelector('.hp-cap img')).toBeNull()
     await load(view.pictures()[0]!)
-    expect(face(view)).toBe(PROFILE_70)
+    expect(lines()).toEqual([['xQc', '120 chat/min'], ['Just Chatting', '2.0× usual']])
     view.unmount()
-
-    const failed = busiest(W1)
-    fireEvent.error(failed.pictures()[0]!)
-    expect(face(failed)).toBe(PROFILE_70)
-    failed.unmount()
-
-    // no real profile picture: the initials, in the same place
-    expect(busiest(W1, W1, '').container.querySelector('.hp-face .hp-mono')!.textContent).toBe('XQ')
+    // not above its usual: who is watching instead
+    const [row] = live(W1)
+    const calm = { ...row!, screenerV1: { ...row!.screenerV1!, chat: { ...row!.screenerV1!.chat!, baselinePerMin: 120, multiplier: 1 } } } as HubLiveChannel
+    const even = render(<MemoryRouter><HubV5Busiest live={[calm]} nowMs={W1} /></MemoryRouter>)
+    expect(even.container.querySelector('.hp-w')!.textContent).toBe('1K watching')
+    expect(even.container.querySelector('.hp-cap em')).toBeNull()
   })
 
   it('asks for 640×360 at a pixel ratio of 2 or more', () => {
@@ -142,13 +141,13 @@ describe('Busiest now live pictures (mockup §5, 10-31)', () => {
     expect(onPicture).toHaveBeenCalledTimes(2)
   })
 
-  it('shows the picture once the check clears it, with the small face in the caption', async () => {
+  it('shows the picture once the check clears it, over the small face', async () => {
     const view = busiest(W1)
     const img = view.pictures()[0]!
     await load(img)
     expect(check.offline).toHaveBeenCalledWith(img)
     expect(view.shown()).toBe(img)
-    expect(view.container.querySelector('img.hv5-bzv-av')!.getAttribute('src')).toBe(PROFILE_70)
+    expect(view.container.querySelector('img.hv5-bzv-fa')!.getAttribute('src')).toBe(PROFILE_70)
     // The accessible name, from the hidden text: the visible parts are aria-hidden (WCAG 2.5.3).
     expect(screen.getByRole('link', { name: 'xQc, 120 chat messages per minute, Just Chatting, rank 1 of 1. Twitch’s live picture, can be a few minutes old.' })).toBe(view.tile())
   })
@@ -158,7 +157,7 @@ describe('Busiest now live pictures (mockup §5, 10-31)', () => {
     const view = busiest(W1)
     await load(view.pictures()[0]!)
     expect(view.pictures()).toEqual([])
-    expect(view.container.querySelector('img.hv5-bzv-av')).not.toBeNull()
+    expect(view.container.querySelector('img.hv5-bzv-fa')).not.toBeNull()
     expect(screen.getByRole('link', { name: /\. Profile picture\.$/ })).toBe(view.tile())
   })
 
@@ -175,33 +174,22 @@ describe('Busiest now live pictures (mockup §5, 10-31)', () => {
     expect(view.shown()).not.toBeNull()
   })
 
-  it('shows initials without a real profile picture, or when it fails', async () => {
+  it('shows initials under the picture without a real profile picture, or when it fails', async () => {
     const bare = busiest(W1, W1, '')
-    await load(bare.pictures()[0]!)
-    expect(bare.shown()).not.toBeNull()
-    expect(bare.container.querySelector('img.hv5-bzv-av')).toBeNull()
-    expect(bare.container.querySelector('.hp-face .hp-mono')).not.toBeNull()
+    expect(bare.container.querySelector('img.hv5-bzv-fa')).toBeNull()
+    expect(bare.container.querySelector('.hv5-bzv-fam')!.textContent).toBe('XQ')
     bare.unmount()
 
     const view = busiest(W1)
-    await load(view.pictures()[0]!)
-    const small = () => view.container.querySelector('img.hv5-bzv-av')
-    fireEvent.error(small()!)
-    expect(small()!.getAttribute('src')).toBe(PROFILE)
-    fireEvent.error(small()!)
-    expect(small()).toBeNull()
-    expect(view.container.querySelector('.hp-face .hp-mono')).not.toBeNull()
-  })
-
-  it('tries the small face again when the profile picture changes', async () => {
-    const view = busiest(W1)
-    await load(view.pictures()[0]!)
-    const small = () => view.container.querySelector('img.hv5-bzv-av')
-    fireEvent.error(small()!)
-    fireEvent.error(small()!)
-    expect(small()).toBeNull()
+    const face = () => view.container.querySelector('img.hv5-bzv-fa')
+    fireEvent.error(face()!)
+    expect(face()!.getAttribute('src')).toBe(PROFILE)
+    fireEvent.error(face()!)
+    expect(face()).toBeNull()
+    expect(view.container.querySelector('.hv5-bzv-fam')).not.toBeNull()
+    // a new profile picture is tried afresh
     view.rerender(<MemoryRouter><HubV5Busiest live={live(W1, NEW_PROFILE)} nowMs={W1} /></MemoryRouter>)
-    expect(small()!.getAttribute('src')).toBe(NEW_PROFILE_70)
+    expect(face()!.getAttribute('src')).toBe(NEW_PROFILE_70)
   })
 
   it('asks again only in the next 5 minutes, checking the next picture under the proven one so the swap never shows the face', async () => {
@@ -262,21 +250,20 @@ describe('Busiest now live pictures (mockup §5, 10-31)', () => {
 })
 
 describe('Busiest now’s first load keeps the room of what lands (F2, 11-19)', () => {
-  it('holds the (i) and a Live cue unseen, with nothing to press, then shows the real ones', () => {
+  it('holds the (i) unseen, with nothing to press, then shows the real one and no cue, since live is the rule', () => {
     const view = render(<MemoryRouter><HubV5Busiest live={[]} nowMs={W1} loading /></MemoryRouter>)
     const header = view.container.querySelector('#busiest header')!
     const held = [...header.querySelectorAll('[data-wait]')]
     // the pager's room keeps its own convention (.hv5-bzc-pg-wait)
-    expect(held.map((el) => el.className)).toEqual(['hub-tip', 'hv5-bzv-cue'])
+    expect(held.map((el) => el.className)).toEqual(['hub-tip'])
     for (const el of held) expect(el.getAttribute('aria-hidden')).toBe('true')
-    expect(held[1]!.textContent).toBe('Live')
     expect(header.querySelector('button')).toBeNull()
     expect(screen.queryByRole('button', { name: 'About Busiest now' })).toBeNull()
 
     view.rerender(<MemoryRouter><HubV5Busiest live={live(W1)} nowMs={W1} loading /></MemoryRouter>)
     expect(header.querySelector('[data-wait]')).toBeNull()
     expect(screen.getByRole('button', { name: 'About Busiest now' })).toBeTruthy()
-    expect(header.querySelector('.hv5-bzv-cue')!.textContent).toBe('Live')
+    expect(header.querySelector('.hv5-bzv-cue')).toBeNull()
   })
 
   it('holds nothing once the read is over', () => {
@@ -300,7 +287,7 @@ describe('Busiest now’s first load keeps the room of what lands (F2, 11-19)', 
     // before any tiles: the line alone, as shipped
     const view = render(at([], W1))
     expect(view.container.querySelector('[data-busiest-held]')).toBeNull()
-    expect(view.container.querySelector('.hv5-bzv-in > .hv5-bzv-none')).toBeTruthy()
+    expect(view.container.querySelector('.hv5-bzv-in .hv5-bzv-none')).toBeTruthy()
     view.rerender(at(live(W1), W1))
     expect(view.container.querySelector('.hv5-bzc-vp')).toBeTruthy()
     view.rerender(at([], W1 + MIN))

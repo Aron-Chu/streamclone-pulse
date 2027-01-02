@@ -1,0 +1,252 @@
+/* The stream page as picked on 1 Jan ("A and 2"; board artifacts/hub-materials-board-20270101, /board/search): soft
+   near-black boxes with no outlines on the Hub's wide frame, and a finished stream opens with the picture of its
+   busiest minute beside the name and the numbers (SessionTop.tsx). Loaded last: it restyles the session layout v2 only.
+   --ssv-f follows the window, so the words keep their share of a 2,560 px screen. */
+.figma-analytics .figma-analytics__frame:has(.hub-sec--session-v2) {
+  max-width: 2640px;
+  padding-inline: clamp(16px, 2.35vw, 60px);
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'] {
+  --ssv-p: #131315;
+  --ssv-r: 16px;
+  --ssv-f: clamp(15px, 13.1px + 0.195vw, 18px);
+  --ssv-fx: calc(var(--ssv-f) * 0.82);
+  --ssv-fs: calc(var(--ssv-f) * 0.87);
+  --ssv-fm: calc(var(--ssv-f) * 0.93);
+  --ssv-go: cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* whole pixels: each new size of text costs the browser time at the start */
+@supports (width: round(1.5px, 1px)) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] {
+    --ssv-f: round(clamp(15px, 13.1px + 0.195vw, 18px), 1px);
+    --ssv-fx: round(var(--ssv-f) * 0.82, 1px);
+    --ssv-fs: round(var(--ssv-f) * 0.87, 1px);
+    --ssv-fm: round(var(--ssv-f) * 0.93, 1px);
+  }
+}
+@media (max-width: 800px) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] { --ssv-r: 14px; }
+}
+
+/* ---------- the boxes ---------- */
+.sc-analytics-console .analytics-console[data-session-layout='v2'] :is(.ssp-sl, .sc-chart-root, [data-session-details-tabs]) {
+  border: 0;
+  border-radius: var(--ssv-r);
+  background: var(--ssv-p);
+  box-shadow: none;
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .sc-chart-root { padding: clamp(14px, 1.1vw, 28px); }
+@media (min-width: 1280px) {
+  /* the chart's place while it loads: its own height, so the boxes under it stay put */
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] [data-console-skeleton='chart'] { min-height: calc(860px + 2 * clamp(14px, 1.1vw, 28px)); }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .sc-chart-root { padding-bottom: calc(clamp(14px, 1.1vw, 28px) + var(--ssp-cpad, 0px)); }
+  .sc-analytics-console .analytics-console[data-session-layout='v2']:not([data-session-missing])[data-streams-visible='true'][data-chart-focused='false'] [data-analytics-console-grid].xl\:items-start {
+    grid-template-columns: clamp(290px, 16.5vw, 420px) minmax(0, 1fr) clamp(340px, 19.5vw, 500px);
+  }
+  .sc-analytics-console .analytics-console[data-session-layout='v2']:not([data-session-missing])[data-streams-visible='false'][data-chart-focused='false'] [data-analytics-console-grid].xl\:items-start {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 19.5vw, 500px);
+  }
+}
+
+/* ---------- the top ---------- */
+.sc-analytics-console .analytics-console[data-session-layout='v2'] header[data-session-header] { padding-bottom: 4px; border: 0; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] header[data-session-header] > .ssp-title { font-size: var(--ssv-f); line-height: 1.5; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] header[data-session-header] .ssp-act {
+  border: 0;
+  border-radius: 10px;
+  background: #1c1c1f;
+  font-size: var(--ssv-fs);
+  line-height: 1.3;
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'] header[data-session-header] .ssp-act:hover { background: #27272b; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] header[data-session-header] .ssp-act-focus[data-on] { background: #34343a; }
+/* the numbers row */
+.sc-analytics-console .analytics-console[data-session-layout='v2'][data-analytics-console-shell] .ssl-stats[data-session-stat-row] {
+  padding-block: clamp(4px, 0.5vw, 12px);
+  border: 0;
+  border-radius: var(--ssv-r);
+  background: var(--ssv-p);
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'][data-analytics-console-shell] .ssl-stats[data-session-stat-row] > :is(.sc-stat-card, .ssl-busy) { border: 0; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-busy-go { border-radius: 10px; font-size: var(--ssv-fm); font-weight: 600; }
+@media (min-width: 1000px) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] [data-session-stat-row] .sc-stat-card__value,
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-busy-v { height: auto; font-size: clamp(26px, 1.5vw, 38px); line-height: 1.2; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] [data-session-stat-row] .sc-stat-card__label,
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-busy-l { font-size: var(--ssv-fs); line-height: 1.4; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] [data-session-stat-row] .ssl-sub,
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-busy-s { min-height: 1.4em; font-size: var(--ssv-fx, 13px); line-height: 1.4; }
+}
+
+/* the picture leads: one box, the busiest minute's picture at its side and the name over the numbers */
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top[data-session-top='picture'] {
+  display: grid;
+  grid-template-columns: clamp(330px, 22vw, 560px) minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: var(--ssv-r);
+  background: var(--ssv-p);
+}
+.ssp-pic { position: relative; aspect-ratio: 16 / 9; width: 100%; min-height: 100%; overflow: hidden; background: #0c0c0d; }
+/* its own 16:9, filling the box from the middle: the box is taller than the picture at 1,440 px */
+.ssp-pic-img { position: absolute; top: 0; left: 50%; min-width: 100%; height: 100%; aspect-ratio: 16 / 9; translate: -50% 0; }
+.ssp-pic::after { content: ""; position: absolute; inset: 38% 0 0; background: linear-gradient(transparent, rgb(6 6 7 / 0.92) 62%); pointer-events: none; }
+/* where the pointer is between the pictures before and after: a short mark along the top edge */
+.ssp-pic-at { position: absolute; z-index: 1; top: 0; right: 0; left: 0; height: 3px; pointer-events: none; }
+.ssp-pic-at::before { content: ""; position: absolute; top: 0; left: -14px; width: 28px; height: 3px; border-radius: 0 0 3px 3px; background: #fff; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-pic > .ssl-busy {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 0;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 0 clamp(14px, 0.9vw, 22px) clamp(12px, 0.8vw, 20px);
+  border: 0;
+}
+.ssp-pic :is(.ssl-busy-l, .ssl-busy-s) { color: #e4e4e7; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top[data-session-top='picture'] > .ssp-top-in {
+  justify-content: space-between;
+  gap: clamp(12px, 1vw, 24px);
+  padding: clamp(16px, 1.2vw, 30px) clamp(16px, 1.4vw, 36px);
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'][data-analytics-console-shell] .ssp-top[data-session-top='picture'] .ssl-stats[data-session-stat-row] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 20px;
+  overflow: visible;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'][data-analytics-console-shell] .ssp-top[data-session-top='picture'] .ssl-stats[data-session-stat-row] > .sc-stat-card { padding-inline: 0; }
+/* the cards switch the graph's lines: with no padding of their own, the hover and the pressed ring sit just outside */
+.sc-analytics-console .analytics-console[data-session-layout='v2'][data-analytics-console-shell] .ssp-top[data-session-top='picture'] .ssl-stats[data-session-stat-row] > .ssl-card { border-radius: 4px; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'][data-analytics-console-shell] .ssp-top[data-session-top='picture'] .ssl-stats[data-session-stat-row] > .ssl-card:hover { background: #1b1b1e; box-shadow: 0 0 0 8px #1b1b1e; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'][data-analytics-console-shell] .ssp-top[data-session-top='picture'] .ssl-stats[data-session-stat-row] > .ssl-card[aria-pressed='true'] { box-shadow: 0 0 0 8px var(--ssv-p), 0 0 0 10px #5eead4; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top[data-session-top='picture'] .ssl-card:focus-visible { outline-offset: 6px; }
+@media (max-width: 800px) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top[data-session-top='picture'] { grid-template-columns: minmax(0, 1fr); }
+  .ssp-pic { min-height: 0; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top[data-session-top='picture'] > .ssp-top-in { gap: 14px; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top[data-session-top='picture'] header[data-session-header] { padding-bottom: 0; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'][data-analytics-console-shell] .ssp-top[data-session-top='picture'] .ssl-stats[data-session-stat-row] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'][data-analytics-console-shell] .ssp-top[data-session-top='picture'] .ssl-stats[data-session-stat-row] > .sc-stat-card { padding-block: 0; }
+}
+/* a name of a game sits on the meta line when it fits there */
+@media (min-width: 801px) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-meta > .mi:is([data-session-games], [data-session-games-slot]) { flex: 0 1 auto; }
+}
+/* Beside the picture the line wraps sooner than sp-session-page.css allows for (measured on a finished stream with one
+   game): two rows up to about 1,590 px, four below 680 px, five below 400 px. Hold them, or the numbers and the chart
+   drop 26 px when the line lands. Beside the picture the hold stays: a one-row line has the box's own slack under it. */
+@media (min-width: 801px) and (max-width: 1590px) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top[data-session-top='picture'] .ssp-meta-w { min-height: 50px; }
+}
+@media (max-width: 680px) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top[data-session-top='picture'] .ssp-meta-w:is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 98px; }
+}
+@media (max-width: 400px) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-top[data-session-top='picture'] .ssp-meta-w:is([data-session-meta-pending], [data-session-meta-settling]) { min-height: 124px; }
+}
+
+/* ---------- switches: the Hub's ---------- */
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssc .ssc-seg { isolation: isolate; gap: 2px; padding: 3px; border: 0; border-radius: 10px; background: #1c1c1f; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssc .ssc-seg button { height: 32px; padding: 0 13px; border-radius: 8px; font-size: var(--ssv-fx, 13px); }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssc .ssc-seg button::after { top: -6px; bottom: -6px; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssc .ssc-seg button[aria-pressed='true'] { background: none; box-shadow: none; color: #fff; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-tl-w { padding: 10px 10px 4px; border: 0; background: none; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-tl { isolation: isolate; gap: 2px; padding: 3px; border-radius: 10px; background: #1c1c1f; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-tl .ssp-tab {
+  position: relative;
+  min-height: 38px;
+  padding-block: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: #a1a1aa;
+  font-size: var(--ssv-fs);
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-tl .ssp-tab::after { content: ""; position: absolute; inset: -3px 0; } /* a 44 px target */
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-tl .ssp-tab:hover { color: #e4e4e7; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-tl .ssp-tab[aria-selected='true'] { background: none; box-shadow: none; color: #fff; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-tl-i { border: 0; }
+/* the chosen one's fill is its own layer, so it can slide there from the last one (useGlideFill).
+   The switch or the list is the layer it slides in, so it passes under every label on the way. */
+.sc-analytics-console .analytics-console[data-session-layout='v2'] :is(.ssc-seg button[aria-pressed='true'], .ssp-tab[aria-selected='true'])::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: #34343a;
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'] [data-session-emotes-on-chart] { border: 0; border-radius: 12px; background: #1c1c1f; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssc-ro { font-size: var(--ssv-fs); }
+
+/* ---------- streams: the cover at the side and one line of title, so twice as many fit ---------- */
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-sh { padding: 16px 20px 8px; border: 0; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-sl .ssl-sh .ssl-sh-t.ssl-sh-t { font-size: calc(var(--ssv-f) * 1.1); font-weight: 650; line-height: 1.3; color: #f4f4f5; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-sl .divide-y > * { border: 0; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row {
+  position: relative;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  gap: 2px 13px;
+  align-items: center;
+  margin: 0 8px;
+  padding: 11px 14px;
+  border-radius: 10px;
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row:hover { background: #1b1b1e; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row.ssl-row-on { background: none; box-shadow: none; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row.ssl-row-on::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: #1b2b2a; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-d { grid-area: 1 / 2; align-self: end; font-size: var(--ssv-fs); font-weight: 600; line-height: 1.4; color: #f4f4f5; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-pk { grid-area: 1 / 3; align-self: end; font-size: var(--ssv-fx, 13px); line-height: 1.45; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-t {
+  grid-area: 2 / 2 / 3 / 4;
+  align-self: start;
+  display: block;
+  font-size: var(--ssv-fx, 13px);
+  font-weight: 400;
+  line-height: 1.45;
+  color: #a1a1aa;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row:has(> .ssl-row-b) > .ssl-row-t { grid-column-end: 3; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-b { grid-area: 2 / 3; justify-self: end; line-height: 1; white-space: nowrap; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-g { position: relative; grid-area: 1 / 1 / 3 / 2; display: block; height: 56px; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-g [data-game-cover] { width: 100%; height: 100%; border-radius: 6px; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-note { grid-column: 2 / -1; }
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-sl-sc { isolation: isolate; padding-bottom: 8px; }
+@media (min-width: 1280px) and (max-width: 1800px) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row { grid-template-columns: 38px minmax(0, 1fr) auto; column-gap: 11px; padding-inline: 10px; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-d { font-size: 12.5px; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-pk { font-size: 12px; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-g { height: 51px; }
+}
+@media (max-width: 1279px) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row.ssl-row-more { display: none; }
+}
+
+/* ---------- Moments ---------- */
+.sc-analytics-console .analytics-console[data-session-layout='v2'] .ssr-reel { padding-inline: clamp(4px, 0.5vw, 12px); }
+.ssr-ord { margin: 0 0 10px; padding: 4px calc(clamp(4px, 0.5vw, 12px) + 2px) 0; font-size: var(--ssv-fx, 13px); line-height: 1.45; color: #a1a1aa; }
+
+/* ---------- movement: one thing leads, the minute's picture; everything else only answers the pointer ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-calm]) .ssp-pic-img { animation: ssp-pic-in 640ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row { transition: background-color 140ms ease; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-busy-go { transition: background-color 120ms ease; }
+  :root:not([data-calm]) .ssl-busy-go svg { transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+  :root:not([data-calm]) .ssl-busy-go:hover svg { transform: translateX(2px); }
+  :root:not([data-calm]) .ssl-busy-go:active svg { transform: translateX(2px) scale(0.88); transition-duration: 60ms; }
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-g { overflow: hidden; border-radius: 6px; }
+  :root:not([data-calm]) .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row-g img { transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1); }
+  :root:not([data-calm]) .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssl-row:hover .ssl-row-g img { transform: scale(1.07); }
+}
+@keyframes ssp-pic-in { from { opacity: 0; transform: scale(1.045); } }
+
+/* forced colors drop the fills that mark the chosen one; the outlines in the shared files still do */
+@media (forced-colors: active) {
+  .sc-analytics-console .analytics-console[data-session-layout='v2'] .ssp-tab[aria-selected='true']:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .ssp-pic::after { forced-color-adjust: none; }
+}

@@ -28,6 +28,13 @@ async function moveInto(page: Page, target: Locator) {
 
 const HUB_PLOT = '.figma-global-activity__hub-chart svg[data-bench-plot]'
 
+/** How to zoom, and the Scroll zoom switch, sit behind the navigator's (i). */
+async function openZoomInfo(navigator: Locator) {
+  const info = navigator.locator('[data-chart-navigator-info]')
+  if (await info.getAttribute('aria-expanded') !== 'true') await info.click()
+}
+
+// The small bar shows once the chart is zoomed, so on it the wheel zooms further.
 for (const surface of ['plot', 'navigator track'] as const) {
   test(`Scroll zoom is on by default and remembered, and wheel zooms the ${surface} without refetching or losing selection`, async ({ page }) => {
     await page.setViewportSize({ width: 986, height: 676 })
@@ -39,15 +46,20 @@ for (const surface of ['plot', 'navigator track'] as const) {
     await page.goto('/analytics')
     const plot = page.locator(HUB_PLOT)
     const navigator = page.getByRole('group', { name: 'Chart navigator', exact: true })
-    const scrollZoom = navigator.getByRole('button', { name: /^Scroll zoom/ })
+    const scrollZoom = navigator.locator('.hx-chart-navigator__scroll-toggle')
     const reset = navigator.getByRole('button', { name: 'Reset zoom', exact: true })
     const target = surface === 'plot' ? plot : navigator.locator('.hx-chart-navigator__track')
     await expect(navigator.getByRole('status')).toContainText('240 of 240 6-minute intervals')
     // Owner ask (2026-10-09): a plain wheel over the chart zooms by default.
     await expect(scrollZoom).toHaveAttribute('aria-pressed', 'true')
     await expect(scrollZoom).toHaveAttribute('title', 'Remembered in this browser')
-    await expect(navigator.getByRole('slider', { name: 'Chart view start' })).toBeVisible()
-    await expect(navigator.getByRole('slider', { name: 'Chart view end' })).toBeVisible()
+    await expect(scrollZoom).toBeHidden()
+    await openZoomInfo(navigator)
+    await expect(scrollZoom).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(scrollZoom).toBeHidden()
+    await expect(navigator.locator('.hx-chart-navigator__track')).toBeHidden()
+    await expect(reset).toHaveCount(0)
     const initial = (await navigator.getAttribute('data-hub-chart-navigator-window'))!
 
     // A bar click selects that bar on the plot (the shared hub bucket selection).
@@ -58,10 +70,18 @@ for (const surface of ['plot', 'navigator track'] as const) {
     // The page's own first reads (the hub, the usual line, each site's bars) can still be going out.
     await page.waitForLoadState('networkidle')
     const requestsBefore = dataRequests.length
-    await moveInto(page, target)
-    const zoomScrollY = await page.evaluate(() => window.scrollY)
-    await page.mouse.wheel(0, -100)
-    await expect(navigator).not.toHaveAttribute('data-hub-chart-navigator-window', initial)
+    const zoomIn = async () => {
+      if (surface === 'navigator track') await navigator.getByRole('button', { name: 'Zoom in', exact: true }).click()
+      const from = (await navigator.getAttribute('data-hub-chart-navigator-window'))!
+      await moveInto(page, target)
+      const y = await page.evaluate(() => window.scrollY)
+      await page.mouse.wheel(0, -100)
+      await expect(navigator).not.toHaveAttribute('data-hub-chart-navigator-window', from)
+      return y
+    }
+    const zoomScrollY = await zoomIn()
+    await expect(navigator.getByRole('slider', { name: 'Chart view start' })).toBeVisible()
+    await expect(navigator.getByRole('slider', { name: 'Chart view end' })).toBeVisible()
     expect(await page.evaluate(() => window.scrollY)).toBe(zoomScrollY)
     await expect(plot).toHaveAttribute('data-selection', '')
     expect(dataRequests.length).toBe(requestsBefore)
@@ -70,11 +90,10 @@ for (const surface of ['plot', 'navigator track'] as const) {
     await reset.click()
     await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', initial)
     await expect(scrollZoom).toHaveAttribute('aria-pressed', 'true')
-    await expect(reset).toHaveAttribute('aria-disabled', 'true')
+    await expect(reset).toHaveCount(0)
     await expect(plot).toHaveAttribute('data-selection', '')
 
-    await moveInto(page, target)
-    await page.mouse.wheel(0, -100)
+    await zoomIn()
     await expect(navigator).not.toHaveAttribute('data-hub-chart-navigator-window', initial)
     if (surface === 'plot') {
       // Escape on the plot releases the selected bar and leaves the zoom alone (the d3 design: the page owns Esc).
@@ -94,12 +113,13 @@ for (const surface of ['plot', 'navigator track'] as const) {
     expect(dataRequests.length).toBe(requestsBefore)
 
     // Off is remembered across a reload; then a plain wheel scrolls the page.
+    await openZoomInfo(navigator)
     await scrollZoom.click()
     await expect(scrollZoom).toHaveAttribute('aria-pressed', 'false')
     await page.reload()
     await expect(navigator.getByRole('status')).toContainText('240 of 240 6-minute intervals')
     await expect(scrollZoom).toHaveAttribute('aria-pressed', 'false')
-    await moveInto(page, target)
+    await moveInto(page, plot)
     const beforePageScroll = await page.evaluate(() => window.scrollY)
     await page.mouse.wheel(0, 150)
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(beforePageScroll)
@@ -116,7 +136,7 @@ test('Ctrl+wheel and Meta+wheel stay the browser zoom, on and off the hub chart'
   await page.goto('/analytics')
   const navigator = page.getByRole('group', { name: 'Chart navigator', exact: true })
   await expect(navigator.getByRole('status')).toContainText('240 of 240 6-minute intervals')
-  await expect(navigator.getByRole('button', { name: /^Scroll zoom/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(navigator.locator('.hx-chart-navigator__scroll-toggle')).toHaveAttribute('aria-pressed', 'true')
   const initial = (await navigator.getAttribute('data-hub-chart-navigator-window'))!
   // A cancellable DOM event shows who owns it without changing the browser's own zoom or the next test's viewport.
   const consumed = (selector: string, key: 'ctrlKey' | 'metaKey') => page.locator(selector).first().evaluate((element, modifier) => {
@@ -128,14 +148,20 @@ test('Ctrl+wheel and Meta+wheel stay the browser zoom, on and off the hub chart'
     element.dispatchEvent(event)
     return event.defaultPrevented
   }, key)
-  for (const selector of [HUB_PLOT, '.hx-chart-navigator__track']) {
-    expect(await consumed(selector, 'metaKey')).toBe(false)
-    await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', initial)
-  }
+  expect(await consumed(HUB_PLOT, 'metaKey')).toBe(false)
+  await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', initial)
   expect(await consumed('#busiest', 'ctrlKey')).toBe(false)
   await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', initial)
   expect(await consumed(HUB_PLOT, 'ctrlKey')).toBe(false)
   await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', initial)
+  // and over the small bar, which shows once the chart is zoomed
+  await navigator.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await expect(navigator.locator('.hx-chart-navigator__track')).toBeVisible()
+  const zoomed = (await navigator.getAttribute('data-hub-chart-navigator-window'))!
+  for (const key of ['metaKey', 'ctrlKey'] as const) {
+    expect(await consumed('.hx-chart-navigator__track', key)).toBe(false)
+    await expect(navigator).toHaveAttribute('data-hub-chart-navigator-window', zoomed)
+  }
 })
 
 test('on a phone the hub merges its chat bars so each stays readable', async ({ page }) => {
@@ -163,6 +189,16 @@ test('on a phone the hub merges its chat bars so each stays readable', async ({ 
 // no comparison, so the Top moments checks serve the first one an hour in, compared.
 const TOP_MOMENT: HubUxMockOptions = { withComparisons: true, momentOffsets: [3600, 3600] }
 
+/** Every row, and its numbers, stays inside the Channels box. */
+async function expectChannelsFit(page: Page) {
+  const rows = page.locator('#channels li[data-login]')
+  await expect(rows.first()).toBeVisible()
+  expect(await rows.evaluateAll(items => items.flatMap(item => {
+    const right = item.closest('#channels')!.getBoundingClientRect().right
+    return [item, ...item.querySelectorAll('.hp-ch-q')].every(el => el.getBoundingClientRect().right <= right + 1) ? [] : [item.textContent?.trim()]
+  }))).toEqual([])
+}
+
 const responsiveCases = [
   { width: 390, height: 800, zoom: 1 },
   { width: 768, height: 676, zoom: 1 },
@@ -174,7 +210,7 @@ const responsiveCases = [
 
 for (const { width, height, zoom } of responsiveCases) {
   const size = `${width}x${height}-zoom${zoom}`
-  test(`Top moments today, Picking up now and the Channels table fit at ${size}`, async ({ page }) => {
+  test(`Top moments today, Picking up now and the Channels list fit at ${size}`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await installHubUxMock(page, TOP_MOMENT)
     await page.goto('/analytics')
@@ -182,19 +218,16 @@ for (const { width, height, zoom } of responsiveCases) {
     if (wireOn) {
       // The live wire holds both lists: every row's words stay inside it, beside or under the graph.
       const wire = page.locator('#wire')
-      const wireRows = wire.locator('.hw-row')
+      const wireRows = wire.locator('[data-wire-id] > a')
       await expect(wireRows.first()).toBeVisible()
       await expect(page.locator('#top-moments, #latest')).toHaveCount(0)
       expect(await wireRows.evaluateAll(items => items.flatMap(item => {
         const panel = item.closest('#wire')!.getBoundingClientRect()
         const row = item.getBoundingClientRect()
-        // Its words, not its hover wash, which reaches 8 px into the panel's own padding.
-        const words = [...item.querySelectorAll('.hw-l1 > *, .hw-l2 > *')].every(word => word.getBoundingClientRect().right <= row.right + 1)
+        const words = [...item.querySelectorAll('*')].every(word => word.getBoundingClientRect().right <= row.right + 1)
         return row.left >= panel.left - 1 && row.right <= panel.right + 1 && words ? [] : [item.textContent?.trim()]
       }))).toEqual([])
-      const channelRows = page.locator('#channels table')
-      await expect(channelRows.locator('tbody tr').first()).toBeVisible()
-      expect(await channelRows.evaluate(el => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1)).toBe(true)
+      await expectChannelsFit(page)
       await assertNoPageOverflow(page)
       return
     }
@@ -215,9 +248,7 @@ for (const { width, height, zoom } of responsiveCases) {
       return value.right <= bounds.right + 1 && value.left >= bounds.left - 1 ? [] : [row.textContent?.trim()]
     }))).toEqual([])
     const channels = page.locator('#channels')
-    const table = channels.locator('table')
-    await expect(table.locator('tbody tr').first()).toBeVisible()
-    expect(await table.evaluate(el => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1)).toBe(true)
+    await expectChannelsFit(page)
     await assertNoPageOverflow(page)
     await saveProof(big, `hub-v5-top-moments-${size}`)
     await saveProof(latest, `hub-v5-picking-up-${size}`)
@@ -336,12 +367,12 @@ test('Top moments and Channels render while a legacy successful history reply aw
     const chart = page.locator('.figma-global-activity__hub-chart')
     await expect(chart.getByText('Loading measured activity…', { exact: true })).toBeVisible()
     await expect(chart.locator('.spc-bar')).toHaveCount(0)
-    const rows = page.locator(wireOn ? '#wire .hw-row' : '#top-moments .hv5-tm-list > .hv5-tm-it')
+    const rows = page.locator(wireOn ? '#wire [data-wire-id]' : '#top-moments .hv5-tm-list > .hv5-tm-it')
     await expect(rows.first()).toBeVisible()
     const momentsBefore = await rows.allTextContents()
     const count = page.locator('#channels [data-hv5-channel-count]')
     await expect(count).toHaveText('Showing 14 live')
-    await expect(page.locator('#channels tbody tr')).toHaveCount(14)
+    await expect(page.locator('#channels li[data-login]')).toHaveCount(14)
     releaseRepair()
     await expect(chart.getByText('Loading measured activity…', { exact: true })).toHaveCount(0)
     await expect(chart.locator('.spc-bar')).toHaveCount(30)

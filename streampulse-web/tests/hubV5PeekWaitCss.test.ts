@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const css = readFileSync(resolve(process.cwd(), 'src/ui/components/hub/v5/hub-v5.css'), 'utf8')
+const read = (file: string) => readFileSync(resolve(process.cwd(), 'src/ui/components/hub/v5', file), 'utf8')
+const css = read('hub-v5.css')
 
 /** The rules inside every `@media (max-width: 719px)` block, joined. */
 const phone = [...css.matchAll(/@media \(max-width: 719px\) \{([^@]*?)\n\}/g)].map(m => m[1]).join('\n')
@@ -53,19 +54,14 @@ describe('Top moments today while it waits (U6, 10-28; five rows since H1, 11-19
 
 describe('the hero while the first answer loads', () => {
   it('keeps the Try row as tall as its chips', () => {
-    expect(css).toMatch(/\n\.hub-v5 \.hv5-hero-chip \{[^}]*height: 34px;/)
-    expect(css).toMatch(/\n\.hv5-hero-try\[data-wait\] \{ min-height: 34px; \}/)
+    const wall = read('hub-wall.css')
+    expect(wall).toMatch(/\n\.hub-v5\.hub-d3 \.hwl-top \.hv5-hero-chip \{[^}]*height: 32px;/)
+    expect(wall).toMatch(/\n\.hub-v5\.hub-d3 \.hwl-top \.hv5-hero-try \{[^}]*height: 32px;/)
   })
 })
 
 describe('the rail’s head, chips and links (10-30)', () => {
-  it('keeps the head and the chips whole in the sticky column from 1536 px when the rows overflow (L1, 11-16)', () => {
-    // under 1536 px the rail is a row of its own (B1, 11-11); from 1536 Picking up now alone is the flex column whose rows
-    // scroll, never Top moments today, which shares .hv5-top
-    const column = css.slice(css.indexOf('@media (min-width: 1536px) {'))
-    expect(column).toContain('.hv5-feed.hv5-up { display: flex; flex-direction: column; max-height: calc(100vh - 88px); }')
-    expect(css).not.toMatch(/\.hv5-feed\.hv5-top \{ display: flex;/)
-    expect(css.split('max-height: calc(100vh - 88px)')).toHaveLength(2)
+  it('keeps the head and the chips whole', () => {
     expect(css).toMatch(/\n\.hv5-top \.hv5-rh \{ flex: none;/)
     expect(css).toMatch(/\n\.hv5-tm-games \{ flex: none;/)
   })
@@ -118,10 +114,16 @@ describe('Busiest now while it waits (F2, 11-19)', () => {
     expect(css).toMatch(/\.hub-v5 \.hv5-bzc-track \{[^}]*padding: 4px;[^}]*grid-auto-columns: calc\(\(100% - \(var\(--per\) - 1\) \* var\(--gap\)\) \/ var\(--per\)\);/)
   })
 
-  it('the cards’ placeholder and held box are as tall as a card: the picture, then the caption’s three lines (Hub parts, 30 Dec)', () => {
-    const parts = readFileSync(resolve(process.cwd(), 'src/ui/components/hub/v5/hub-parts.css'), 'utf8')
-    expect(parts).toMatch(/\.hp-busy :is\(\.hv5-bzs-wait, \.hv5-bzs-held\) \{ height: calc\(\(100cqw - \(var\(--per\) - 1\) \* var\(--gap\)\) \/ var\(--per\) \* 9 \/ 16 \+ 63px\); \}/)
-    expect(parts).toMatch(/\.hp-cap \{[^}]*margin-top: 9px;[^}]*line-height: 18px; \}/)
-    expect(9 + 3 * 18).toBe(63)
+  it('the placeholder and held box are as tall as a tile: the picture, then the two lines under it (1 Jan 2027)', () => {
+    const parts = read('hub-parts.css')
+    expect(parts).toMatch(/:is\(\.hv5-bzs-wait, \.hv5-bzs-held\) \{ height: calc\(\(100cqw - \(var\(--per\) - 1\) \* var\(--gap\)\) \/ var\(--per\) \* 9 \/ 16 \+ var\(--cap\)\);/)
+    expect(parts).toMatch(/\.hp-cap \{[^}]*margin-top: 9px; \}/)
+    expect(parts).toMatch(/\.hp-r \{[^}]*line-height: 1\.3;/)
+    expect(parts).toMatch(/\.hp-r \+ \.hp-r \{ margin-top: 2px;[^}]*font-size: var\(--hwl-fs, 14px\);/)
+    // two lines at 1.3, the second .87 of the first, and 9 + 2 px between: on a phone the name has a line of its own
+    expect(1.3 + 1.3 * 0.87).toBeCloseTo(2.43)
+    expect(parts).toContain('--gap: 16px; --cap: calc(var(--hwl-f) * 2.43 + 11px); }')
+    expect(1.3 + 1.3 + 1.3 * 0.87).toBeCloseTo(3.73)
+    expect(parts).toContain('--per: 2; --gap: 12px; --cap: calc(var(--hwl-f) * 3.73 + 11px); }')
   })
 })

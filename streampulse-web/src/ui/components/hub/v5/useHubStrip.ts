@@ -160,12 +160,13 @@ export function useHubStrip(N: number, order: string) {
   const onTrackKeyDown = (event: KeyboardEvent<HTMLOListElement>) => {
     const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('.hv5-bzc-c')
     if (!link || event.altKey || event.ctrlKey || event.metaKey) return
-    const links = [...(trackRef.current?.querySelectorAll<HTMLAnchorElement>('.hv5-bzc-c') ?? [])]
+    // a phone shows the first four of Busiest now: the keys stay among the tiles on screen
+    const links = [...(trackRef.current?.querySelectorAll<HTMLAnchorElement>('.hv5-bzc-c') ?? [])].filter((a) => a.checkVisibility?.() ?? true)
     const i = links.indexOf(link)
-    const j = event.key === 'ArrowRight' ? Math.min(N - 1, i + 1)
+    const j = event.key === 'ArrowRight' ? Math.min(links.length - 1, i + 1)
       : event.key === 'ArrowLeft' ? Math.max(0, i - 1)
         : event.key === 'Home' ? 0
-          : event.key === 'End' ? N - 1
+          : event.key === 'End' ? links.length - 1
             : null
     if (j == null) return
     event.preventDefault()

@@ -5,10 +5,8 @@
  * minutes ran at least 1.5× its own usual, strongest × first, with how many more
  * messages a minute beside it (hubV5FeedModel). Each row opens the stream page.
  *
- * Under 1536 px (desktop took the phone order, B1 11-11) the first 6 show and
- * "Show all N" opens the rest in place. From 1536 px it is the sticky column on
- * the right again (L1, 11-16, as on 11-08): the whole list is in it and scrolls
- * inside it, its bottom fading while more is below.
+ * It stands here only while Live wire is off. The first 6 show and "Show all N"
+ * opens the rest in place.
  *
  * H01 (11-13): once its data is over 15 minutes old (TOP_KEEP_MS), the old rows
  * go: in their place it says it
@@ -21,10 +19,9 @@
  * before), so the column still says what is heating up. Not on a saved copy,
  * and gone once the answer is older than LIVE lasts.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatLiftRatio } from '@streampulse/pulse-core'
-import { useMatchMedia } from '../../../hooks/useMatchMedia'
 import { HubToggletip } from '../d3/HubToggletip'
 import '../d3/hub-d3-tokens.css'
 import { HubV5Avatar } from './HubV5Avatar'
@@ -36,7 +33,7 @@ import { TOP_KEEP_MS } from './hubV5TopModel'
 
 const H_ID = 'hv5-up-h'
 const C_ID = 'hv5-up-climb-h'
-/** Rows under 1536 px before "Show all N". */
+/** Rows before "Show all N". */
 export const UP_FIRST = 6
 const SEP = <span className="hv5-fd-sep" aria-hidden="true">·</span>
 
@@ -121,18 +118,8 @@ export function HubV5PickingUp({ top, nowMs, climbing }: HubV5PickingUpProps) {
   const { up, upAsOf, upSaved, art } = top
   const rows = up.up
   const n = rows.length
-  // from 1536 px the whole list is in the right column (L1, 11-16)
-  const wide = useMatchMedia('(min-width: 1536px)')
   const [all, setAll] = useState(false)
-  const listed = wide || all ? rows : rows.slice(0, UP_FIRST)
-
-  // the list scrolls inside the column from 1536 px: its bottom fades only while more of it is below (hub-v5.css)
-  const bodyRef = useRef<HTMLDivElement>(null)
-  const [more, setMore] = useState(false)
-  const measureMore = useCallback(() => {
-    const body = bodyRef.current
-    setMore(!!body && body.scrollHeight - body.scrollTop - body.clientHeight > 1)
-  }, [])
+  const listed = all ? rows : rows.slice(0, UP_FIRST)
 
   const none = top.shown?.source === 'none'
   // older than LIVE lasts: it can't tell what is picking up now (S1, 11-13)
@@ -147,26 +134,10 @@ export function HubV5PickingUp({ top, nowMs, climbing }: HubV5PickingUpProps) {
   const climbAsOf = climbing?.asOf ?? null
   const climb = climbOnScreen(top, climbing, nowMs)
   const climbStale = climbAsOf != null && feedStale(climbAsOf, nowMs)
-  const climbListed = wide || all ? climb : climb.slice(0, UP_FIRST)
+  const climbListed = all ? climb : climb.slice(0, UP_FIRST)
   // "Show all N" counts whichever list is on screen
   const total = climb.length || n
   const hidden = total - (climb.length ? climbListed.length : listed.length)
-
-  // Measured only where the list scrolls inside the column (from 1536 px), and only when the body or what is in it
-  // changes size: a ResizeObserver reads after layout, where a layout effect on every render forced one (about
-  // 200 ms on a phone, S1 11-19). A new branch (loading, rows, a line) observes its new children.
-  const branch = waiting ? 'wait' : down ? `down${n}` : n ? 'rows' : 'none'
-  useEffect(() => {
-    const body = bodyRef.current
-    if (!wide || !body || typeof ResizeObserver === 'undefined') {
-      setMore(false)
-      return undefined
-    }
-    const observer = new ResizeObserver(measureMore)
-    observer.observe(body)
-    for (const child of Array.from(body.children)) observer.observe(child)
-    return () => observer.disconnect()
-  }, [measureMore, wide, branch, all])
 
   return (
     <aside
@@ -185,7 +156,7 @@ export function HubV5PickingUp({ top, nowMs, climbing }: HubV5PickingUpProps) {
           </span>
         ) : null}
       </div>
-      <div ref={bodyRef} className="hv5-tm-body" data-more={more ? '' : undefined} onScroll={measureMore}>
+      <div className="hv5-tm-body">
         {waiting ? (
           <>
             <ol className="hv5-tm-list hv5-tm-wait" aria-busy="true" aria-hidden="true">
@@ -221,7 +192,7 @@ export function HubV5PickingUp({ top, nowMs, climbing }: HubV5PickingUpProps) {
         ) : (
           <p className="hv5-tm-q">{none ? UP_UNAVAILABLE : saved ? upSavedNone(saved) : UP_NONE}</p>
         )}
-        {!old && (hidden > 0 || (all && !wide && total > UP_FIRST)) ? (
+        {!old && (hidden > 0 || (all && total > UP_FIRST)) ? (
           <div className="hv5-fd-more">
             <button className="hv5-qb" type="button" aria-expanded={all} onClick={() => setAll((v) => !v)}>
               {all ? 'Show fewer' : `Show all ${total}`}

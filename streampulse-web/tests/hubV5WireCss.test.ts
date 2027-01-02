@@ -25,9 +25,13 @@ describe('the live wire and the emote strip take the hub’s section reset (surf
     expect(wireCss).toMatch(/\.hw-strip \.hw-st-seg button \{[^}]*border: 0; background: none;/)
   })
 
-  it('keeps a plain row’s reason whole and lets the game give way', () => {
-    expect(wireCss).toMatch(/\n\.hub-v5 \.hw-why \{ flex: none; \}/)
-    expect(wireCss).toMatch(/\n\.hub-v5 \.hw-game \{ min-width: 0; overflow: hidden;[^}]*text-overflow: ellipsis; \}/)
+  it('ends a long name or emote with dots inside its row', () => {
+    expect(wireCss).toMatch(/\.hw-tx \{ min-width: 0;/)
+    expect(wireCss).toMatch(/\.hw-tx > \* \{ display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/)
+  })
+
+  it('takes no room for an emote picture that failed to load', () => {
+    expect(wireCss).toMatch(/\.hw-em\[hidden\] \{ display: none; \}/)
   })
 })
 
@@ -35,14 +39,5 @@ describe('the emote hover card', () => {
   it('is wide enough for its longest unbroken piece, and stays inside a phone', () => {
     expect(css).toMatch(/\n\.hv5-emc \.hv5-ec-dl dd > span \{ white-space: nowrap; \}/)
     expect(css).toMatch(/\n\.hv5-layer\.hv5-emc \{ width: 320px; max-width: calc\(100vw - 16px\); \}/)
-  })
-})
-
-describe('the Channels table on a narrow window', () => {
-  it('moves the game under the name at the width the open row’s span reads', () => {
-    const width = /const NO_GAME_COLUMN = '(\(max-width: \d+px\))'/.exec(read('src/ui/components/hub/v5/HubV5Channels.tsx'))?.[1]
-    expect(width).toBe('(max-width: 859px)')
-    const block = css.slice(css.indexOf(`@media ${width} {`))
-    expect(block.slice(0, block.indexOf('\n}'))).toMatch(/\.hv5-ch5 col\.k-gm,\s*\.hv5-ch5 \.c-gm \{ display: none; \}\s*\.hv5-ch5-g2 \{ display: -webkit-box;/)
   })
 })

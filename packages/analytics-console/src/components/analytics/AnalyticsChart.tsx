@@ -1623,6 +1623,7 @@ function AnalyticsChart({
             onSelectKey={zoomToGameKey}
             visibleRange={gamesVisibleRange}
             headerless
+            hideLone={sessionLayout === 'v2' && !isLive}
           />
         </div>
 

@@ -98,6 +98,8 @@ export interface GamesPlayedStripProps {
    * name and the run time (they were title-only and aria-hidden).
    */
   headerless?: boolean
+  /** One game from start to end: the page's header names it, so the strip steps aside (Aron, 1 Jan, "A and 2"). */
+  hideLone?: boolean
   /**
    * (fix, 10-30) GP-3: where the measured data ends (the newest minute's end).
    * A game the API runs past it gets an open run time ("2h 54m+") and says so.
@@ -386,6 +388,7 @@ export function GamesPlayedStrip({
   onSelectKey,
   visibleRange = null,
   headerless = false,
+  hideLone = false,
   dataEndSeconds = null,
 }: GamesPlayedStripProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -515,6 +518,9 @@ export function GamesPlayedStrip({
   // One game from start to end (its switch time is a minute or two off at most).
   const loneGame = gameSlots.length === 1
     && gameSlots[0]!.visibleEnd - gameSlots[0]!.visibleStart >= timelineRange.endOffset - timelineRange.startOffset - 120
+  // Minutes nobody measured at the start or the end cut the only game short here, and it is still the only game.
+  if (hideLone && gameSlots.length === 1
+    && gameSlots[0]!.visibleEnd - gameSlots[0]!.visibleStart >= (timelineRange.endOffset - timelineRange.startOffset) * 0.9) return null
   const displayedKey = activeKey ?? selectedKey
   const displayedSlot = displayedKey
     ? gameSlots.find(slot => gameSegmentKey(slot.segment) === displayedKey) ?? null

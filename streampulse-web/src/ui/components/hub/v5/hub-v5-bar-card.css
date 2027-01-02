@@ -5,7 +5,6 @@
  * would reach this panel after an in-app move from a session page to the hub.
  */
 .hub-v5 .hv5-bk {
-  grid-area: intv;
   position: relative;
   min-width: 0;
   container: hbk / inline-size;
@@ -14,7 +13,7 @@
 /* ---------- base (the page's resets do not reach the panel) ---------- */
 .hub-v5 .hv5-bk .hbk {
   --hbk-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --hbk-bg: #17171a;
+  --hbk-bg: var(--sp-raised);
   position: relative;
   box-sizing: border-box;
   display: flex;

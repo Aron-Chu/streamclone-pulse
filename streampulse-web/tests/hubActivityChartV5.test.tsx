@@ -124,8 +124,8 @@ describe('HubActivityChart: the d3 activity card on SpChart', () => {
   it('draws one graph: bars with a line over them, no second panel', () => {
     const { container } = draw24()
     expect(container.querySelector('.spc.spc--hub')).toBeTruthy()
-    expect((container.querySelector('.spc-plot') as HTMLElement).style.height).toBe('320px')
-    expect(container.querySelector('svg[data-bench-plot]')!.getAttribute('height')).toBe('320')
+    expect((container.querySelector('.spc-plot') as HTMLElement).style.height).toBe('440px')
+    expect(container.querySelector('svg[data-bench-plot]')!.getAttribute('height')).toBe('440')
   })
 
   it('keeps the line on something the bars do not already show', () => {
@@ -291,7 +291,7 @@ describe('HubActivityChart: the d3 activity card on SpChart', () => {
     // the box-only plot hook (wheel anchor, bridge bounds) has the exact plot box
     const plotBox = container.querySelector('[data-hub-plot-box]') as HTMLElement
     expect(plotBox.style.width).toBe(`${BOX_WIDTH - 68}px`)
-    expect(plotBox.style.height).toBe('320px')
+    expect(plotBox.style.height).toBe('440px')
     // the wheel-surface hook is the plot rows themselves, so it contains the plot's hit targets
     const surfaces = container.querySelectorAll('[data-hub-chart-wheel-surface]')
     expect(surfaces).toHaveLength(1)

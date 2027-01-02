@@ -15,14 +15,17 @@ const channels = (count: number): HubLiveChannel[] => Array.from({ length: count
 const list = (live: readonly HubLiveChannel[], game: string | null = null, placeKey?: string) => (
   <HubV5Channels live={live} poolSize={500} nowMs={Date.parse(hub.generatedAt)} game={game} onClearGame={() => {}} windowKey="24h" placeKey={placeKey} />
 )
-const logins = () => Array.from(document.querySelectorAll<HTMLTableRowElement>('tbody tr[data-login]')).map((tr) => tr.dataset.login)
+const logins = () => Array.from(document.querySelectorAll<HTMLElement>('.hp-ch > li[data-login]')).map((li) => li.dataset.login)
 const pager = () => screen.getByRole('navigation', { name: 'Channel pages' })
 const go = (name: string) => fireEvent.click(within(pager()).getByRole('button', { name }))
 const current = () => pager().querySelector('[aria-current="page"]')?.textContent
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
-describe('Channels: 25 rows a page with page numbers (small ideas board, 31 Dec, pick 6A)', () => {
+describe('Channels: 24 rows a page with page numbers (small ideas board, 31 Dec, pick 6A; sides 2, 1 Jan)', () => {
   Element.prototype.scrollIntoView = vi.fn()
 
   it('draws the ends, this page and its neighbours, and never a gap for one number', () => {
@@ -43,31 +46,41 @@ describe('Channels: 25 rows a page with page numbers (small ideas board, 31 Dec,
     }
   })
 
-  it('opens on the first 25, jumps ahead and goes back, from the heading over the rows', () => {
+  it('opens on the first 24, jumps ahead and goes back, from the heading over the rows', () => {
     render(<MemoryRouter>{list(channels(487))}</MemoryRouter>)
-    expect(logins()).toHaveLength(25)
-    expect(pager().textContent).toContain('1–25 of 487')
+    expect(logins()).toHaveLength(24)
+    expect(pager().textContent).toContain('1–24 of 487')
     expect(within(pager()).getByRole('button', { name: 'Previous page' }).getAttribute('aria-disabled')).toBe('true')
     go('Page 4')
-    expect(logins()[0]).toBe('channel76')
-    expect(pager().textContent).toContain('76–100 of 487')
+    expect(logins()[0]).toBe('channel73')
+    expect(pager().textContent).toContain('73–96 of 487')
     expect(current()).toBe('4')
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Channels' }))
-    expect(screen.getByText('Page 4 of 20').getAttribute('role')).toBe('status')
+    expect(screen.getByText('Page 4 of 21').getAttribute('role')).toBe('status')
     go('Previous page')
-    expect(logins()[0]).toBe('channel51')
-    go('Page 20')
-    expect(logins()).toHaveLength(12)
-    expect(pager().textContent).toContain('476–487 of 487')
+    expect(logins()[0]).toBe('channel49')
+    go('Page 21')
+    expect(logins()).toHaveLength(7)
+    expect(pager().textContent).toContain('481–487 of 487')
     go('Next page')
-    expect(current()).toBe('20')
+    expect(current()).toBe('21')
+  })
+
+  it('has shorter pages where the rows are in one column, and shorter again on a phone', () => {
+    const at = (width: number) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: width <= Number(/max-width: (\d+)px/.exec(q)?.[1] ?? 0), media: q, addEventListener() {}, removeEventListener() {} }))
+    for (const [width, rows] of [[1100, 24], [1099, 12], [720, 12], [719, 8]] as const) {
+      at(width)
+      render(<MemoryRouter>{list(channels(60))}</MemoryRouter>)
+      expect(logins(), `${width} px`).toHaveLength(rows)
+      cleanup()
+    }
   })
 
   it('has no page numbers for one page, and a sort, a filter or a game starts at the first page', () => {
     const live = channels(60)
     const { rerender } = render(<MemoryRouter>{list(live)}</MemoryRouter>)
     go('Page 3')
-    fireEvent.click(document.querySelector('[data-sort="viewers"]')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Most chat' }))
     expect(current()).toBe('1')
     go('Page 2')
     fireEvent.change(screen.getByRole('textbox', { name: 'Filter channels or games' }), { target: { value: 'channel1' } })
@@ -87,7 +100,7 @@ describe('Channels: 25 rows a page with page numbers (small ideas board, 31 Dec,
     expect(current()).toBe('3')
     rerender(<MemoryRouter>{list(channels(40))}</MemoryRouter>)
     expect(current()).toBe('2')
-    expect(logins()).toHaveLength(15)
+    expect(logins()).toHaveLength(16)
   })
 
   it('opens the same page again when the reader comes back from a stream', () => {

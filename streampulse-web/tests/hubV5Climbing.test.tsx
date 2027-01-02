@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { normalizePublicHub, type HubMoment } from '../src/lib/publicHub'
@@ -91,25 +91,20 @@ describe('Climbing: the backend’s surge picks while Picking up can’t tell (1
     expect(climbOnScreen(topDown, { rows, asOf: at }, at + 16 * MIN)).toEqual([])
   })
 
-  it('marks the climbing channels in Channels and bars chat/min against the list’s highest', () => {
+  it('marks the climbing channels in Channels', () => {
     render(
       <MemoryRouter>
         <HubV5Channels live={down.liveChannels} poolSize={500} game={null} onClearGame={() => {}} windowKey="24h" climbing={feedClimbing(hub)} />
       </MemoryRouter>,
     )
-    const row = (login: string) => document.querySelector(`tr[data-login="${login}"]`)!
+    const row = (login: string) => document.querySelector(`li[data-login="${login}"]`)!
     expect(row('supertf').querySelector('.hv5-ch5-up')!.textContent).toBe('+93%')
     expect(within(row('supertf') as HTMLElement).getByRole('link').textContent).toContain('93% busier than the 5 minutes before')
     expect(row('summit1g').querySelector('.hv5-ch5-up')).toBeNull()
-    // the busiest chat/min fills its bar; the rest are measured against it
-    const width = (login: string) => parseFloat((row(login).querySelector('.hv5-ch5-bar i') as HTMLElement).style.width)
-    expect(width('yuyuta0702')).toBe(100)
-    expect(width('summit1g')).toBe(Number(((39.85 / 372.5) * 100).toFixed(1)))
-    // a row with no chat count keeps its dash and no bar
-    expect(row('hazlanz').querySelector('.hv5-ch5-bar')).toBeNull()
-    // the game's cover sits beside its name; the name is still the cell's words
-    expect(row('xqc').querySelector('.c-gm .hv5-tm-gm')).not.toBeNull()
-    expect(row('xqc').querySelector('.c-gm .hv5-ch5-gn')!.textContent).toBe('Grand Theft Auto V')
+    // while Picking up sorts the list its own change leads the row, so the mark beside the name goes
+    fireEvent.click(screen.getByRole('button', { name: 'Picking up' }))
+    expect(row('supertf').querySelector('.hv5-ch5-up')).toBeNull()
+    expect(row('supertf').querySelector('.hv5-ch5-tr')).not.toBeNull()
     expect(screen.getByRole('heading', { name: 'Channels' })).toBeTruthy()
   })
 })

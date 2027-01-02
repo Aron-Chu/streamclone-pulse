@@ -141,8 +141,9 @@ async function sweepPoints(page: Page) {
       ['readout', '[data-hub-readout]', 5],
       ['plot', 'svg[data-bench-plot]', 6],
       ['axis', '[data-bench-axis]', 5],
-      ['track', '.hx-chart-navigator__track', 5],
-      ['controls', '.hx-chart-navigator__actions', 5],
+      // the zoom row edge to edge: on a phone its small bar shows only once zoomed
+      ['track', '[data-hub-chart-navigator]', 5],
+      ['controls', '.hx-chart-navigator__zoom-buttons', 5],
     ]
     const points: Array<{ row: string; x: number; y: number; inside: boolean }> = []
     for (const [row, rowSelector, count] of rows) {
@@ -392,13 +393,13 @@ test('plot, axis and navigator: bars from the base with one line over them, no p
     const surface = card.querySelector('[data-hub-plot-box]')!.getBoundingClientRect()
     const bars = Array.from(card.querySelectorAll('.spc-bar')).map((bar) => bar.getBoundingClientRect())
     const line = card.querySelector('.spc-line-overlay')!.getBoundingClientRect()
-    const rows = Object.fromEntries(['[data-bench-axis]', '.hx-chart-navigator__track-shell', '.hx-chart-navigator__actions'].map((selector) => {
-      const rect = card.querySelector(selector)!.getBoundingClientRect()
-      return [selector, { left: rect.left, right: rect.right }]
-    }))
+    // the time labels keep to the bars; the zoom row runs on under the scale at the right
+    const rows = [['[data-bench-axis]', surface], ['[data-hub-chart-navigator]', plot]].map(([selector, edge]) => {
+      const rect = card.querySelector(selector as string)!.getBoundingClientRect(), to = edge as DOMRect
+      return { selector: selector as string, left: rect.left - to.left, right: rect.right - to.right }
+    })
     return {
       plot: { top: plot.top, height: plot.height, left: plot.left },
-      surface: { left: surface.left, right: surface.right },
       barsBottom: Math.max(...bars.map((bar) => bar.bottom)),
       barCount: bars.length,
       line: { top: line.top, bottom: line.bottom },
@@ -406,16 +407,16 @@ test('plot, axis and navigator: bars from the base with one line over them, no p
       peakMarks: card.querySelectorAll('svg[data-bench-plot] [class*="peak"], svg[data-bench-plot] [class*="cap"]').length,
     }
   })
-  expect(Math.round(geometry.plot.height)).toBe(320)
+  expect(Math.round(geometry.plot.height)).toBe(340)
   expect(geometry.barCount).toBeGreaterThan(0)
   expect(geometry.peakMarks).toBe(0)
   // One plot: the line runs over the bars, inside it.
   expect(geometry.line.top).toBeGreaterThanOrEqual(geometry.plot.top - 1)
   expect(geometry.line.top).toBeLessThan(geometry.barsBottom)
   expect(geometry.line.bottom).toBeLessThanOrEqual(geometry.barsBottom + 1)
-  for (const [selector, row] of Object.entries(geometry.rows)) {
-    expect(Math.abs(row.left - geometry.surface.left), selector).toBeLessThanOrEqual(1)
-    expect(Math.abs(row.right - geometry.surface.right), selector).toBeLessThanOrEqual(1)
+  for (const row of geometry.rows) {
+    expect(Math.abs(row.left), row.selector).toBeLessThanOrEqual(1)
+    expect(Math.abs(row.right), row.selector).toBeLessThanOrEqual(1)
   }
   await expect(page.locator(`${NAVIGATOR}`)).toHaveAttribute('data-chart-navigator-variant', 'd3')
   // A bar aims for about 22 px, so a day draws as half hours: always whole served buckets.

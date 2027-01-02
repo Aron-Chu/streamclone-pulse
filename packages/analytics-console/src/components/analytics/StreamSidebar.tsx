@@ -13,6 +13,8 @@ import {
 import { count, displayStreamTitle, duration, formatDateDotTime, getLocalDateString } from '../../utils/consoleFormat.ts'
 import { CoreMinuteChartsNotice } from '../CoreMinuteChartsNotice.tsx'
 import { useEdgeFade } from '../../hooks/useSessionColumnFill.ts'
+import { useConsoleMotion } from '../../hooks/useConsoleMotion.ts'
+import { useGlideFill } from '../../hooks/useGlideFill.ts'
 import {
   SIDEBAR_GAME_COVER_LIMIT,
   sidebarCategoryIdsByName,
@@ -37,7 +39,7 @@ const GAME_COVER_H_PX = 27
  * no onError); only its _IGDB cover is real. Each cover loads with CORS, stays
  * hidden until checked, and a proven placeholder moves to the next candidate.
  */
-function StreamGameCover({ name, categoryId }: SidebarGame) {
+function StreamGameCover({ name, categoryId, sizedByCss = false }: SidebarGame & { sizedByCss?: boolean }) {
   const candidates = useMemo(
     () => (categoryId ? gameArtCandidates(undefined, categoryId).filter((url) => !isKnownGenericTwitchArtwork(url, categoryId)) : []),
     [categoryId],
@@ -45,12 +47,15 @@ function StreamGameCover({ name, categoryId }: SidebarGame) {
   const [failed, setFailed] = useState(0)
   const [checked, setChecked] = useState<string | null>(null)
   const src = candidates[failed]
-  const size = { width: GAME_COVER_W_PX, height: GAME_COVER_H_PX }
+  // the v2 row's one cover takes its size from the stylesheet (42 x 56, smaller in a narrow column)
+  const size = { width: sizedByCss ? 42 : GAME_COVER_W_PX, height: sizedByCss ? 56 : GAME_COVER_H_PX }
+  const box = sizedByCss ? undefined : size
   if (!src) {
     return (
       <span
         className="grid shrink-0 place-items-center overflow-hidden rounded-sm bg-white/10 text-xs font-bold leading-none tracking-tighter text-zinc-300"
-        style={size}
+        style={box}
+        aria-hidden="true"
         data-game-cover="initials"
       >
         {initialsForGame(name)}
@@ -69,7 +74,7 @@ function StreamGameCover({ name, categoryId }: SidebarGame) {
       referrerPolicy="no-referrer"
       crossOrigin="anonymous"
       className="block shrink-0 rounded-sm bg-white/10 object-cover"
-      style={checked === src ? size : { ...size, opacity: 0 }}
+      style={checked === src ? box : { ...box, opacity: 0 }}
       data-game-cover="art"
       onLoad={(event) => {
         const url = src
@@ -114,6 +119,21 @@ function StreamRowGames({ games }: { games: SidebarGame[] }) {
           +{more}
         </span>
       ) : null}
+    </span>
+  )
+}
+
+/**
+ * The v2 row's games: the first one's cover at the row's side (Aron, 1 Jan, "A and 2"). Every game stays in the row's
+ * name for screen readers and in the cover's hover title, and only the one cover is asked for.
+ */
+function StreamRowCover({ games }: { games: SidebarGame[] }) {
+  const first = games[0]
+  if (!first) return <span className="ssl-row-g" aria-hidden="true" />
+  return (
+    <span className="ssl-row-g" title={`Games played: ${games.map((game) => game.name).join(' · ')}`} data-stream-games>
+      <span className="sr-only">{`, games played: ${games.map((game) => game.name).join(', ')}`}</span>
+      <StreamGameCover key={`${first.name}:${first.categoryId ?? ''}`} {...first} sizedByCss />
     </span>
   )
 }
@@ -211,6 +231,8 @@ export function StreamSidebar({
     scrollerRef.current = el
     fadeRef(el)
   }
+  const { motionEnabled } = useConsoleMotion()
+  useGlideFill(scrollerRef, '.ssl-row-on', motionEnabled)
   const hasActiveRow = !isLiveView && Boolean(activeID)
   // The current stream's row starts in view when the list scrolls (from 1280 px
   // every row shows in a capped box): centred when it was out of view, clear of
@@ -287,17 +309,13 @@ export function StreamSidebar({
           {peakText !== '-' ? (
             <span className="ssl-row-pk" title="Peak viewers"><span className="sr-only">, </span>peak <b>{peakText}</b></span>
           ) : <span aria-hidden="true" />}
-          {/* clamped to three lines by CSS only: the whole title stays in the row's name and its hover */}
+          {/* clamped to one line by CSS only: the whole title stays in the row's name and its hover */}
           <span className="ssl-row-t" title={streamTitle} data-stream-row-title>
             <span className="sr-only">, </span>
             {streamTitle}
           </span>
-          {games.length || rowBadge ? (
-            <span className="ssl-row-g">
-              {games.length ? <StreamRowGames games={games} /> : null}
-              {rowBadge}
-            </span>
-          ) : null}
+          {rowBadge ? <span className="ssl-row-b">{rowBadge}</span> : null}
+          <StreamRowCover games={games} />
           {isActive && activeMinutesUnavailable ? (
             <span className="ssl-row-note">No minute chart for this stream. Try refresh, or pick another.</span>
           ) : null}

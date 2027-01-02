@@ -10,8 +10,6 @@ import {
   animatedFlagsFromKey,
   animatedFlagsKey,
   clampMapView,
-  conveyorEmotes,
-  conveyorRng,
   emoteAxisTicks,
   burstPinLabels,
   emoteBarWords,
@@ -224,7 +222,11 @@ describe('squarify', () => {
   })
 
   it('lays the same rects as the one-pass squarify it replaced', () => {
-    const rnd = conveyorRng(7)
+    let seed = 7
+    const rnd = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed / 4294967296
+    }
     for (let n = 1; n <= 120; n += 17) {
       const raw = Array.from({ length: n }, () => 1 + rnd() * 40).sort((a, b) => b - a)
       const scale = (640 * 360) / raw.reduce((s, x) => s + x, 0)
@@ -919,32 +921,6 @@ describe('nearestTile', () => {
     expect(nearestTile(tiles, tl, 0, 1)).toBe(bl)
     expect(nearestTile(tiles, tl, -1, 0)).toBeNull()
     expect(nearestTile(tiles, br, 0, -1)).toBe(tr)
-  })
-})
-
-describe('the conveyor', () => {
-  it('takes the most used emotes with a picture, weighted uses^0.6', () => {
-    const pts = [
-      point(0, 6, [em('EmA', 'twitch', 30), em('EmB', 'twitch', 10), { name: 'NoPic', provider: 'twitch', count: 99 }]),
-      point(1, 6, [em('EmA', 'twitch', 34), em('EmC', 'bttv', 50)]),
-      point(2, 6, [em('EmB', 'twitch', 999)], { bucketComplete: false }),
-    ]
-    const list = conveyorEmotes(pts)
-    expect(list.map((e) => e.url)).toEqual(['https://img.test/twitch/EmA.png', 'https://img.test/bttv/EmC.png', 'https://img.test/twitch/EmB.png'])
-    expect(list[0]!.w).toBeCloseTo(64 ** 0.6)
-    expect(conveyorEmotes(pts, 2)).toHaveLength(2)
-  })
-
-  it('lands the same way on every load', () => {
-    const a = conveyorRng(825)
-    const b = conveyorRng(825)
-    const xs = Array.from({ length: 20 }, () => a())
-    expect(Array.from({ length: 20 }, () => b())).toEqual(xs)
-    for (const v of xs) {
-      expect(v).toBeGreaterThanOrEqual(0)
-      expect(v).toBeLessThan(1)
-    }
-    expect(conveyorRng(0)()).toBe(conveyorRng(1)())
   })
 })
 

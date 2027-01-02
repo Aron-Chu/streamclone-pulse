@@ -197,6 +197,8 @@ export interface TopToday {
   avatars: ReadonlyMap<string, string>
   /** Box art by game name, for Picking up. */
   art: ReadonlyMap<string, string>
+  /** This answer's own moments, whatever list is shown; none on a saved copy. */
+  latest?: readonly TopRowData[]
   /** Rows that arrived in the last refresh of the same list: a quiet 'New' tag until the next one (R1, 11-13). */
   fresh?: ReadonlySet<string>
 }
@@ -205,6 +207,7 @@ export interface TopToday {
 export const UP_KEEP_MS = 3 * 60_000
 const NO_UP: FeedUp = { up: [], upWindow: '' }
 const NO_FRESH: ReadonlySet<string> = new Set()
+const NO_ROWS: readonly TopRowData[] = []
 
 /** The rail's state, shared by the rail and the phone peek (see the top of this file). */
 const NO_MOMENTS: readonly HubLivePulseMoment[] = []
@@ -221,13 +224,14 @@ export function useTopToday({ hub, savedAt, reading, attempt, nowMs, busiest = N
   const read = useTopRead(feed, attempt, game?.id ?? null, onGone)
   // the day's rows the hub sent before, kept in this browser
   const [kept, setKept] = useState(readTopDay)
+  const latestRows = useMemo(() => (hub ? hubTopRows(hub) : []), [hub])
   const hubRows = useMemo(() => {
     if (!hub) return []
     const live = new Set(savedAt != null ? [] : hub.liveChannels.map((c) => c.login.toLowerCase()))
-    const rows = hubTopRows(hub)
+    const rows = latestRows
     // a saved copy's streams may have ended since: none of its rows says live now
     return topDayRows(kept, savedAt != null ? rows.map((r) => ({ ...r, live: false })) : rows, live, savedAt ?? Date.parse(hub.generatedAt))
-  }, [hub, savedAt, kept])
+  }, [hub, savedAt, kept, latestRows])
   useEffect(() => {
     if (hub && savedAt == null && hubRows.length) {
       writeTopDay(hubRows)
@@ -328,6 +332,7 @@ export function useTopToday({ hub, savedAt, reading, attempt, nowMs, busiest = N
   return {
     shown, hold,
     chips: feed && read != null, game, games, pickGame, open, setOpen: setOpenState, up, upAsOf, upSaved: savedAt != null, upDown, avatars, art, fresh,
+    latest: savedAt == null ? latestRows : NO_ROWS,
   }
 }
 

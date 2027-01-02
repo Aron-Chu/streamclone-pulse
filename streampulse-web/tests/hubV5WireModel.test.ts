@@ -1,214 +1,175 @@
 /**
- * The live wire's model (VITE_PUBLIC_HUB_WIRE): one list of the day's moments and the channels picking up, newest
- * first, each with its × of the channel's own usual; what lands as an arrival and how.
+ * The live wire's model (VITE_PUBLIC_HUB_WIRE; Live wire 1, 1 Jan 2027): the channels picking up, the latest spikes
+ * from the hub's answer and the day's list, one row per burst, and how a new one lands.
  */
 import { describe, expect, it } from 'vitest'
 import type { FeedUpRow } from '../src/ui/components/hub/v5/hubV5FeedModel'
 import type { TopRowData } from '../src/ui/components/hub/v5/hubV5TopModel'
 import {
-  WIRE_ALL_PICKS,
-  wireArrivals,
-  wireAria,
-  wireAsOf,
-  wireCount,
-  wireCountAt,
-  wireEmpty,
-  wireFiltered,
-  wireLead,
-  wireLevel,
   WIRE_FILL_TO,
-  wireNewCount,
-  wireOlderAria,
-  wireOlderRows,
-  wirePicksLeft,
-  wireRows,
-  wireWhen,
+  WIRE_LOUD,
+  WIRE_SPIKE_MIN,
+  WIRE_SPIKES,
+  wireAgainst,
+  wireAsOf,
+  wireBigAria,
+  wireClock,
+  wireCountAt,
+  wireLead,
+  wireLeadEmotes,
+  wireLevel,
+  wireLoud,
+  wireNew,
+  wirePickAria,
+  wirePicks,
+  wireSaid,
+  wireSpikeAria,
+  wireSpikes,
+  wireUnseen,
   wireX,
-  type WireRow,
 } from '../src/ui/components/hub/v5/hubV5WireModel'
 
 const MIN = 60_000
 const NOW = new Date(2026, 11, 10, 15, 0).getTime()
 
-export const mom = (id: string, login: string, x: number | null, at: number, over: Partial<TopRowData> = {}): TopRowData => ({
-  id, login, name: login.toUpperCase(), streamId: `s-${login}`, offsetSeconds: 3600, avatar: null, kind: 'chat', x,
+const mom = (login: string, x: number | null, at: number, over: Partial<TopRowData> = {}): TopRowData => ({
+  id: `${login}-${at}`, login, name: login.toUpperCase(), streamId: `s-${login}`, offsetSeconds: 3600, avatar: null, kind: 'chat', x,
   plain: x == null ? 'early' : null, at, game: 'Just Chatting', art: null, emote: null, emotes: [], rate: 300, usual: 100,
-  viewers: 1000, live: true, href: `/analytics/moments?m=${id}`, also: [], checked: null, ...over,
+  viewers: 1000, live: true, href: `/analytics/moments?m=${login}`, also: [], checked: null, ...over,
 }) as TopRowData
+const pick = (login: string, x: number, over: Partial<FeedUpRow> = {}): FeedUpRow => ({
+  login, name: login.toUpperCase(), cat: 'Fortnite', streamId: `s-${login}`, avatar: null, x, add: 74, now: 110, usual: 36, ...over,
+})
+const KEKW = { name: 'KEKW', imageUrl: 'https://cdn.7tv.app/emote/kekw/1x.webp', count: 80 }
+const logins = (rows: ReadonlyArray<{ login: string }>) => rows.map((r) => r.login)
 
-export const pick = (login: string, x: number, add = 74): FeedUpRow => ({ login, name: login.toUpperCase(), cat: 'Fortnite', streamId: `s-${login}`, avatar: null, x, add })
-
-const ids = (rows: readonly WireRow[]) => rows.map((r) => r.id)
-
-describe('wireRows', () => {
-  it('merges moments and picks newest first, from 1.5×, with no row for a moment that has no ×', () => {
-    const rows = wireRows({
-      shown: { rows: [
-        mom('a', 'alpha', 4.2, NOW - 30 * MIN),
-        mom('b', 'bravo', 2, NOW - 5 * MIN),
-        mom('c', 'charlie', null, NOW - 2 * MIN),
-        mom('d', 'delta', 1.2, NOW - 1 * MIN),
-      ] },
-      up: [pick('papa', 3.1), pick('quebec', 1.4)],
-      upAsOf: NOW - MIN,
-    })
-    expect(ids(rows)).toEqual(['p|papa|s-papa', 'm|b', 'm|a'])
-    expect(rows[0]).toMatchObject({ type: 'pick', at: NOW - MIN, kind: 'chat', add: 74, game: 'Fortnite', href: expect.stringContaining('papa') })
+describe('wirePicks', () => {
+  it('lists the channels from 1.5×, in the order they came, each linking to its stream', () => {
+    const rows = wirePicks([pick('papa', 3.1), pick('quebec', 1.5), pick('romeo', 1.4)], NOW)
+    expect(logins(rows)).toEqual(['papa', 'quebec'])
+    expect(rows[0]).toMatchObject({ id: 'p|papa|s-papa', x: 3.1, now: 110, usual: 36, game: 'Fortnite', at: NOW, href: expect.stringContaining('/analytics/papa') })
   })
 
-  it('lists no picks before Picking up has an answer, and one moment once', () => {
-    const rows = wireRows({ shown: { rows: [mom('a', 'alpha', 3, NOW), mom('a', 'alpha', 3, NOW)] }, up: [pick('papa', 5)], upAsOf: null })
-    expect(ids(rows)).toEqual(['m|a'])
-  })
-
-  it('breaks a tie in time by the stronger ×, so two polls of the same data list the same order', () => {
-    const rows = wireRows({ shown: { rows: [mom('a', 'alpha', 2, NOW), mom('b', 'bravo', 5, NOW)] }, up: [], upAsOf: null })
-    expect(ids(rows)).toEqual(['m|b', 'm|a'])
-  })
-
-  it('carries an emote moment’s emote and fills a missing picture from the live channels', () => {
-    const [row] = wireRows({
-      shown: { rows: [mom('a', 'alpha', 3, NOW, { kind: 'emotes', emote: { name: 'KEKW', imageUrl: 'https://cdn.7tv.app/emote/x/1x.webp', count: 40 } })] },
-      up: [], upAsOf: null, avatars: new Map([['alpha', 'https://example.test/a.png']]),
-    })
-    expect(row).toMatchObject({ kind: 'emotes', emote: { name: 'KEKW' }, avatar: 'https://example.test/a.png' })
+  it('has none before Picking up has an answer', () => {
+    expect(wirePicks([pick('papa', 5)], null)).toEqual([])
   })
 })
 
-describe('arrivals', () => {
-  const rows = wireRows({
-    shown: { rows: [
-      mom('new3', 'n3', 3.4, NOW - MIN),
-      mom('new6', 'n6', 6.4, NOW - 2 * MIN),
-      mom('new2', 'n2', 2.9, NOW - MIN),
-      mom('old5', 'o5', 5, NOW - 40 * MIN),
-      mom('kept', 'k', 4, NOW - 3 * MIN),
-    ] },
-    up: [pick('p7', 7)],
-    upAsOf: NOW,
+describe('wireSpikes', () => {
+  it('lists newest first, with or without a ×, and says why there is none', () => {
+    const rows = wireSpikes([], [mom('a', 4.2, NOW - 30 * MIN), mom('b', 2, NOW - 5 * MIN), mom('c', null, NOW - 2 * MIN)])
+    expect(logins(rows)).toEqual(['c', 'b', 'a'])
+    expect(rows[0]).toMatchObject({ x: null, why: 'Early in the stream', rate: 300 })
+    expect(rows[1]).toMatchObject({ x: 2, why: null })
   })
 
-  it('has none on the first poll', () => {
-    expect(wireArrivals(null, rows, NOW)).toEqual([])
+  it('lists a burst once, keeping the newer answer’s row over the day’s', () => {
+    const rows = wireSpikes([mom('a', 3, NOW - MIN, { rate: 900 })], [mom('a', 3, NOW - 2 * MIN, { rate: 700 }), mom('a', 5, NOW - 90 * MIN)])
+    expect(rows.map((r) => r.rate)).toEqual([900, 300])
   })
 
-  it('are the rows the last poll did not list, from 3× and the last 15 minutes', () => {
-    const got = wireArrivals(new Set(['m|kept']), rows, NOW)
-    expect(got.map((a) => [a.row.id, a.level])).toEqual([['p|p7|s-p7', 'open'], ['m|new3', 'open'], ['m|new6', 'big']])
+  it('fills a short list with channels’ busiest minutes, never past 8', () => {
+    const busiest = Array.from({ length: 12 }, (_, i) => mom(`z${i}`, null, NOW - (100 + i) * MIN, { plain: 'busiest' }))
+    const rows = wireSpikes([], [mom('a', 3, NOW - MIN), mom('b', 3, NOW - 2 * MIN), ...busiest])
+    expect(rows).toHaveLength(WIRE_FILL_TO)
+    expect(rows.filter((r) => r.fill)).toHaveLength(WIRE_FILL_TO - 2)
+    const many = Array.from({ length: 30 }, (_, i) => mom(`m${i}`, 2, NOW - i * 20 * MIN))
+    const full = wireSpikes([], [...many, ...busiest])
+    expect(full).toHaveLength(WIRE_SPIKES)
+    expect(full.some((r) => r.fill)).toBe(false)
   })
 
-  it('lands a big moment first, else the newest', () => {
-    expect(wireLead(wireArrivals(new Set(['m|kept']), rows, NOW))!.row.id).toBe('m|new6')
-    expect(wireLead(wireArrivals(new Set(['m|kept', 'm|new6']), rows, NOW))!.row.id).toBe('p|p7|s-p7')
-    expect(wireLead([])).toBeNull()
+  it('leaves out a handful of messages, and a row with no count at all', () => {
+    const rows = wireSpikes([], [
+      mom('few', 9, NOW, { rate: WIRE_SPIKE_MIN - 1 }),
+      mom('just', 9, NOW - MIN, { rate: WIRE_SPIKE_MIN }),
+      mom('none', 9, NOW, { rate: null }),
+      mom('emote', 3, NOW - 2 * MIN, { rate: null, kind: 'emotes', emotes: [KEKW] }),
+    ])
+    expect(logins(rows)).toEqual(['just', 'emote'])
   })
 
-  it('makes only a moment big: a pick at 7× opens', () => {
-    expect(wireLevel({ type: 'mom', x: 6 })).toBe('big')
-    expect(wireLevel({ type: 'pick', x: 7 })).toBe('open')
-    expect(wireLevel({ type: 'mom', x: 2.99 })).toBe('none')
+  it('takes a missing picture from the live channels', () => {
+    expect(wireSpikes([mom('a', 3, NOW)], [], new Map([['a', 'https://example.test/a.png']]))[0]!.avatar).toBe('https://example.test/a.png')
   })
 
-  it('counts what came in while paused', () => {
-    expect(wireNewCount(rows.slice(2), rows)).toBe(2)
+  it('orders a tie the same way on two polls', () => {
+    const rows = [mom('b', 2, NOW), mom('a', 5, NOW)]
+    expect(wireSpikes(rows, [])).toEqual(wireSpikes([...rows].reverse(), []))
+  })
+})
+
+describe('what is new', () => {
+  const before = wireSpikes([], [mom('kept', 4, NOW - 30 * MIN)])
+  const after = wireSpikes([
+    mom('open', 3.4, NOW - MIN),
+    mom('big', 6.4, NOW - 2 * MIN),
+    mom('quiet', 2.9, NOW - 3 * MIN),
+    mom('plain', null, NOW - 4 * MIN),
+    mom('late', 9, NOW - 40 * MIN),
+  ], [mom('kept', 4, NOW - 30 * MIN), mom('fill', null, NOW - MIN, { plain: 'busiest' })])
+
+  it('is a spike the last list had none of, but lands only from the last 15 minutes', () => {
+    expect(logins(wireUnseen(before, after))).toEqual(['open', 'big', 'quiet', 'plain', 'late'])
+    expect(logins(wireNew(before, after, NOW))).toEqual(['open', 'big', 'quiet', 'plain'])
+  })
+
+  it('is not the same burst a minute on', () => {
+    expect(wireNew(wireSpikes([mom('a', 3, NOW - 3 * MIN)], []), wireSpikes([mom('a', 4, NOW - 2 * MIN)], []), NOW)).toEqual([])
+  })
+
+  it('marks the graph from 3×, shows the line from 6×, and the big one leads', () => {
+    expect([null, 2.99, 3, 5.99, 6].map((x) => wireLevel({ x }))).toEqual(['none', 'none', 'open', 'open', 'big'])
+    const came = wireNew(before, after, NOW)
+    expect(wireLead(came)!.login).toBe('big')
+    expect(wireLead(came.filter((r) => r.login !== 'big'))!.login).toBe('open')
+    expect(wireLead(came.filter((r) => r.login === 'quiet' || r.login === 'plain'))).toBeNull()
   })
 })
 
 describe('words', () => {
-  it('gives each row its own time: never “just now” for an older row', () => {
-    expect(wireWhen(NOW - 20_000, NOW)).toBe('just now')
-    expect(wireWhen(NOW - 5 * MIN, NOW)).toBe('5 min ago')
-    expect(wireWhen(NOW - 90 * MIN, NOW)).not.toMatch(/just now|min ago/)
+  const [chat] = wireSpikes([mom('a', 3.2, NOW - MIN, { rate: 1230 })], [])
+  const [emotes] = wireSpikes([mom('b', 6.4, NOW - MIN, { kind: 'emotes', rate: 50, emotes: [KEKW] })], [])
+  const [early] = wireSpikes([mom('c', null, NOW - MIN)], [])
+  const [papa] = wirePicks([pick('papa', 3.1)], NOW)
+
+  it('gives a spike its count: its top emote’s, or messages a minute', () => {
+    expect(wireSaid(chat!)).toEqual({ n: '1,230', what: 'chat a minute' })
+    expect(wireSaid(emotes!)).toEqual({ n: '80', what: 'KEKW' })
+    expect(wireLoud(chat!)).toBe(true)
+    expect(wireLoud({ rate: WIRE_LOUD - 1 })).toBe(false)
   })
 
-  it('stamps the older of the two answers it merges', () => {
+  it('says × only as times the usual', () => {
+    expect(wireX(6.4)).toBe('6.4×')
+    expect(wireAgainst(papa!)).toBe('110 a minute, usually about 36')
+  })
+
+  it('reads each row out in words', () => {
+    const at = wireClock(NOW - MIN)
+    expect(wirePickAria(papa!)).toBe('PAPA, Fortnite, 3.1 times its usual chat, 110 a minute, usually about 36')
+    expect(wireSpikeAria(chat!)).toBe(`A, Just Chatting, 1,230 chat a minute, 3.2 times its usual chat, at ${at}`)
+    expect(wireSpikeAria(emotes!)).toBe(`B, Just Chatting, 80 KEKW, 6.4 times its usual emotes, at ${at}`)
+    expect(wireSpikeAria(early!)).toBe(`C, Just Chatting, 300 chat a minute, early in the stream, at ${at}`)
+    expect(wireBigAria(emotes!)).toBe(`Big moment: B, 6.4 times its usual emotes, at ${at}. Shows it on the graph.`)
+  })
+
+  it('takes the lead’s emotes from its own spike of the last half hour', () => {
+    const spikes = wireSpikes([mom('papa', 3, NOW - 10 * MIN, { emotes: [KEKW] })], [])
+    expect(wireLeadEmotes(papa!, spikes, NOW).map((e) => e.name)).toEqual(['KEKW'])
+    expect(wireLeadEmotes(papa!, spikes, NOW + 40 * MIN)).toEqual([])
+    expect(wireLeadEmotes({ login: 'other' }, spikes, NOW)).toEqual([])
+  })
+
+  it('stamps the older of the two answers it lists', () => {
     expect(wireAsOf(NOW - 2 * MIN, NOW)).toBe(NOW - 2 * MIN)
     expect(wireAsOf(null, NOW)).toBe(NOW)
     expect(wireAsOf(NOW, null)).toBe(NOW)
-  })
-
-  it('says what the list shows of the filter’s rows', () => {
-    expect(wireCount(0, 0, 'all')).toBe('Nothing yet')
-    expect(wireCount(9, 6, 'all')).toBe('3 earlier today')
-    expect(wireCount(9, 6, 'pick')).toBe('3 more picking up')
-    expect(wireCount(4, 4, 'mom')).toBe('All 4 shown')
-    expect(wireCount(9, 6, 'all', 14)).toBe('3 earlier today · 14 more picking up')
-    expect(wireCount(5, 5, 'all', 2)).toBe('2 more picking up')
-    // the moments with no × that fill the column beside the graph (call 27) are counted apart
-    expect(wireCount(1, 1, 'all', 0, 2)).toBe('All 1 shown · 2 with no ×')
-    expect(wireCount(9, 6, 'all', 0, 2)).toBe('3 earlier today · 2 with no ×')
-    expect(wireCount(0, 0, 'mom', 0, 3)).toBe('3 with no ×')
-    expect(wireCount(4, 4, 'mom', 0, 0)).toBe('All 4 shown')
-    expect(wireEmpty('pick')).toBe('Nothing is picking up right now.')
   })
 
   it('counts up from 1× to the row’s ×, easing out', () => {
     expect(wireCountAt(6.4, 0)).toBe(1)
     expect(wireCountAt(6.4, 1)).toBeCloseTo(6.4)
     expect(wireCountAt(6.4, 0.5)).toBeGreaterThan(1 + 5.4 / 2)
-    expect(wireX(6.4)).toBe('6.4×')
-  })
-
-  it('reads a row out in words', () => {
-    const [row] = wireRows({ shown: null, up: [pick('papa', 3.1)], upAsOf: NOW - 2 * MIN })
-    expect(wireAria(row!, NOW)).toBe('PAPA, Fortnite, picking up, 3.1 times its usual chat, 74 more messages a minute, 2 min ago. Shows it on the graph.')
-    expect(wireFiltered([row!], 'mom')).toEqual([])
-  })
-})
-
-describe('All and a busy hour of picks', () => {
-  it('lists the strongest picks only, so the day’s moments stay in view; Picking up lists every one', () => {
-    const shown = { rows: [mom('a', 'a', 4, NOW - 20 * MIN), mom('b', 'b', 2, NOW - 40 * MIN)] }
-    const up = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((login, i) => pick(login, 1.6 + i * 0.5))
-    const rows = wireRows({ shown, up, upAsOf: NOW })
-    const all = wireFiltered(rows, 'all')
-    expect(WIRE_ALL_PICKS).toBe(3)
-    // still newest first: the three strongest picks (judged now), then the moments
-    expect(ids(all)).toEqual(['p|p6|s-p6', 'p|p5|s-p5', 'p|p4|s-p4', 'm|a', 'm|b'])
-    expect(wirePicksLeft(rows, 'all')).toBe(3)
-    expect(wireFiltered(rows, 'pick')).toHaveLength(6)
-    expect(wirePicksLeft(rows, 'pick')).toBe(0)
-    // three picks or fewer: nothing left out
-    const few = wireRows({ shown, up: up.slice(0, 3), upAsOf: NOW })
-    expect(wireFiltered(few, 'all')).toHaveLength(5)
-    expect(wirePicksLeft(few, 'all')).toBe(0)
-  })
-})
-
-describe('the column beside the graph (call 27)', () => {
-  const shown = { rows: [
-    mom('a', 'alpha', 4.2, NOW - 30 * MIN),
-    mom('c', 'charlie', null, NOW - 2 * MIN),
-    mom('d', 'delta', null, NOW - 60 * MIN, { plain: 'busiest', rate: 1204 }),
-    mom('e', 'echo', null, NOW - 10 * MIN, { rate: null }),
-    mom('f', 'foxtrot', 1.2, NOW - 1 * MIN),
-  ] }
-
-  it('fills with the real moments that have no ×, newest first, each with its own time, reason and rate', () => {
-    const older = wireOlderRows(shown, WIRE_FILL_TO)
-    expect(older.map((r) => r.id)).toEqual(['o|c', 'o|e', 'o|d'])
-    expect(older[0]).toMatchObject({ type: 'older', login: 'charlie', at: NOW - 2 * MIN, why: 'Early in the stream', rate: 300, kind: 'chat' })
-    expect(older[2]).toMatchObject({ why: 'Busiest minute', rate: 1204, figure: 'Busiest minute, 1,204 chat a minute' })
-    // no rate is left out, never made up
-    expect(older[1]!.rate).toBeNull()
-    // a row with a × (even under the wire's 1.5×) is never a fill row
-    expect(older.some((r) => r.login === 'alpha' || r.login === 'foxtrot')).toBe(false)
-  })
-
-  it('takes only the room left, and nothing with none', () => {
-    expect(wireOlderRows(shown, 1).map((r) => r.id)).toEqual(['o|c'])
-    expect(wireOlderRows(shown, 0)).toEqual([])
-    expect(wireOlderRows(shown, -2)).toEqual([])
-    expect(wireOlderRows(null, 8)).toEqual([])
-  })
-
-  it('takes a missing picture from the live channels', () => {
-    const older = wireOlderRows(shown, 8, new Map([['charlie', 'https://example.test/c.png']]))
-    expect(older[0]!.avatar).toBe('https://example.test/c.png')
-  })
-
-  it('reads its row aloud without a ×', () => {
-    const [row] = wireOlderRows(shown, 1)
-    expect(wireOlderAria(row!, NOW)).toBe('CHARLIE, Just Chatting, Early in the stream, 300 chat a minute, 2 min ago. Shows it on the graph.')
   })
 })
