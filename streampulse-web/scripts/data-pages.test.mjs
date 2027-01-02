@@ -136,8 +136,8 @@ test('a thin emote page is refused', () => {
   const thin = (change, message) => assert.throws(() => check([{ ...demoEmote('LUL', 1), ...change }]), message)
   thin({ chats: 4 }, /needs 5 chats/)
   thin({ uses: 4000 }, /5000 uses/)
-  thin({ meaning: 'Laughing.' }, /meaning/)
-  thin({ meaning: { text: 'Laughing.' } }, /needs its source/)
+  thin({ words: 'Laughing.' }, /must be an object/)
+  thin({ words: { say: 'Laughing.', like: [], qa: [] } }, /needs its source/)
   thin({ rows: demoEmote('LUL', 1).rows.slice(0, 4) }, /chats to compare/)
   thin({ services: [{ provider: 'twitch', uses: 1, imageUrl: DEMO_IMAGE }] }, /do not add up/)
   thin({ services: [{ provider: 'twitch', uses: 6001, imageUrl: 'https://example.com/a.png' }] }, /own picture/)
@@ -150,9 +150,36 @@ test('two emotes with the same facts do not both get a page', () => {
   assert.throws(() => check([demoEmote('LUL', 1), { ...demoEmote('KEKW', 2), title: 'LUL on Twitch' }]), /same title/)
 })
 
-test('a sourced meaning passes, and a page without one is fine', () => {
-  assert.equal(check([demoEmote('LUL', 1)])[0].meaning, undefined)
-  assert.equal(check([{ ...demoEmote('LUL', 1), meaning: { text: 'Laughing.', sourceUrl: 'https://example.com/lul' } }]).length, 1)
+const SAID = { say: 'Laughing.', sourceUrl: 'https://example.com/lul', like: [], qa: [] }
+test('what an emote means needs a source before it is approved, and a page without it is fine', () => {
+  assert.equal(check([demoEmote('LUL', 1)])[0].words, undefined)
+  assert.equal(check([{ ...demoEmote('LUL', 1), words: SAID }]).length, 1)
+  const { sourceUrl: _, ...unsourced } = SAID
+  const draft = demoFile([{ ...demoEmote('LUL', 1), words: unsourced }], false)
+  assert.equal(validateDataPages(draft, { now, local: true })[0].words.say, 'Laughing.')
+  const wrong = (change, message) => assert.throws(() => check([{ ...demoEmote('LUL', 1), words: { ...SAID, ...change } }, demoEmote('KEKW', 2)]), message)
+  wrong({ sourceUrl: 'http://example.com' }, /needs its source/)
+  wrong({ say: '<b>Laughing</b>' }, /may not hold/)
+  wrong({ like: ['LOL'] }, /LOL has no page/)
+  wrong({ like: ['LUL'] }, /listed twice/)
+  wrong({ qa: [{ q: 'Is it rude?', a: 'No.', by: 'me' }] }, /unknown key by/)
+  wrong({ meaning: 'x' }, /unknown key meaning/)
+})
+
+test('an emote like this one gets its address and picture from its own page', () => {
+  const [lul] = check([{ ...demoEmote('LUL', 1), words: { ...SAID, like: ['KEKW'] } }, demoEmote('KEKW', 2)])
+  assert.deepEqual(lul.words.like, [{ code: 'KEKW', path: '/emotes/kekw', imageUrl: DEMO_IMAGE }])
+})
+
+test('each emote listed by feeling opens its page or its section, with a source for what it means', () => {
+  const ranking = demoRanking()
+  ranking.rows[0] = demoDetail(ranking.rows[0], 'e0')
+  const group = (emotes) => [{ ...ranking, feelings: [{ name: 'Laughing', emotes }] }]
+  const sourceUrl = 'https://example.com/e0'
+  assert.deepEqual(check(group([{ code: 'E0', short: 'Laughing out loud', sourceUrl }]))[0].feelings[0].emotes[0].href, '#emote-e0')
+  assert.throws(() => check(group([{ code: 'E0', short: 'Laughing' }])), /what E0 means needs its source/)
+  assert.throws(() => check(group([{ code: 'E1', short: 'Laughing', sourceUrl }])), /no page and no section/)
+  assert.throws(() => check(group([{ code: 'E0', short: 'Laughing', sourceUrl }, { code: 'E0', short: 'Again', sourceUrl }])), /listed twice/)
 })
 
 test('a section of the ranking links to the code’s own page only when that page is in the file', () => {

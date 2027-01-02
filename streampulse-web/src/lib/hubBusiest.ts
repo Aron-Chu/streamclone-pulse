@@ -32,10 +32,12 @@ export function formatHubInt(value: number | null | undefined): string {
 export const kickChannelHref = (slug: string) => `/kick/${encodeURIComponent(slug)}`
 
 /**
- * The /kick pages are not built yet, so the hub links nowhere for Kick: a Kick tile is not a link and the Kick strip
- * has no "All Kick channels" link (a link to a page that isn't there opens Not found). Turn on with the pages.
+ * Whether this build has the Kick pages, /kick and /kick/<channel> (VITE_PUBLIC_KICK_PAGES). Off, the hub links nowhere
+ * for Kick: a Kick tile is not a link and the Kick strip has no "All Kick channels" link (a link to a page that isn't
+ * there opens Not found).
  */
-export const KICK_PAGES_LIVE = false
+const kickPagesFlag = import.meta.env.VITE_PUBLIC_KICK_PAGES
+export const KICK_PAGES_LIVE: boolean = kickPagesFlag === 'on' || kickPagesFlag === '1'
 
 export function channelHref(channel: Pick<HubLiveChannel, 'login' | 'streamId' | 'platform'>): string {
   if (channel.platform === 'kick') return kickChannelHref(channel.login)

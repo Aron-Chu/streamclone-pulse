@@ -172,14 +172,14 @@ describe('the emote ranking', () => {
   it('says what it could not count before the first row, and why after the table', async () => {
     const article = await mount(ranking(leftOut([['AURA', 1], ['EZ', 2], ['KEKW', 1], ['LOL', 4]])))
     expect(article.querySelector('.data-answer')!.textContent).toBe('E0 was used most, of the emotes we could count: 4,000 times in 6 chats.')
-    expect(article.querySelector('.data-proof')!.textContent).toBe('LOL, EZ and 2 more aren’t ranked. We can’t trust some of their counts.')
+    expect(article.querySelector('.data-proof')!.textContent).toBe('LOL, EZ and 2 more aren’t ranked. See why')
     expect(article.querySelector('.data-proof a')!.getAttribute('href')).toBe('#left-out')
     expect(before(article, '.data-proof', '.data-table--ranking')).toBe(true)
     expect(before(article, '.data-table--ranking', '#left-out')).toBe(true)
     expect([...article.querySelectorAll('.data-left li')].map((item) => item.textContent)).toEqual(['LOL Demo1, Demo2, Demo3 and Demo4', 'EZ Demo1 and Demo2', 'AURA Demo1', 'KEKW Demo1'])
     expect(article.textContent).toContain('Of the 90,000 emote counts in those minutes, we left out 1,200')
     // Few enough to name in full.
-    expect((await mount(ranking(leftOut([['EZ', 2]])))).querySelector('.data-proof')!.textContent).toBe('EZ isn’t ranked. We can’t trust some of their counts.')
+    expect((await mount(ranking(leftOut([['EZ', 2]])))).querySelector('.data-proof')!.textContent).toBe('EZ isn’t ranked. See why')
   })
 
   it('gives equal counts the same place', async () => {
@@ -208,7 +208,7 @@ describe('the emote ranking', () => {
     const article = await mount(ranking())
     const target = article.querySelector<HTMLDetailsElement>('#emote-e1')!
     target.scrollIntoView = vi.fn()
-    expect(article.querySelector('a[href="#emote-e1"]')!.textContent).toBe('E1')
+    expect(article.querySelector('.data-table a[href="#emote-e1"]')!.textContent).toBe('E1')
     expect(target.open).toBe(false)
     await act(async () => { location.hash = '#emote-e1'; window.dispatchEvent(new HashChangeEvent('hashchange')) })
     expect(document.activeElement?.closest('details')?.id).toBe('emote-e1')
@@ -235,9 +235,9 @@ describe('the emote ranking', () => {
 
   it('shows the code where a picture that stood alone won’t load', async () => {
     const article = await mount(page(demo.demoEmote('LUL', 1)))
-    const picture = article.querySelector<HTMLImageElement>('.data-head img')!
+    const picture = article.querySelector<HTMLImageElement>('.wp-answer img')!
     await act(async () => { picture.dispatchEvent(new Event('error')) })
-    expect(article.querySelector('.data-head img')).toBeNull()
+    expect(article.querySelector('.wp-answer img')).toBeNull()
     expect(article.querySelector('h1')!.textContent).toContain('LUL')
   })
 })
@@ -292,8 +292,73 @@ describe('an emote page', () => {
     const article = await mount(page(lul))
     expect(article.querySelector('.data-answer')!.textContent).toBe('Demo1’s chat used LUL at the highest rate, 300.0 in every 1,000 messages. We counted 12,000 uses across the 5 of 10 chats that used it at least 50 times.')
     expect(article.textContent).not.toMatch(/\bmeaning\b|LUL means/i)
-    await mount(page(lul, { meaning: { text: 'Laughing.', sourceUrl: 'https://example.com/lul' } }))
-    expect(host.querySelector('.data-proof')!.textContent).toBe('Laughing. Source for the meaning')
-    expect(host.querySelector('a[href="https://example.com/lul"]')!.textContent).toBe('Source for the meaning')
+    const words = { say: 'LUL means laughing.', like: [{ code: 'KEKW', path: '/emotes/kekw', imageUrl: demo.DEMO_IMAGE }], qa: [{ q: 'Is LUL rude?', a: 'No.' }] }
+    await mount(page(lul, { words: { ...words, sourceUrl: 'https://example.com/lul' } }))
+    expect(host.querySelector('.wp-say')!.textContent).toBe('LUL means laughing. Source')
+    expect(host.querySelector('.wp-say a')!.getAttribute('href')).toBe('https://example.com/lul')
+    expect(host.querySelector('.wp-chips a')!.getAttribute('href')).toBe('/emotes/kekw')
+    expect(host.querySelector('.wp-qa h3')!.textContent).toBe('Is LUL rude?')
+    await mount(page(lul, { words, localOnly: true }))
+    expect(host.querySelector('.wp-say')!.textContent).toBe('LUL means laughing. needs a source')
+  })
+})
+
+describe('the wide emote pages', () => {
+  it('reads one day at a time from the arrow keys, and goes back to the top day after', async () => {
+    const article = await mount(page(demo.demoEmote('LUL', 1)))
+    const chart = article.querySelector<HTMLElement>('[role="slider"]')!
+    const line = article.querySelector('.wp-read')!
+    const idle = line.textContent
+    expect(idle).toMatch(/^Most in one day: [\d,]+ on \w{3} \d+$/)
+    const press = (key: string) => act(async () => { chart.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })) })
+    await press('Home')
+    expect(chart.getAttribute('aria-valuenow')).toBe('1')
+    expect(line.textContent).toBe(chart.getAttribute('aria-valuetext'))
+    await press('ArrowLeft')
+    expect(chart.getAttribute('aria-valuenow')).toBe('1')
+    await press('ArrowRight')
+    expect(chart.getAttribute('aria-valuenow')).toBe('2')
+    await act(async () => { chart.focus(); chart.blur() })
+    expect(line.textContent).toBe(idle)
+  })
+
+  it('lists chats by how many they sent, whatever their rate', async () => {
+    const article = await mount(page(demo.demoEmote('LUL', 1)))
+    const sent = [...article.querySelectorAll('.wp-who .wp-n')].map((cell) => Number(cell.textContent!.replace(/[^\d]/g, '')))
+    expect(sent).toEqual([...sent].sort((a, b) => b - a))
+  })
+
+  it('finds an emote by its name or by the feeling, and says when there is none', async () => {
+    const ranking = demo.demoRanking()
+    ranking.rows[0] = demo.demoDetail(ranking.rows[0], 'e0')
+    const article = await mount(page(ranking, { feelings: [{ name: 'Laughing', emotes: [{ code: 'E0', short: 'Laughing out loud', sourceUrl: 'https://example.com/e0' }] }] }))
+    const box = article.querySelector<HTMLInputElement>('input[type="search"]')!
+    const type = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, value)
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const found = () => [...article.querySelectorAll('.wp-feelings b')].map((name) => name.textContent)
+    await type('laugh')
+    expect(found()).toEqual(['E0'])
+    await type('e1')
+    expect(found()).toContain('E1')
+    expect(article.querySelector('.wp-feelings h2')!.textContent).toBe('Also in the ranking')
+    await type('zzz')
+    expect(found()).toEqual([])
+    expect(article.querySelector('.wp-found')!.textContent).toBe('No emote like that here yet. Try a feeling, such as laughing.')
+    await act(async () => [...article.querySelectorAll('button')].find((one) => one.textContent === 'Clear search')!.click())
+    expect(box.value).toBe('')
+    expect(document.activeElement).toBe(box)
+  })
+
+  it('opens the ranking at the emote’s own row when it has no page or section', async () => {
+    const ranking = demo.demoRanking()
+    const article = await mount(page(ranking, { feelings: [{ name: 'Laughing', emotes: [] }] }))
+    expect(article.querySelectorAll('.wp-tops a')[4]!.getAttribute('href')).toBe('#rank-5')
+    const row = article.querySelector<HTMLElement>('#rank-5')!
+    row.scrollIntoView = vi.fn()
+    await act(async () => { location.hash = '#rank-5'; window.dispatchEvent(new HashChangeEvent('hashchange')) })
+    expect(row.closest('details')!.open).toBe(true)
+    expect(document.activeElement).toBe(row)
   })
 })

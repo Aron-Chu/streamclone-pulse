@@ -39,6 +39,8 @@ interface ImportMetaEnv {
   readonly VITE_PUBLIC_MOMENT_FEEDBACK?: string
   /** Launch switch: `on` opens the Emotes page at /analytics/emotes and its header link (lib/emotesPageFlag.ts). */
   readonly VITE_PUBLIC_EMOTES_PAGE?: string
+  /** Launch switch: `on` opens the Kick pages, /kick and /kick/<channel>, and the Hub's links into them (lib/hubBusiest.ts). */
+  readonly VITE_PUBLIC_KICK_PAGES?: string
   /** Launch switch: `on` adds the live wire beside the Hub's graph and its arrivals (lib/hubWireFlag.ts). */
   readonly VITE_PUBLIC_HUB_WIRE?: string
   /** Launch switch: `on` shows the session page's new layout (lib/sessionLayoutFlag.ts). */

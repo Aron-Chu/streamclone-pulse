@@ -16,6 +16,7 @@ import { sitemapWithStatedDates, statedUpdateDate } from './sitemap-lastmod.mjs'
 import { SEARCH_START, sitemapWithoutWaiting, waitingForSearch } from './search-schedule.mjs'
 import { accountMomentsOn, accountRedirects } from './account-redirects.mjs'
 import { momentPageRedirects } from './moment-page-redirects.mjs'
+import { kickPageRedirects, kickPagesOn } from './kick-pages-build.mjs'
 import { emotesPageListed, emotesPageOn, emotesPageRedirects, sitemapWithEmotes } from './emotes-page-build.mjs'
 
 import { withCriticalCss } from './critical-css.mjs'
@@ -635,7 +636,7 @@ for (const page of pilotPages) {
 // A Moment's own page keeps its rewrite lines only in a build with its switch on (the env vite build read).
 // Bare /account then follows the My Moments switch this build read (scripts/account-redirects.mjs).
 // /analytics/emotes is the Hub's old alias, or the Emotes page's own rewrite in a build that has the page.
-const redirects = emotesPageRedirects(accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(buildEnv)), emotesPage)
+const redirects = kickPageRedirects(emotesPageRedirects(accountRedirects(momentPageRedirects(readFileSync(join(root, 'public', '_redirects'), 'utf8'), buildEnv), accountMomentsOn(buildEnv)), emotesPage), kickPagesOn(buildEnv))
 writeFileSync(join(dist, '_redirects'), slashRedirects(recapRedirects(redirects, pilotPages), routes.map((route) => route.path).filter(Boolean)))
 writeFileSync(join(dist, 'sitemap.xml'), sitemapWithStatedDates(sitemapWithDataPages(sitemapWithRecaps(sitemapWithEmotes(sitemapWithoutWaiting(readFileSync(join(root, 'public', 'sitemap.xml'), 'utf8'), waiting), emotesListed), pilotPages), dataPages), statedDates))
 

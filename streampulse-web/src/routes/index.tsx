@@ -37,6 +37,11 @@ const MomentWatchPage = momentPageRouteOn ? lazy(() => import('./analytics/Momen
 const emotesPageFlag = import.meta.env.VITE_PUBLIC_EMOTES_PAGE
 const emotesPageRouteOn = emotesPageFlag === 'on' || emotesPageFlag === '1'
 const AnalyticsEmotesPage = emotesPageRouteOn ? onDemandPage(() => import('./analytics/AnalyticsEmotesPage')) : null
+// The Kick pages exist only in a build with VITE_PUBLIC_KICK_PAGES on; read inline, like the clip page.
+const kickPagesFlag = import.meta.env.VITE_PUBLIC_KICK_PAGES
+const kickPagesRouteOn = kickPagesFlag === 'on' || kickPagesFlag === '1'
+const KickPage = kickPagesRouteOn ? lazy(() => import('./public/KickPage')) : null
+const KickChannelPage = kickPagesRouteOn ? lazy(() => import('./public/KickChannelPage')) : null
 /** The Moment's page as it opens: its reads start beside its code, not after it, once per address. */
 function MomentWatchRoute() {
   const { streamId = '', momentAt = '' } = useParams()
@@ -399,6 +404,8 @@ function PortalRoutes() {
         <Route path="/guides/twitch-vod-timestamps" element={<TwitchVodTimestampsGuide />} />
         <Route path="/recaps" element={<Recaps />} />
         {DATA_PAGES_BUILT && ['/emotes', '/emotes/:slug', '/stream-times', '/chat-report'].map((path) => <Route key={path} path={path} element={<DataPageRoute />} />)}
+        {KickPage && <Route path="/kick" element={<KickPage />} />}
+        {KickChannelPage && <Route path="/kick/:slug" element={<KickChannelPage />} />}
         {LOCALIZED_ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
         <Route path="/help" element={<HelpEntry />} />
         {/* Install, Support and Feedback are sections of Help. */}
