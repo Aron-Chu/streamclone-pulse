@@ -45,7 +45,7 @@ for (const who of ['non-Supporter', 'Supporter'] as const) {
     // The tab reads Your look for a member.
     await expect(quick.getByRole('tab').first()).toHaveText(who === 'Supporter' ? 'Your look' : 'Supporter')
     await expect(quick.locator('[data-settings-host-cta="supporter"]')).toHaveCount(0)
-    expect(await quick.innerText()).not.toMatch(/4\.99|Become a Supporter|Subscribe/)
+    expect(await quick.innerText()).not.toMatch(/3\.99|Become a Supporter|Subscribe/)
     await expect(root.locator(LAB)).toHaveCount(0)
     // The ad's emote pile is gone from Quick settings. Since Q1 the menu opens over the panel, which stays
     // in place with its own emote pictures (the 7TV emote panel, Most reacted rows), so the check is the menu's.

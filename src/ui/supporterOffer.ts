@@ -3,7 +3,7 @@ import { ACCOUNT_REVISION_KEY, SUPPORTER_REVISION_KEY, type SupporterEntitlement
 import { supporterCheckoutAvailability } from '../shared/supporterCheckoutAvailability.ts'
 
 /** USD only at launch, matching the public /supporter page. Shared by the settings page's banner and the toolbar popup's row. */
-export const SUPPORTER_PRICE_LINE = 'US$4.99 a month'
+export const SUPPORTER_PRICE_LINE = 'US$3.99 a month'
 /** Early access's button and the popup row's line (board supporter-lightbar §4, 9 Dec). */
 export const PICK_YOUR_LOOK = 'Pick your look'
 /** The banner's line during early access, word for word from the board. */

@@ -276,7 +276,7 @@ describe('pay-first settings', () => {
         if (label === null) expect(view.host.querySelectorAll('.pulse-journey button')).toHaveLength(0)
         expect(view.buttons()).not.toContain('Rejoin')
         expect(view.buttons()).not.toContain(BILLING)
-        expect(view.text()).not.toContain('US$4.99')
+        expect(view.text()).not.toContain('US$3.99')
         if (billingState === 'confirming' || billingState === 'still_confirming' || billingState === 'review') expect(view.text()).toContain('Do not pay again')
         if (action === 'support') {
           expect(view.host.querySelector<HTMLAnchorElement>('a.pulse-journey-primary')?.href).toBe('https://streampulse.stream/support')
@@ -478,7 +478,7 @@ describe('pay-first settings', () => {
       expect(view.state()).toBe('checkout-closed')
       expect(view.offer()).toBe('not-on-sale')
       expect(view.primaries()).toEqual([])
-      expect(view.text()).not.toContain('US$4.99')
+      expect(view.text()).not.toContain('US$3.99')
       // No card and no button: the Looks library below says Supporter isn't on sale.
       expect(view.noCard()).toBe(true)
       expect(view.buttons()).not.toContain('Try the looks')
@@ -688,7 +688,7 @@ describe('membership states', () => {
       if (state === 'checkout-closed') {
         expect(view.offer()).toBe('not-on-sale')
         expect(view.noCard()).toBe(true)
-        expect(view.text()).not.toContain('US$4.99')
+        expect(view.text()).not.toContain('US$3.99')
         expect(view.hrefs()).not.toContain(BILLING_HREF)
       }
       if (state === 'grace') {
@@ -700,7 +700,7 @@ describe('membership states', () => {
       }
       if (state === 'active') {
         expect(view.offer()).toBe('member')
-        expect(view.text()).not.toContain('US$4.99')
+        expect(view.text()).not.toContain('US$3.99')
         expect(card(view.host).sub()).toBe('Supporter for 2 months')
       }
       // A connected tester always names the account and can sign out.
@@ -726,7 +726,7 @@ describe('membership states', () => {
       expect(view.text()).toContain("Your free tools still work.")
       expect(view.link()).toBeNull()
       expect(view.text()).not.toContain('Become a Supporter')
-      expect(view.text()).not.toContain("US$4.99 a month")
+      expect(view.text()).not.toContain("US$3.99 a month")
       expect(view.buttons()).toContain('Check again')
       expect(view.host.querySelectorAll('.pulse-journey-primary')).toHaveLength(1)
       expect(view.host.querySelector('.pulse-journey-primary')?.textContent).toBe('Check again')
@@ -751,7 +751,7 @@ describe('membership states', () => {
       expect(view.buttons()).not.toContain('Try the looks')
       expect(view.buttons()).not.toContain('Check again')
       expect(view.link()).toBeNull()
-      expect(view.text()).not.toContain('US$4.99 a month')
+      expect(view.text()).not.toContain('US$3.99 a month')
     } finally { view.cleanup() }
   })
 
@@ -992,7 +992,7 @@ describe('the card makes no pitch', () => {
       expect(yours.root.querySelector('h4, .pulse-supporter-card-perks')).toBeNull()
       // A member's header is their own look: no Sample tag (round 2).
       expect(yours.sample()).toBe(false)
-      expect(view.text()).not.toContain('US$4.99')
+      expect(view.text()).not.toContain('US$3.99')
     } finally { view.cleanup() }
   })
 
@@ -1029,7 +1029,7 @@ describe('the price comes before the button that buys it, the terms after', () =
       expect(view.state()).toBe(state)
       if (offer) expect(view.offer()).toBe(offer)
       const price = view.host.querySelector<HTMLElement>('[data-offer-price]')!
-      expect(price.textContent).toBe('US$4.99 a month')
+      expect(price.textContent).toBe('US$3.99 a month')
       expect(view.primaries()).toEqual([label])
       const primary = view.host.querySelector<HTMLElement>('.pulse-journey-primary')!
       const terms = view.host.querySelector<HTMLElement>('[data-offer-terms]')!
@@ -1037,7 +1037,7 @@ describe('the price comes before the button that buys it, the terms after', () =
       expect(price.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(primary.compareDocumentPosition(terms) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       // The price and its terms appear once.
-      expect(view.text().split('US$4.99')).toHaveLength(2)
+      expect(view.text().split('US$3.99')).toHaveLength(2)
       expect(view.text().match(/enews monthly/g)).toHaveLength(1)
       expect(view.text()).not.toMatch(/no account|saves a key|stripe email/i)
     } finally { view.cleanup() }

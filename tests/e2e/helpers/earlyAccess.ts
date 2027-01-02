@@ -7,7 +7,7 @@
 export const EARLY_ACCESS = (process.env.EXTENSION_TARGET ?? 'development') === 'development' && process.env.PULSE_EXTENSION_SUPPORTER_EARLY_ACCESS === 'on'
 
 export const EARLY_ACCESS_LINE = "Every look is free during early access. Supporter becomes paid later, and you'll hear it here first."
-export const NOT_ON_SALE_LINE = 'Not on sale yet; planned at US$4.99 a month.'
+export const NOT_ON_SALE_LINE = 'Not on sale yet; planned at US$3.99 a month.'
 /** The Supporter page's one button: puts the look in the preview on Twitch (Supporter board, 27 Dec). */
 export const USE_BUTTON = 'Use on Twitch'
 /** The offer's last sentence while nothing is on sale. */
